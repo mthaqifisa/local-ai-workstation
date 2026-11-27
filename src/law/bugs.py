@@ -9,6 +9,8 @@ report:
     Severity: major
     Steps: ... Expected: ... Actual: ...
 
+The title line may end with QA's estimate of the time to fix it (`[est 20m]`), which the board's countdown uses.
+
 Severity (a `Severity:` line; `major` when missing): `blocker` (a core requirement fails), `major` (a requirement
 works wrongly), `minor` (cosmetic or an edge with a workaround). Only blocker and major bugs hold a round back.
 
@@ -24,6 +26,8 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
+
+from law import estimate
 
 Status = Literal["open", "fixed", "verified", "reopened"]
 STATUSES: tuple[Status, ...] = ("open", "fixed", "verified", "reopened")
@@ -50,6 +54,11 @@ class Bug(BaseModel):
     def severity(self) -> str:
         m = SEVERITY.search(self.body)
         return m.group(1).lower() if m else "major"
+
+    @property
+    def est(self) -> float | None:
+        """QA's estimate of the time to fix it, in seconds: the `[est 20m]` tag on the title line."""
+        return estimate.parse(self.title)[1]
 
     @property
     def screenshots(self) -> list[Path]:

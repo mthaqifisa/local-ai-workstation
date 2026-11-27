@@ -237,3 +237,30 @@ def test_a_plans_other_sections_show_their_tickets() -> None:
     assert [title for title, _ in sections] == ["Task 2026-11-25 Environment check"]
     found = plan_tickets(sections[0][1])
     assert [(t["id"], t["done"]) for t in found] == [("T-ENV-1", True), ("T-ENV-3", False)]
+
+
+def test_qa_and_fix_rounds_and_bugs_get_estimates(tmp_path: Path) -> None:
+    """Seen 2026-11-27: the QA round, the fix rounds and every BUG-n card on the tech trial's board showed no time."""
+    folder = tmp_path / "doc"
+    (folder / ".law").mkdir(parents=True)
+    (folder / ".law" / "BUGS.md").write_text(
+        "# Bugs\n## BUG-1 · open · editor · 2026-11-27 16:38\nLong sentences in 7.1 [est 40m]\nSeverity: major\n"
+        "## BUG-2 · open · editor · 2026-11-27 16:38\nWrong anchor [est 10m]\nSeverity: minor\n"
+        "## BUG-3 · verified · editor · 2026-11-27 16:38\nTypo [est 5m]\nSeverity: minor\n")
+    project = Project(id="doc", name="Doc", dir=str(folder), summary="s", details="d")
+    now = 1_800_000_000.0
+    qa1 = board.Ticket("qa-v1-1", "QA review round 1", "qa", "Build v1", 1)
+    qa1.column, qa1.started = "progress", now - 3600
+    qa1.log(now - 1200, "agent", '🧐 editor: section 2/3 "7.2 Balances"')  # 2 of 4 units in 40 min
+    rounds = [qa1, *(board.Ticket(i, i, k, "Build v1", n) for n, (i, k) in enumerate(
+        [("fix-v1-1", "bugfix"), ("qa-v1-2", "qa"), ("fix-v1-2", "bugfix"), ("qa-v1-3", "qa")], start=2))]
+    bug_cards = [board.Ticket(b, b, "bug", "Bugs", 10 + n) for n, b in enumerate(["BUG-1", "BUG-2", "BUG-3"])]
+    counted, later = board._round_items(project, [*rounds, *bug_cards], now)
+    by_id = {i.id: i for i in counted}
+    assert list(by_id) == ["qa-v1-1", "fix-v1-1", "qa-v1-2"]  # the running round, the next fix and its retest
+    assert by_id["qa-v1-1"].expect == 4800 and "2 of 4 units" in by_id["qa-v1-1"].basis
+    assert by_id["fix-v1-1"].expect == 3000  # the two open bugs' 40 + 10 min; the verified one is done
+    assert by_id["qa-v1-2"].expect == 4800
+    assert later["qa-v1-3"]["if_needed"] and "fix-v1-2" not in later  # no finished fix round to go by yet
+    assert later["BUG-1"]["expect"] == 2400 and "BUG-3" not in later
+    assert bug_cards[0].title == "Long sentences in 7.1" and bug_cards[0].est == 2400

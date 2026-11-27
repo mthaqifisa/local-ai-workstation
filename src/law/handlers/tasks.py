@@ -658,10 +658,12 @@ The bug list is {folder}/.law/BUGS.md (statuses: open, fixed, verified, reopened
 2. Then test every requirement and acceptance criterion, and the edges a user hits, on the running product with the
    data already in it as well as your own test data. For each new bug append:
    ## BUG-<next number> · open · QA · {now}
-   <one-line title of what goes wrong>
+   <one-line title of what goes wrong> [est <time to fix>]
    Severity: blocker (a core requirement fails) | major (a requirement works wrongly) | minor (cosmetic, or an edge
    with a workaround)
    Steps: ... Expected: ... Actual: ... Evidence: <output, status code, or a screenshot path under $TMPDIR>
+   [est …] is your honest wall-clock estimate of the time an AI agent on a local model needs to fix it and rerun
+   the checks, in m or h (e.g. [est 15m], [est 1.5h]); the board's countdown uses it.
 3. Keep the pack: save every check you ran as a script in {folder}/qa/ (named after the requirement or the bug it
    covers) and keep {folder}/qa/README.md saying how to run them all with one command. Checks drive the running
    product only (browser, HTTP, commands), never the source.
@@ -688,9 +690,11 @@ and every change the owner asked for in {folder}/.law/REQUESTS.md. The findings 
    book kit, and read it as each reader .law/STYLE.md names ("Readers and voice"); a reader it fails is a finding.
    For each new finding append:
    ## BUG-<next number> · open · editor · {now}
-   <one-line title of what is wrong>
+   <one-line title of what is wrong> [est <time to fix>]
    Severity: blocker | major | minor
    Where: <file, section, page>  Evidence: <the source's words or the command output>  Correct: <what it should say>
+   [est …] is your honest wall-clock estimate of the time an AI agent on a local model needs to fix it and rerun
+   the checks, in m or h (e.g. [est 15m], [est 1.5h]); the board's countdown uses it.
 4. Reply with JSON only: {{"tested": ["<chapter or check>: pass|fail"], "summary": "<one sentence>"}}"""
 # The whole-document fact-check overflowed the editor's context (seen 2026-11-24: 7,600 words and a 77 KB
 # RESEARCH.md; it compacted, re-read both and started over every 6 minutes for 70 minutes, with no finding). So a
@@ -718,9 +722,11 @@ search them with `rg -n -C 3 "<words>" <path>`, and end a broad search with `| h
    the section; Evidence: the lines it reports; Correct: shorter sentences, fewer dashes, a paraphrase, a Note).
    For each new finding append:
    ## BUG-<next number> · open · editor · {now}
-   <one-line title of what is wrong>
+   <one-line title of what is wrong> [est <time to fix>]
    Severity: blocker | major | minor
    Where: <file, section>  Evidence: <what is missing or the command output>  Correct: <what it should be>
+   [est …] is your honest wall-clock estimate of the time an AI agent on a local model needs to fix it and rerun
+   the checks, in m or h (e.g. [est 15m], [est 1.5h]); the board's countdown uses it.
 4. Reply with JSON only: {{"tested": ["retest: pass|fail", "build: pass|fail", "coverage: pass|fail"],
    "summary": "<one sentence>"}}"""
 EDITOR_SECTION = """Fact-check one section of {name} version {version}, the document in {folder}, as its independent
@@ -748,9 +754,11 @@ newcomer: can every step be followed?). Each reader the section fails is a findi
 reader, the passage and what would serve them.
 For each finding append to {folder}/.law/BUGS.md (read its last lines first for the next number):
    ## BUG-<next number> · open · editor · {now}
-   <one-line title of what is wrong>
+   <one-line title of what is wrong> [est <time to fix>]
    Severity: blocker | major | minor
    Where: {file}, "{heading}"  Evidence: <the source's words or what is missing>  Correct: <what it should say>
+   [est …] is your honest wall-clock estimate of the time an AI agent on a local model needs to fix it and rerun
+   the checks, in m or h (e.g. [est 15m], [est 1.5h]); the board's countdown uses it.
 Do not edit the document. Reply with JSON only: {{"tested": ["{heading}: pass|fail"], "summary": "<one sentence>"}}
 
 --- the section ---
@@ -852,8 +860,10 @@ PAGES_TASK = """Check how {name} version {version}, the document in {folder}, lo
    alone at the bottom of a page. Check a few HTML pages the same way (a headless browser screenshot).
 3. Append each finding to {folder}/.law/BUGS.md:
    ## BUG-<next number> · open · editor · {now}
-   <one-line title>  Severity: major (cut, unreadable or missing) | minor (layout)
+   <one-line title> [est <time to fix>]  Severity: major (cut, unreadable or missing) | minor (layout)
    Where: <page number and figure or table>  Evidence: <the page image path under $TMPDIR>
+   [est …] is your honest wall-clock estimate of the time an AI agent on a local model needs to fix it and rerun
+   the checks, in m or h (e.g. [est 15m], [est 1.5h]); the board's countdown uses it.
 4. Reply with JSON only: {{"screens": ["page <n>: pass|fail"], "summary": "<one sentence>"}}"""
 
 # A session that stopped before its report (seen 2026-11-25: the editor listed three wrong figures it had confirmed,
@@ -876,9 +886,11 @@ are the design reviewer, and you can see images. Design: {design}. Owner's reque
    wording match? Count how many items fit on one screen against the design. Do images show where the design has them?
 4. Each screen or component that is missing or clearly different is a bug. Append it to {folder}/.law/BUGS.md as:
    ## BUG-<next number> · open · QA · {now}
-   <one-line title>
+   <one-line title> [est <time to fix>]
    Severity: major (missing or wrong against the design) | minor (small visual difference)
    Steps: ... Expected: <the design's section> Actual: ... Evidence: <the screenshot path>
+   [est …] is your honest wall-clock estimate of the time an AI agent on a local model needs to fix it and rerun
+   the checks, in m or h (e.g. [est 15m], [est 1.5h]); the board's countdown uses it.
 5. Reply with JSON only: {{"screens": ["<screen or component>: pass|fail"], "summary": "<one sentence>"}}"""
 
 
