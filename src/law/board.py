@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import statistics
 import subprocess
 import time
 from collections.abc import Callable
@@ -554,9 +555,14 @@ async def build(paths: LawPaths, store: JobStore, pid: str) -> dict[str, Any]:
     ordered = sorted(tickets.values(), key=lambda k: k.order)
     now = time.time()
     dev = [t for t in ordered if t.kind == "dev"]
-    fc = estimate.forecast([estimate.Item(t.id, t.column, t.est, t.started, t.finished) for t in dev], now)
-    for t in dev:
-        t.eta = fc.tickets.get(t.id, {})
+    counted, later = _round_items(project, ordered, now)
+    fc = estimate.forecast([*(estimate.Item(t.id, t.column, t.est, t.started, t.finished) for t in dev), *counted],
+                           now)
+    for t in ordered:
+        if t.id in fc.tickets:
+            t.eta = fc.tickets[t.id]
+        elif t.id in later:
+            t.eta = later[t.id]
     return {
         "project": {"id": project.id, "name": project.name, "state": project.state, "version": project.version,
                     "dir": project.dir, "summary": project.summary, "stack": project.stack,
@@ -567,6 +573,80 @@ async def build(paths: LawPaths, store: JobStore, pid: str) -> dict[str, Any]:
         "tickets": [t.as_dict() for t in ordered],
         "notes": general,
     }
+
+
+UNIT = re.compile(r"\bsection (\d+)/(\d+)\b")  # the editor's progress line as it starts each section
+
+
+def _round_items(project: Project, ordered: list[Ticket], now: float) -> tuple[list[estimate.Item],
+                                                                             dict[str, dict[str, Any]]]:
+    """Estimates for the QA and fix rounds, which no planner estimates. Returned: the rounds the project's finish
+    counts (the running ones, the next fix round and the QA retest after it) as forecast items, and the later,
+    if-needed rounds' figures on their own (a round runs only while bugs are left)."""
+    rounds = [t for t in ordered if t.kind in {"qa", "bugfix"}]
+    took: dict[str, list[float]] = {"qa": [], "bugfix": []}
+    for t in rounds:
+        if t.column == "done" and t.state != "skipped" and t.started and t.finished and t.finished > t.started:
+            took[t.kind].append(t.finished - t.started)
+    found = bugs.load(Path(project.dir))
+    to_fix = [b for b in found if b.status in {"open", "reopened"}]
+    fixed = sum(b.status == "fixed" for b in found)
+    items: list[estimate.Item] = []
+    later: dict[str, dict[str, Any]] = {}
+    last_qa: float | None = None
+    fix_seen = qa_after_fix = False
+    for t in rounds:
+        if t.column not in {"todo", "progress"}:
+            continue
+        span, basis = None, ""
+        if t.kind == "qa":
+            span, basis = _qa_expect(t, took["qa"], last_qa)
+            last_qa = span or last_qa
+        elif not fix_seen:  # the next fix round: the bugs open now are its work
+            elapsed = now - t.started if t.column == "progress" and t.started else 0.0
+            span = estimate.fix_expect([b.est for b in to_fix], fixed if elapsed else 0, elapsed)
+            tagged = sum(1 for b in to_fix if b.est)
+            basis = (f"its own rate so far: {fixed} bugs fixed, {len(to_fix)} to go" if elapsed and fixed else
+                     f"QA's estimates for {tagged} of the {len(to_fix)} open bugs"
+                     + (" (the rest count as the median one)" if tagged < len(to_fix) else "") if tagged else
+                     f"{len(to_fix)} open bugs carry no estimate yet")
+        elif took["bugfix"]:
+            span, basis = statistics.median(took["bugfix"]), "as long as this project's finished fix rounds"
+        contingent = qa_after_fix and t.column == "todo"
+        if t.kind == "bugfix":
+            fix_seen = True
+        elif fix_seen:
+            qa_after_fix = True
+        if contingent:
+            if span is not None:
+                later[t.id] = {"expect": span, "basis": basis, "if_needed": True}
+            continue
+        if span is None and basis:
+            later[t.id] = {"basis": basis}  # the card says why; the project's finish counts it as unknown
+        items.append(estimate.Item(t.id, t.column, None, t.started, None, span, basis, stage=True))
+    for t in ordered:
+        if t.kind == "bug":
+            bug = next((b for b in found if b.id == t.id), None)
+            if bug is not None:
+                t.title, t.est = estimate.parse(bug.title)
+                if bug.status in {"open", "reopened"} and t.est:
+                    later[t.id] = {"expect": t.est, "basis": "QA's estimate of the time to fix it"}
+    return items, later
+
+
+def _qa_expect(t: Ticket, took: list[float], last: float | None) -> tuple[float | None, str]:
+    if t.column == "progress" and t.started:
+        units = [(e["t"], m) for e in t.logs if e["t"] and e["t"] >= t.started and (m := UNIT.search(e["text"]))]
+        if units:
+            at, m = max(units, key=lambda u: u[0])
+            span = estimate.review_expect(t.started, at, int(m.group(1)), int(m.group(2)))
+            if span:
+                return span, f"its own pace: {int(m.group(1))} of {int(m.group(2)) + 1} units done"
+    if took:
+        return statistics.median(took), "as long as this project's finished QA rounds"
+    if last:
+        return last, "as long as the QA round before it"
+    return None, ""
 
 
 def summaries(paths: LawPaths) -> list[dict[str, Any]]:

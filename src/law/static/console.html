@@ -392,6 +392,8 @@ const dur = (s) => {
 const approx = (s) => s >= 86400 ? `${(s / 86400).toFixed(1)}d` : s >= 3600 ? `${(s / 3600).toFixed(1)}h` : `${Math.max(1, Math.round(s / 60))}m`;
 function etaTitle(t) {
   const pace = boardData && boardData.project.eta ? boardData.project.eta.pace : 1;
+  const e = t.eta || {};
+  if (e.basis) return `estimated from ${e.basis}${e.if_needed ? "; runs only if bugs are left, not in the expected finish" : ""}`;
   return t.est ? `agent estimated ${approx(t.est)}${pace !== 1 ? `, × ${pace} (this project's real pace so far)` : ""}`
                : "no estimate from the agent: typical time of this project's finished tickets";
 }
@@ -401,7 +403,8 @@ function etaHtml(t) {
     return `<div class="t-meta" title="${esc(etaTitle(t))}"><span>${e.overrun ? "⏳ taking longer · new estimate" : "⏱ done by"} ${when(e.due)}</span>
       <span class="spacer"></span><span class="mono" data-due="${e.due}">${dur(e.due - Date.now() / 1000)}</span></div>`;
   }
-  if (t.column === "todo" && e.expect) return `<div class="t-meta" title="${esc(etaTitle(t))}"><span>⏱ ~${approx(e.expect)}</span></div>`;
+  if (t.column === "todo" && e.expect) return `<div class="t-meta" title="${esc(etaTitle(t))}"><span>⏱ ~${approx(e.expect)}${e.if_needed ? " if needed" : ""}</span></div>`;
+  if (t.column === "todo" && e.basis) return `<div class="t-meta" title="${esc(etaTitle(t))}"><span>⏱ no estimate yet</span></div>`;
   return "";
 }
 function tickDue() {
@@ -435,7 +438,7 @@ async function refreshBoard() {
   $("#proj-state").className = "pill " + (STATE_PILL[pr.state] || "");
   $("#proj-state").textContent = pr.state.replace(/_/g, " ");
   const eta = pr.eta;
-  $("#proj-eta").innerHTML = eta ? `<span title="${esc(`${eta.remaining} open tickets; pace ${eta.pace} from ${eta.samples} finished ones${eta.unknown ? `; ${eta.unknown} without an estimate not counted` : ""}. Review, QA and fix rounds come after.`)}">📅 expected ${when(eta.due)} · <span class="mono" data-due="${eta.due}">${dur(eta.left_s)}</span></span>` : "";
+  $("#proj-eta").innerHTML = eta ? `<span title="${esc(`${eta.remaining} open tickets; pace ${eta.pace} from ${eta.samples} finished ones${eta.unknown ? `; ${eta.unknown} without an estimate not counted` : ""}. Includes the running QA or fix round, the next fix round and its QA retest; further rounds only if bugs are left.`)}">📅 expected ${when(eta.due)} · <span class="mono" data-due="${eta.due}">${dur(eta.left_s)}</span></span>` : "";
   $("#proj-line").innerHTML = `v${pr.version} · <span class="mono">${esc(pr.dir)}</span>${pr.stack ? " · " + esc(pr.stack) : ""}`;
   patch($("#proj-notes"), data.notes.length ? `<div class="card" style="margin-bottom:14px"><h3>Project notes (not on a ticket)</h3>
     <div class="notes">${data.notes.map(noteHtml).join("")}</div></div>` : "");
