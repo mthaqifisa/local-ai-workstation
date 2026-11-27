@@ -3,20 +3,14 @@
   "task": "Tech-chapter trial: build nearly done (DBTC-29 running as the coder); then the editor/QA round",
   "status": "in_progress",
   "next_step": "QA/fix round estimates live on the board (owner 2026-11-27). Next: on qa-v1-1's end, confirm the next round's bugs carry [est …] and fix-v1-1 shows its rate once bugs are fixed. (1) watch build job b74385a0d83d (project digital-bank-tech-trial, ~/RnD/digital-bank-tech-trial): DBTC-29 then qa-v1-1 (Inkling editor: reader panel, first-use, verify --all) and fix rounds; (2) on DBTC-29's commit, rebuild and test both Java projects with JAVA_HOME=/opt/homebrew/opt/openjdk (JDK 27) and LEDGER_CLIENT_TEST_DSN on a postgres:19 container (127.0.0.1:55432), and the Go service with LEDGER_TEST_ADMIN_DSN; (3) check the editor reports the known gaps (PostgreSQL/goose first use, long sentences, the Spring Batch vs client-batch mismatch); (4) show the owner the final PDF; (5) after the trial: build ADR-0032 and migrate the trial's code, refresh docs screenshots and TEST-REPORT, Apple fm comparison, writer 'verify forever' fix with evidence. Owner's pending ask: resend the screenshot for 'Fix this' (it did not come through).",
-  "timestamp": "2026-11-27T19:53:16",
+  "timestamp": "2026-11-27T23:35:33",
   "files_touched": [
-    "src/law/estimate.py",
-    "src/law/board.py",
     "src/law/bugs.py",
     "src/law/handlers/tasks.py",
-    "src/law/static/console.html",
-    "tests/unit/test_estimate.py",
-    "tests/unit/test_board.py"
+    "tests/unit/test_qa.py"
   ],
   "commands": [
-    "pytest tests/unit (783 passed)",
-    "ruff check src tests",
-    "mypy estimate/board/bugs",
-    "law install (worker restarts between steps)"
+    "pytest tests/unit (785 passed)",
+    "law install"
   ]
 }

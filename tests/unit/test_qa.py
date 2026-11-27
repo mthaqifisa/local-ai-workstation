@@ -545,3 +545,51 @@ async def test_an_editor_that_stops_before_its_report_finishes_it_in_the_same_se
     assert follow[follow.index("--session") + 1] == "ses_e1" and follow[-1] == tasks.REPORT_DUE
     assert len(cmds) == 4  # no fresh restart of section 1
     assert not any("section not fact-checked" in i for i in done.result["review"]["issues"])
+
+
+async def test_a_finding_without_a_fix_estimate_is_sent_back_for_one(tmp_path: Path,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-11-27: the editor filed BUG-19..24 without the [est …] the format asks for (its context was compacted),
+    so the board had no time for the fix round. The same session is asked to add them; its report stays the answer."""
+    from law.handlers import project as _registers_project_specs  # noqa: F401
+    from law.handlers import tasks
+
+    project = tmp_path / "shop"
+    (project / "qa").mkdir(parents=True)
+    (project / "qa" / "checkout.sh").write_text("true\n")
+    bugs.add(project, "Old bug from an earlier round", "Steps: ...", reporter="QA")  # not this session's: left alone
+    calls: list[list[str]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        calls.append(cmd)
+        if "--agent" in cmd and cmd[cmd.index("--agent") + 1] == "qa":
+            f = bugs.path(project)
+            if "--session" in cmd:  # the follow-up: tag the new finding
+                f.write_text(f.read_text().replace("Total shows 0", "Total shows 0 [est 20m]"))
+                reply = "done"
+            else:
+                bugs.add(project, "Total shows 0", "Steps: ...", reporter="QA", severity="minor")
+                reply = '{"tested": ["total: fail"], "summary": "total wrong"}'
+        else:
+            reply = '{"score": 5, "issues": [], "summary": "clean code"}'
+        return ('{"type": "text", "sessionID": "ses_q1", "part": {"type": "text", "text": '
+                + json.dumps(reply) + '}}')
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "build a shop", "dir": str(project), "role": "coder", "project": "shop",
+               "rubric_ref": "project.review", "version": 1,
+               "spec_args": {"name": "Shop", "out": "docs/proposal", "version": 1},
+               "_carry": {"answer": "done"}}
+    done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
+    follow = [c for c in calls if "--session" in c]
+    assert len(follow) == 1 and "BUG-2" in follow[0][-1] and "BUG-1" not in follow[0][-1]
+    assert [b.est for b in bugs.load(project)] == [None, 1200]
+    assert "total wrong" in done.result["review"]["summary"]
+
+
+def test_unestimated_lists_only_new_findings_without_a_tag(tmp_path: Path) -> None:
+    bugs.add(tmp_path, "Old one", "x")
+    before = bugs.path(tmp_path).read_text()
+    bugs.add(tmp_path, "New tagged [est 15m]", "x")
+    bugs.add(tmp_path, "New untagged", "x")
+    assert bugs.unestimated(tmp_path, before) == ["BUG-3"]

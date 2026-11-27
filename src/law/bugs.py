@@ -207,6 +207,12 @@ def keep_unfixed(project: Path, before: str) -> list[str]:
     return kept
 
 
+def unestimated(project: Path, before: str) -> list[str]:
+    """Findings filed since `before` (the file's earlier text) whose title line has no `[est …]` tag."""
+    known = {b.id for b in parse(before)}
+    return [b.id for b in load(project) if b.id not in known and b.est is None]
+
+
 def as_issues(bugs: list[Bug]) -> list[str]:
     """Bugs in the shape the fix stage takes."""
     return [f"{b.id} ({b.status}, {b.severity}, found by {b.reporter}): {b.title} (details in .law/BUGS.md)"

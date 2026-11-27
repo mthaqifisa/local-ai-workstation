@@ -871,6 +871,11 @@ PAGES_TASK = """Check how {name} version {version}, the document in {folder}, lo
 REPORT_DUE = ("You stopped before finishing. Do not search further unless one fact is still open. Append every "
               "problem you confirmed to .law/BUGS.md now, in the format the task gave, then reply with the JSON "
               "report the task asked for.")
+# Seen 2026-11-27: the editor got the [est …] format and filed six findings without it (its context was compacted
+# mid-section), so the board had no time for the fix round. The same session adds them while it still knows the bugs.
+ESTIMATE_DUE = ("In .law/BUGS.md, end the title line (the line under the heading) of {ids} with [est …]: your honest "
+                "wall-clock estimate of the time an AI agent on a local model needs to fix it and rerun the checks, "
+                "in m or h (e.g. [est 15m], [est 1.5h]). Change nothing else in the file, then reply: done.")
 QA_NO_REPORT = ("\n\nAn earlier QA session ended without its report, so nothing was verified. Work through the steps "
                 "above in order, and end with the JSON report.")
 NO_EVIDENCE = ("QA evidence missing: {what}. Nothing here proves the product works; run QA again and read why the "
@@ -1736,8 +1741,16 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         """A QA, editor or design session, which only adds findings and sets statuses in .law/BUGS.md: a finding its
         rewrite removed is put back, and `verified` on a finding the fix stage did not mark fixed is undone."""
         before = bugs.path(folder).read_text() if bugs.path(folder).exists() else ""
+        ran: list[str] = []
         reply = await _agent(ctx, role, prompt, folder, writes=False, deny_read=deny_read, session=session,
-                             sessions=sessions)
+                             sessions=ran)
+        if sessions is not None:
+            sessions.extend(ran)
+        missing = bugs.unestimated(folder, before)
+        if missing and (session or ran):
+            await ctx.progress(f"⏱ {', '.join(missing)} carry no fix estimate: asking the {role} to add them")
+            await _agent(ctx, role, ESTIMATE_DUE.format(ids=", ".join(missing)), folder, writes=False,
+                         deny_read=deny_read, session=ran[-1] if ran else session)  # its report stays the answer
         restored = bugs.restore_lost(folder, before)
         if restored:
             await ctx.progress(f"⚠️ the {role} rewrote .law/BUGS.md: LAW put back {', '.join(restored)}")
