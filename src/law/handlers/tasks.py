@@ -532,6 +532,14 @@ FRESH_STARTS = 2
 # The model server's memory was briefly full because another request ran at the same time (seen 2026-11-26 15:37:
 # the owner asked Tony for a PDF while the writer worked; oMLX aborted both at 46.7 GB, "process memory limit
 # exceeded", and the build stopped until the owner pressed Retry). That passes: wait, then continue the same session.
+# OpenCode quits on two hiccups a session survives (seen 2026-11-27, QA round 1 failed three times on them and waited
+# 3 h for a retry): a tool call made while it compacts the context, and a tool call LAW's permission guard refused.
+# The same session continues, told what happened.
+SESSION_HICCUPS = ("Tool call not allowed while generating summary", "rejected permission to use this specific tool")
+SESSION_HICCUP_RESUMES = 3
+SESSION_HICCUP_RESUME = ("Your last tool call did not run: it was refused, or came while your notes were being "
+                         "summarised. Do not repeat a refused call (search instead of reading a file whole). Continue "
+                         "the task where you stopped and finish it as it asked.")
 MEMORY_BUSY = "process memory limit exceeded"
 MEMORY_BUSY_WAITS_S = (60, 180, 300)
 MEMORY_BUSY_RESUME = ("The model server was briefly out of memory and your last step did not run. Continue where you "
@@ -1177,10 +1185,13 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         edits: list[str] = []
         recent: list[str] = []  # LAW's summaries of the agent's actions: what the lead step reads
 
+        seen_sid: list[str] = []  # this call's OpenCode session, for continuing it after a hiccup
+
         def describe(line: str) -> str | None:
-            if memory is not None and line.startswith('{"'):
-                sid = session_id(line)
-                if sid:
+            if line.startswith('{"') and (sid := session_id(line)):
+                if not seen_sid or seen_sid[-1] != sid:
+                    seen_sid.append(sid)
+                if memory is not None:
                     memory.save_session(ctx.job.id, role, sid)
             summary = describe_opencode_line(line)
             if summary and summary.startswith("✏️"):
@@ -1292,7 +1303,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         # Interventions in a row without progress: an agent that saved files since the last nudge earned a fresh
         # budget (one stage runs a whole milestone for hours; seen 2026-10-21: two tickets committed between
         # nudges, then the fourth nudge failed the pipeline).
-        strikes = qa_reminders = locked = fresh = repeat_nudges = busy = 0
+        strikes = qa_reminders = locked = fresh = repeat_nudges = busy = hiccups = 0
         code_only = finished is not None and role not in DOC_ROLES  # a coder's ticket: only code counts as work
         work = is_code_change if code_only else is_file_change
         while True:
@@ -1327,6 +1338,12 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                     await asyncio.sleep(wait)
                     if memory is not None and (sid := memory.session_for(ctx.job.id)):
                         cmd = [*base, "--session", sid, MEMORY_BUSY_RESUME]
+                    continue
+                if any(h in str(exc) for h in SESSION_HICCUPS) and hiccups < SESSION_HICCUP_RESUMES and seen_sid:
+                    hiccups += 1
+                    await ctx.progress("⚠️ OpenCode stopped on a refused or mid-summary tool call: continuing the "
+                                       "same session")
+                    cmd = [*base, "--session", seen_sid[-1], SESSION_HICCUP_RESUME]
                     continue
                 if TOO_BIG in str(exc) and fresh < FRESH_STARTS:
                     fresh += 1
