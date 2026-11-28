@@ -1926,7 +1926,16 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if verdict["score"] >= PASS_SCORE:
             return Done({"answer": carry.get("answer", ""), "review": verdict, "fixed": False, "passed": True,
                          "dir": carry.get("dir")})
-        issues = "\n".join(f"- {i}" for i in verdict["issues"]) or "- raise the quality to client-ready"
+        folder = _workdir(p)
+        listed = list(verdict["issues"])
+        if any(i.startswith("BUG-") for i in listed) and bugs.path(folder).exists():
+            # a repeated fix stage (the last one ran out of time) gets only the bugs still to fix, from the file
+            left = {b.id: b for b in bugs.load(folder) if b.status in {"open", "reopened"}}
+            listed = [i for i in listed if not i.startswith("BUG-")] + bugs.as_issues(
+                [left[k] for k in left if any(i.startswith(f"{k} ") for i in verdict["issues"])])
+            if not listed:  # the stage before fixed them all: QA retests next
+                return Done({"answer": "", "review": verdict, "fixed": True, "passed": False, "dir": carry.get("dir")})
+        issues = "\n".join(f"- {i}" for i in listed) or "- raise the quality to client-ready"
         prompt = (f"An independent reviewer scored your work {verdict['score']}/5 for this request:\n{p['prompt']}\n\n"
                   f"Fix every issue below, then rerun the project's checks until they pass and report the output:\n"
                   f"{issues}")
@@ -1941,7 +1950,22 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         memory = _memory(ctx, p)
         if memory is not None:
             prompt = f"{memory.instructions()}\n\n{prompt}"
-        text = await _agent(ctx, p["role"], prompt, _workdir(p), memory=memory)
+        to_fix = {i.split(" ", 1)[0] for i in listed if i.startswith("BUG-")}
+        try:
+            text = await _agent(ctx, p["role"], prompt, _workdir(p), memory=memory,
+                                timeout_s=float(p.get("timeout_s", STAGE_BUDGET_S)))
+        except TimeoutError:
+            # Seen 2026-11-28: 26 bugs took longer than one session's 4 h; each timeout used up a retry and the
+            # stage died with 12 fixed. Progress made: end cleanly and let one more fix stage go on with the rest.
+            fixed_now = [b.id for b in bugs.load(folder) if b.id in to_fix and b.status == "fixed"]
+            if not fixed_now:
+                raise
+            if memory is not None:
+                memory.end_session(ctx.job.id)
+            await ctx.progress(f"⏱ the fix session used its time with {len(fixed_now)} of {len(to_fix)} bugs fixed: "
+                               "the next fix stage goes on with the rest")
+            return Done({"answer": "", "review": verdict, "fixed": True, "passed": False, "dir": carry.get("dir"),
+                         "_again": True})
         return Done({"answer": text, "review": verdict, "fixed": True, "passed": False, "dir": carry.get("dir")})
 
     return {"search": search, "task": task, "task_translate": task_translate, "task_work": task_work,
