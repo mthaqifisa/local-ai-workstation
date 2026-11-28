@@ -285,7 +285,13 @@ async def _stage_tickets(store: JobStore, project: Project, roots: list[Job], ti
                     t.started = min(x for x in (t.started, a.started) if x)
                 if a.finished:
                     t.finished = max(t.finished or 0, a.finished)
-                for e in (await store.events(a.id))[-LOG_LIMIT:]:
+                events = await store.events(a.id)
+                # a job keeps only its latest attempt's start: the first "started" event is when its work began
+                # (seen 2026-11-28: the fix round showed 15:09, its third attempt, after 8 hours of fixing)
+                first = min((e["t"] for e in events if e.get("event") == "started" and e.get("t")), default=None)
+                if first:
+                    t.started = min(x for x in (t.started, first) if x)
+                for e in events[-LOG_LIMIT:]:
                     t.log(e.get("t"), "agent", _event_text(e))
                 review = (a.result or {}).get("review")
                 if review:

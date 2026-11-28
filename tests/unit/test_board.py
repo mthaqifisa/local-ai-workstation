@@ -264,3 +264,21 @@ def test_qa_and_fix_rounds_and_bugs_get_estimates(tmp_path: Path) -> None:
     assert later["qa-v1-3"]["if_needed"] and "fix-v1-2" not in later  # no finished fix round to go by yet
     assert later["BUG-1"]["expect"] == 2400 and "BUG-3" not in later
     assert bug_cards[0].title == "Long sentences in 7.1" and bug_cards[0].est == 2400
+
+
+async def test_a_retried_stage_starts_at_its_first_attempt(sandbox: Path, tmp_path: Path):
+    """Seen 2026-11-28: a job keeps only its latest attempt's start, so the fix round showed 15:09 (its third attempt)
+    after eight hours of fixing, and its own-rate estimate came out hours short."""
+    import json as _json
+
+    paths = _paths(sandbox, tmp_path)
+    _project(paths)
+    store = JobStore(fakeredis.FakeAsyncRedis(decode_responses=True))
+    root = await store.submit(Job(kind="project_step", payload={"project": "pantry", "_stages": _specs()}))
+    fix = await _stage(store, root, 3, Status.RUNNING)
+    first = time.time() - 8 * 3600
+    for t, attempt in ((first, 1), (first + 4 * 3600, 2)):
+        await store.r.rpush(f"law:events:{fix.id}", _json.dumps({"t": t, "job": fix.id, "event": "started",
+                                                                  "data": {"attempt": attempt}}))
+    by_id = {t["id"]: t for t in (await board.build(paths, store, "pantry"))["tickets"]}
+    assert by_id["fix-v1-1"]["started"] == pytest.approx(first)

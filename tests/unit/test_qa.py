@@ -593,3 +593,50 @@ def test_unestimated_lists_only_new_findings_without_a_tag(tmp_path: Path) -> No
     bugs.add(tmp_path, "New tagged [est 15m]", "x")
     bugs.add(tmp_path, "New untagged", "x")
     assert bugs.unestimated(tmp_path, before) == ["BUG-3"]
+
+
+async def test_a_fix_session_out_of_time_hands_the_rest_to_another_fix_stage(tmp_path: Path,
+                                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-11-28: 26 bugs took longer than one 4 h session; three timeouts used up the retries and the stage died
+    with 12 fixed. With progress made, the stage ends cleanly and asks for one more, which gets only the bugs left."""
+    from law.handlers import tasks
+
+    for title in ("First", "Second"):
+        bugs.add(tmp_path, title, "Steps: ...", reporter="QA")
+    issues = bugs.as_issues(bugs.load(tmp_path))
+    prompts: list[str] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        prompts.append(cmd[-1])
+        f = bugs.path(tmp_path)
+        f.write_text(f.read_text().replace("BUG-1 · open", "BUG-1 · fixed", 1))
+        raise TimeoutError
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "coder", "issues": issues, "_carry": {}}
+    handlers = tasks.make_handlers(_review_rt(tmp_path))
+    done = await handlers["task_fix"](_ctx(payload))
+    assert done.result["_again"] is True and done.result["fixed"] is True
+
+    prompts.clear()  # the repeated stage: BUG-1 is fixed, so only BUG-2 is asked for; this time no progress at all
+    with pytest.raises(TimeoutError):  # no bug fixed in the session: a real failure, retried as before
+        await handlers["task_fix"](_ctx({**payload, "_carry": {"review": done.result["review"]}}))
+    assert "BUG-2" in prompts[0] and "BUG-1" not in prompts[0]
+
+
+async def test_a_repeated_fix_stage_with_nothing_left_ends_at_once(tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    from law.handlers import tasks
+
+    bugs.add(tmp_path, "Only", "Steps: ...", reporter="QA")
+    issues = bugs.as_issues(bugs.load(tmp_path))
+    f = bugs.path(tmp_path)
+    f.write_text(f.read_text().replace("· open ·", "· fixed ·"))
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        raise AssertionError("no session should start")
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    done = await tasks.make_handlers(_review_rt(tmp_path))["task_fix"](
+        _ctx({"prompt": "x", "dir": str(tmp_path), "role": "coder", "issues": issues, "_carry": {}}))
+    assert done.result["fixed"] is True and "_again" not in done.result
