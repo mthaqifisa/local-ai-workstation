@@ -487,7 +487,11 @@ def _task_tickets(project: Project, tickets: dict[str, Ticket]) -> None:
         return
     commits = _commits(folder)
     base = min((t.order for t in tickets.values() if t.kind == "setup"), default=0.0)
-    for s_n, (title, text) in enumerate(task_sections(plan)):
+    sections = task_sections(plan)
+    for s_n, (title, text) in enumerate(sections):
+        # an agent starting over writes a new list: an earlier list's open steps are superseded, not pending (seen
+        # 2026-11-28: the fix round's T-BUG-13..18 stayed in To do next to its later T2-1..9 and the BUG cards)
+        superseded = s_n < len(sections) - 1
         for n, item in enumerate(plan_tickets(text)):
             tid = item["id"]
             if tid in tickets:
@@ -499,6 +503,8 @@ def _task_tickets(project: Project, tickets: dict[str, Ticket]) -> None:
                 t.log(ct, "commit", f"{sha} {subject}")
             if item["done"]:
                 t.column, t.finished = "done", mine[-1][0] if mine else None
+            elif superseded:
+                t.column, t.state = "done", "skipped (a later list replaced it)"
 
 
 def _attach_notes(paths: LawPaths, project: Project, tickets: dict[str, Ticket]) -> list[dict[str, Any]]:

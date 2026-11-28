@@ -640,3 +640,26 @@ async def test_a_repeated_fix_stage_with_nothing_left_ends_at_once(tmp_path: Pat
     done = await tasks.make_handlers(_review_rt(tmp_path))["task_fix"](
         _ctx({"prompt": "x", "dir": str(tmp_path), "role": "coder", "issues": issues, "_carry": {}}))
     assert done.result["fixed"] is True and "_again" not in done.result
+
+
+async def test_an_opencode_hiccup_continues_the_same_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-11-27: QA round 1 failed three times on 'Tool call not allowed while generating summary' and a refused
+    tool call, and waited 3 h for a retry each time. The same session goes on instead."""
+    from law.handlers import tasks
+    from law.queue.worker import Fatal
+
+    calls: list[list[str]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        calls.append(cmd)
+        line = '{"type": "text", "sessionID": "ses_h1", "part": {"type": "text", "text": "working"}}'
+        kw["describe"](line)
+        if len(calls) == 1:
+            raise Fatal("opencode exited 1: Tool call not allowed while generating summary: bash")
+        return '{"type": "text", "sessionID": "ses_h1", "part": {"type": "text", "text": "fixed"}}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "coder", "issues": ["make it faster"], "_carry": {}}
+    done = await tasks.make_handlers(_review_rt(tmp_path))["task_fix"](_ctx(payload))
+    assert done.result["answer"] == "fixed"
+    assert calls[1][calls[1].index("--session") + 1] == "ses_h1" and "did not run" in calls[1][-1]

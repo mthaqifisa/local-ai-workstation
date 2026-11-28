@@ -282,3 +282,16 @@ async def test_a_retried_stage_starts_at_its_first_attempt(sandbox: Path, tmp_pa
                                                                   "data": {"attempt": attempt}}))
     by_id = {t["id"]: t for t in (await board.build(paths, store, "pantry"))["tickets"]}
     assert by_id["fix-v1-1"]["started"] == pytest.approx(first)
+
+
+def test_an_earlier_task_lists_open_steps_are_superseded(tmp_path: Path) -> None:
+    """Seen 2026-11-28: the fix round wrote T-BUG-13..18, started over with T2-1..9, and both sat in To do."""
+    folder = tmp_path / "doc"
+    (folder / ".law").mkdir(parents=True)
+    (folder / ".law" / "PLAN.md").write_text(
+        "## Build version 1\n### M1\n- [x] D-1 Write\n\n## Task 2026-11-25 Environment check\n- [x] T-ENV-1 Check\n"
+        "- [ ] T-ENV-3 Only if it failed\n\n## Task 2026-11-28 Fix round\n- [ ] T2-1 Fix the quotes\n")
+    tickets: dict[str, board.Ticket] = {}
+    board._task_tickets(Project(id="doc", name="Doc", dir=str(folder), summary="s", details="d"), tickets)
+    assert (tickets["T-ENV-3"].column, tickets["T-ENV-3"].state) == ("done", "skipped (a later list replaced it)")
+    assert tickets["T-ENV-1"].column == "done" and tickets["T2-1"].column == "todo"
