@@ -815,6 +815,14 @@ def doc_sections(folder: Path) -> list[dict[str, str]]:
 # sources. Above ~23K tokens oMLX stops reusing the judge model's prompt cache and every step re-reads the whole
 # session: 110-130 s instead of 6 s (2026-11-25; one section took 2 hours 25 minutes). The editor searches them.
 EDITOR_DENY_READ = ("*chapters/*", "*.law/RESEARCH.md", "*sources/*")
+# A fix session that stops with listed bugs still open (seen 2026-11-29: fix round 2 fixed 3 of 26 in 1.5 h, then
+# ended on "needs your call before I go further"; no one answers inside a pipeline, so QA round 3 spent 5 h retesting
+# untouched bugs). The same session is told to decide and go on, while it keeps fixing some and time is left.
+FIX_CONTINUES = 3
+FIX_CONTINUE = ("No one answers questions during this stage: decide for yourself and go on. Still not fixed: {left}. "
+                "Fix every one of them, minor ones included, rerun the checks, and set each heading to fixed with its "
+                "Fix line. A finding you are sure is wrong: set it to fixed and give the evidence in the Fix line "
+                "(QA retests it).")
 PAGES_UNIT = "pages"  # the page check's result, kept with the editor's units for the round
 # The rubric reviewer runs on the same 28K-token judge model and read the chapter whole (seen 2026-11-29: a 37,800-word
 # chapter; it compacted and re-read the brief, style guide and chapter every 4 minutes for 2 hours until the job's 6 h
@@ -1986,7 +1994,9 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             prompt += ("\n\nBUG-n items are in .law/BUGS.md (steps, expected, actual). Reproduce each, fix it, add a "
                        "test that would have caught it, then change its status word in the heading to fixed and add a "
                        "line \"Fix: <commit> <what changed>\". Never set verified or reopened: QA retests. Do not "
-                       "edit qa/: those are QA's regression checks.")
+                       "edit qa/: those are QA's regression checks. Fix every listed bug, minor ones included, without "
+                       "stopping to ask: no one answers during this stage. A finding you are sure is wrong: set it to "
+                       "fixed and give the evidence in its Fix line.")
         spec = specs.resolve(p)
         if spec:
             prompt += f"\n\nThe work must still meet these instructions:\n{spec}"
@@ -1994,9 +2004,28 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if memory is not None:
             prompt = f"{memory.instructions()}\n\n{prompt}"
         to_fix = {i.split(" ", 1)[0] for i in listed if i.startswith("BUG-")}
+
+        def still_open() -> list[str]:
+            ids = {b.id for b in bugs.load(folder) if b.status in {"open", "reopened"}} if to_fix else set()
+            return sorted(to_fix & ids, key=lambda b: (len(b), b))
+
+        deadline = time.monotonic() + float(p.get("timeout_s", STAGE_BUDGET_S))
         try:
-            text = await _agent(ctx, p["role"], prompt, _workdir(p), memory=memory,
-                                timeout_s=float(p.get("timeout_s", STAGE_BUDGET_S)))
+            ran: list[str] = []
+            text = await _agent(ctx, p["role"], prompt, _workdir(p), memory=memory, sessions=ran,
+                                timeout_s=deadline - time.monotonic())
+            unfixed = still_open()
+            for _ in range(FIX_CONTINUES):
+                if not unfixed or not ran or deadline - time.monotonic() < 60:
+                    break
+                await ctx.progress(f"↪️ the fix session stopped with {len(unfixed)} of {len(to_fix)} bugs not fixed: "
+                                   "telling it to decide and go on")
+                text = await _agent(ctx, p["role"], FIX_CONTINUE.format(left=", ".join(unfixed)), _workdir(p),
+                                    memory=memory, session=ran[-1], sessions=ran,
+                                    timeout_s=deadline - time.monotonic())
+                before, unfixed = unfixed, still_open()
+                if len(unfixed) >= len(before):  # it fixed nothing more: QA retests what it has
+                    break
         except TimeoutError:
             # Seen 2026-11-28: 26 bugs took longer than one session's 4 h; each timeout used up a retry and the
             # stage died with 12 fixed. Progress made: end cleanly and let one more fix stage go on with the rest.

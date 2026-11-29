@@ -737,3 +737,31 @@ async def test_a_review_that_runs_again_after_the_page_check_goes_on_from_the_re
     assert agents == ["reviewer"]
     assert "no page check" not in json.dumps(done_review.result)
     assert not progress.exists()
+
+
+async def test_a_fix_session_that_stops_to_ask_is_told_to_go_on(tmp_path: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-11-29: fix round 2 fixed 3 of 26 bugs, then ended on "needs your call"; QA round 3 retested the rest
+    for 5 h. The same session goes on while it keeps fixing bugs."""
+    from law.handlers import tasks
+
+    for title in ("First", "Second", "Third"):
+        bugs.add(tmp_path, title, "Steps: ...", reporter="QA")
+    issues = bugs.as_issues(bugs.load(tmp_path))
+    calls: list[list[str]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        calls.append(cmd)
+        if len(calls) <= 2:  # the first session fixes BUG-1, the second BUG-2; the third fixes nothing
+            f = bugs.path(tmp_path)
+            f.write_text(f.read_text().replace(f"BUG-{len(calls)} · open", f"BUG-{len(calls)} · fixed", 1))
+        return ('{"type": "text", "sessionID": "ses_1", "part": {"type": "text", "text": '
+                '"Checkpoint: needs your call before I go further."}}')
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "coder", "issues": issues, "_carry": {}}
+    done = await tasks.make_handlers(_review_rt(tmp_path))["task_fix"](_ctx(payload))
+    assert done.result["fixed"] is True and len(calls) == 3
+    assert "no one answers during this stage" in calls[0][-1]
+    assert "--session" in calls[1] and "ses_1" in calls[1]
+    assert "Still not fixed: BUG-2, BUG-3." in calls[1][-1] and "Still not fixed: BUG-3." in calls[2][-1]

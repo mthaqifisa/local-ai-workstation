@@ -1,9 +1,9 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Document reviewer reads by search; review round progress kept until the round ends",
+  "task": "Fix sessions do not stop to ask: continued in the same session while listed bugs remain",
   "status": "done",
-  "next_step": "Running QA round 2 is on old code (reviewer loops until 13:42); owner to have Tony retry it so the new code runs; then watch fix-v1-2",
-  "timestamp": "2026-11-29T09:52:24+08:00",
+  "next_step": "Watch fix round 3 (bfa194b8, old code) and the next fix round on the new code; owner decision pending on a word target per chapter",
+  "timestamp": "2026-11-29T20:00:27+08:00",
   "files_touched": [
     "src/law/handlers/tasks.py",
     "tests/unit/test_qa.py",
