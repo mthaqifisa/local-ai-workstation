@@ -1,12 +1,12 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Verify gate states open bugs instead of a plain 'is built'",
+  "task": "Bot delivers a reopened run's outcome after a restart",
   "status": "done",
-  "next_step": "Owner decides: /bugfix digital-bank-tech-trial (recommended) rather than All good; watch the bugfix rounds on the new fix rules",
-  "timestamp": "2026-11-29T23:30:45+08:00",
+  "next_step": "Confirm the trial's approval question arrived in Telegram; owner decides /bugfix vs All good",
+  "timestamp": "2026-11-29T23:36:03+08:00",
   "files_touched": [
-    "src/law/handlers/project.py",
-    "tests/unit/test_projects.py",
+    "src/law/telegram_bot.py",
+    "tests/unit/test_telegram_bot.py",
     "PROGRESS.md",
     "progress.json"
   ],

@@ -381,3 +381,44 @@ async def test_a_long_gate_message_is_split_and_keeps_its_buttons_on_the_last_pa
     assert len(sent) >= 2 and all(len(t) <= 4096 for t, _ in sent)
     assert [m is not None for _, m in sent] == [False] * (len(sent) - 1) + [True]
     assert "STEP-0 " in sent[0][0] and "STEP-39 " in sent[-1][0]
+
+
+async def test_a_reopened_run_that_ended_while_the_bot_restarted_is_still_delivered(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Seen 2026-11-29: a retried pipeline reached its approval gate after a bot restart; nobody followed it and its
+    question never reached Telegram."""
+    import time as _t
+
+    b = telegram_bot.LawBot(TOKEN, {42}, "http://api", delivered=tmp_path / "d.txt")
+    now = _t.time()
+    reply_to = {"chat_id": 1, "status_id": 2, "file_field": None, "then": None}
+    jobs = {
+        "gate": {"id": "gate", "status": "done", "finished": now - 3600, "reply_to": reply_to,
+                 "payload": {"_runs": 7}, "result": {"answer": "Is it good?", "gate": {"project": "p"}}},
+        "sent": {"id": "sent", "status": "done", "finished": now - 60, "reply_to": reply_to, "payload": {"_runs": 2}},
+        "old": {"id": "old", "status": "done", "finished": now - 5 * 86400, "reply_to": reply_to,
+                "payload": {"_runs": 1}},
+        "later": {"id": "later", "status": "done", "finished": now, "reply_to": reply_to, "payload": {"_runs": 3}},
+    }
+    for key in ("run7:gate", "run2:sent", "out2:sent", "run1:old", "run2:later"):
+        b.delivered.add(key)
+
+    async def fake_get(job_id):  # type: ignore[no-untyped-def]
+        return jobs.get(job_id)
+
+    sent: list[str] = []
+
+    async def fake_send_result(final, reply):  # type: ignore[no-untyped-def]
+        sent.append(final["id"])
+        assert reply["status_id"] == 99
+
+    async def fake_send_message(chat, text, **kw):  # type: ignore[no-untyped-def]
+        return SimpleNamespace(message_id=99)
+
+    monkeypatch.setattr(b, "_get", fake_get)
+    monkeypatch.setattr(b, "_send_result", fake_send_result)
+    monkeypatch.setattr(b, "bot", SimpleNamespace(send_message=fake_send_message))
+    await b._resume_reopened()
+    assert sent == ["gate"] and b.delivered.seen("out7:gate")
+    await b._resume_reopened()
+    assert sent == ["gate"]  # once only
