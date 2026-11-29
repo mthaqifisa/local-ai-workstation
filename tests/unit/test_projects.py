@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from law import projects, secrets, specs
+from law import bugs, projects, secrets, specs
 from law.handlers import project as project_handlers
 from law.handlers.tasks import agent_env, build_section, plan_complete, project_env
 from law.paths import LawPaths
@@ -177,6 +177,11 @@ def test_gates_record_the_state_and_offer_buttons(tmp_path: Path):
     assert done.result["gate"]["actions"] == ["allgood", "changes"] and "frontend UI" in done.result["answer"]
     assert "appendix" not in done.result["answer"]  # only the build's unfinished milestones are reported
     assert store.get(p.id).state == "awaiting_verification"
+    assert "still open" not in done.result["answer"]
+    bugs.add(Path(p.dir), "Totals wrong", "Severity: blocker", reporter="QA")
+    bugs.add(Path(p.dir), "Typo", "Severity: minor", reporter="QA")
+    done = _run(rt, "project_gate", {"project": p.id, "gate": "verify", "_carry": {"review": {"score": 3}}})
+    assert done.result["answer"].startswith("⚠️") and "2 bug(s) still open (1 blocking)" in done.result["answer"]
 
 
 def test_plan_complete_counts_only_this_versions_build_section(tmp_path: Path):

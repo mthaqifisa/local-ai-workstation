@@ -1,19 +1,17 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Fix sessions do not stop to ask: continued in the same session while listed bugs remain",
+  "task": "Verify gate states open bugs instead of a plain 'is built'",
   "status": "done",
-  "next_step": "Watch fix round 3 (bfa194b8, old code) and the next fix round on the new code; owner decision pending on a word target per chapter",
-  "timestamp": "2026-11-29T20:00:27+08:00",
+  "next_step": "Owner decides: /bugfix digital-bank-tech-trial (recommended) rather than All good; watch the bugfix rounds on the new fix rules",
+  "timestamp": "2026-11-29T23:30:45+08:00",
   "files_touched": [
-    "src/law/handlers/tasks.py",
-    "tests/unit/test_qa.py",
+    "src/law/handlers/project.py",
+    "tests/unit/test_projects.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
     "uv run pytest -q tests/unit",
-    "uv run ruff check src tests",
-    "uv run mypy src",
     "law install"
   ]
 }
