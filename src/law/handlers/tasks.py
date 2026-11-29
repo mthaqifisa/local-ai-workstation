@@ -815,6 +815,14 @@ def doc_sections(folder: Path) -> list[dict[str, str]]:
 # sources. Above ~23K tokens oMLX stops reusing the judge model's prompt cache and every step re-reads the whole
 # session: 110-130 s instead of 6 s (2026-11-25; one section took 2 hours 25 minutes). The editor searches them.
 EDITOR_DENY_READ = ("*chapters/*", "*.law/RESEARCH.md", "*sources/*")
+PAGES_UNIT = "pages"  # the page check's result, kept with the editor's units for the round
+# The rubric reviewer runs on the same 28K-token judge model and read the chapter whole (seen 2026-11-29: a 37,800-word
+# chapter; it compacted and re-read the brief, style guide and chapter every 4 minutes for 2 hours until the job's 6 h
+# limit, and the retry redid the editor and page check, then looped again). A document's reviewer searches it too.
+DOC_REVIEW_READ = ("\n\nLAW's read tool will not open the chapter files, .law/RESEARCH.md or sources/ whole (they "
+                   "would fill your memory): search them with `rg -n -C 3 \"<words>\" <path>` (end a broad search with "
+                   "`| head -40`), and read .law/BUGS.md for what the editor already found. Do not repeat a refused "
+                   "read.")
 
 
 def section_key(sec: dict[str, str]) -> str:
@@ -1796,8 +1804,17 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             if not report.get("tested"):
                 reply = await _reviewer(ctx, "editor", EDITOR_TASK.format(**fill) + QA_NO_REPORT, folder)
                 report = json_report(reply)
-        await ctx.progress("🖼 page check: every page for cut or unreadable figures")
-        shown = await _reviewer(ctx, "designer", PAGES_TASK.format(**fill), folder)
+        # kept with the editor's units until the round ends (seen 2026-11-29: the reviewer after it hit the job's
+        # time limit, and the retry redid the page check, an hour)
+        done_file = review_progress_file(rt.paths.cache, ctx.job.id, fill["version"])
+        done = load_review_progress(done_file)
+        if PAGES_UNIT in done:
+            shown = str(done[PAGES_UNIT].get("reply", ""))
+        else:
+            await ctx.progress("🖼 page check: every page for cut or unreadable figures")
+            shown = await _reviewer(ctx, "designer", PAGES_TASK.format(**fill), folder)
+            if json_report(shown).get("screens"):
+                save_review_progress(done_file, {**load_review_progress(done_file), PAGES_UNIT: {"reply": shown}})
         missing = ([] if report.get("tested") else ["no fact-check results"]) + \
             [f"section not fact-checked: {h}" for h in report.get("unchecked", [])] + \
             ([] if json_report(shown).get("screens") else ["no page check"])
@@ -1813,6 +1830,11 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         return {"open": [*evidence, *bugs.as_issues(blocking)],
                 "minor": bugs.as_issues([b for b in open_bugs if b not in blocking]),
                 "tested": [str(t) for t in report.get("tested", [])][:40], "summary": summary}
+
+    def _round_over(ctx: Context, p: dict[str, Any]) -> None:
+        """The review round ended: the next round checks everything again (sections unchanged since an earlier
+        check excepted). Until then a job that runs again (a worker restart, the job time limit) keeps what is done."""
+        review_progress_file(rt.paths.cache, ctx.job.id, p.get("version", 1)).unlink(missing_ok=True)
 
     async def _editor_by_section(ctx: Context, fill: dict[str, Any], folder: Path,
                                  sections: list[dict[str, str]]) -> dict[str, Any]:
@@ -1848,7 +1870,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if not done and bugs.ensure_format(folder):
             await ctx.progress("📋 .law/BUGS.md had no finding in LAW's format: reset to LAW's header")
 
-        left = len(sections) + 1 - len(done)
+        left = len(sections) + 1 - len(done.keys() - {PAGES_UNIT})
         await ctx.progress(f"🧐 editor: retests, build and coverage, then {len(sections)} sections one at a time"
                            + (f" (going on: {left} of {len(sections) + 1} units left)" if done else ""))
         whole = await unit("whole", EDITOR_WHOLE, headings=doc_headings(folder))
@@ -1877,7 +1899,6 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if unchanged:
             await ctx.progress(f"🧐 editor: {len(unchanged)} sections unchanged since an earlier round's check: "
                                + ", ".join(unchanged)[:200])
-        done_file.unlink(missing_ok=True)  # the round is over
         summary = " ".join(summaries)[:600]
         if unchecked:
             summary = f"Not checked: {', '.join(unchecked)}. {summary}"
@@ -1901,6 +1922,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             only: dict[str, Any] = {"score": PASS_SCORE - 1 if qa["open"] else 5,
                                     "issues": [*qa["open"], *qa["minor"]][:16], "summary": f"QA: {qa['summary']}",
                                     "qa": qa}
+            _round_over(ctx, p)
             return Done({"review": only})
         report = carry.get("answer", "")
         brief = f"\n\nThe author worked from this brief:\n{carry['brief'][:6000]}" if carry.get("brief") else ""
@@ -1908,13 +1930,16 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         prompt = (f"{rubric}\n\nThe REQUEST was:\n{p['prompt']}{brief}\n\nThe author reported:\n{report[:4000]}\n\n"
                   "Inspect the files the author created or changed (the project may be in a new folder under "
                   "~/SourceCode named after it). Verify claims against the code; do not trust the report.")
-        reply = await _agent(ctx, "reviewer", prompt, _workdir(p), writes=False)
+        deny = EDITOR_DENY_READ if (_workdir(p) / "chapters").is_dir() else ()
+        if deny:
+            prompt += DOC_REVIEW_READ
+        reply = await _agent(ctx, "reviewer", prompt, _workdir(p), writes=False, deny_read=deny)
         verdict = parse_verdict(reply)
         if verdict.get("unscored") and len(reply.strip()) < EMPTY_REVIEW_CHARS:
             # no findings to restate (seen: a compacted session ended with one line, then a restated 5/5): review again
             await ctx.progress("the review ended without findings: reviewing again")
             reply = await _agent(ctx, "reviewer", prompt + "\n\nRead each file once, note problems as you go, and end "
-                                 "with the JSON verdict.", _workdir(p), writes=False)
+                                 "with the JSON verdict.", _workdir(p), writes=False, deny_read=deny)
             verdict = parse_verdict(reply)
         if verdict.get("unscored"):  # ask the same model to state its verdict in the required format
             await ctx.progress("the reviewer gave no score: asking it to state its verdict")
@@ -1932,6 +1957,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if carry.get("diagram_errors"):  # checked by drawing them: the reviewer cannot see this
             verdict = {**verdict, "score": min(int(verdict.get("score") or 0), PASS_SCORE - 1),
                        "issues": [*carry["diagram_errors"], *verdict.get("issues", [])][:12]}
+        _round_over(ctx, p)
         return Done({"review": verdict})
 
     async def task_fix(ctx: Context) -> Outcome:
