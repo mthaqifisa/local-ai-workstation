@@ -672,9 +672,17 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             held = ProjectMemory(Path(project.dir)).pending_notes()
             waiting = f"\n\n📝 Not built yet, your notes during the handover:\n{held}" if held else ""
             status = (f"⚠️ {len(left)} milestone(s) not finished: " + "; ".join(left[:5]) + "\n\n") if left else ""
+            # the review rounds can end with findings still open (seen 2026-11-29: "is built" with 37 open bugs,
+            # 14 blocking, after three rounds): the owner sees that before deciding
+            found = bugs.unresolved(Path(project.dir))
+            if found:
+                blocking = sum(b.severity in bugs.BLOCKING for b in found)
+                status += (f"⚠️ The review rounds ended with {len(found)} bug(s) still open ({blocking} blocking) in "
+                           f"`.law/BUGS.md`: `/bugfix {project.id}` runs fix and QA retest rounds on them.\n\n")
             handover = ("the handover document (how to run and use it, with screenshots) is "
                         + ("in your email and here" if carry.get("emailed") else "attached here (email not sent)"))
-            text = (f"✅ **{project.name} v{project.version}** is built. Independent review: {score}"
+            head = "⚠️" if found or left else "✅"
+            text = (f"{head} **{project.name} v{project.version}** is built. Independent review: {score}"
                     f"{' (' + review.get('summary', '') + ')' if review.get('summary') else ''}.\n\n{status}"
                     f"To try it, {handover if carry.get('pdf') else 'see README.md in `' + project.dir + '`'}; "
                     f"progress is in `.law/PROGRESS.md`.{waiting}\n\nIs it good, or what should change?")
