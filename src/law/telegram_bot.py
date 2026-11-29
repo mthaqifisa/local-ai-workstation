@@ -650,6 +650,7 @@ class LawBot:
             await asyncio.sleep(3)
         await self._send_result(final, reply)
         self.delivered.add(job_id)
+        self.delivered.add(outcome_key(final))
 
     async def _send_result(self, final: dict[str, Any], reply: dict[str, Any]) -> None:
         from aiogram.types import FSInputFile
@@ -806,6 +807,34 @@ class LawBot:
                 task = asyncio.create_task(self._deliver(job["id"], dict(job["reply_to"]), again=True))
                 self._tasks.add(task)  # keep a reference so the task isn't garbage-collected
                 task.add_done_callback(self._tasks.discard)
+        await self._resume_reopened()
+
+    async def _resume_reopened(self) -> None:
+        """A retried pipeline is followed by the process that saw it reopen; after a restart nobody followed it, and
+        its delivered first outcome kept `resume` away (seen 2026-11-29: the trial's approval question, asked at
+        22:12 after a bot restart, never reached Telegram). Follow such a run again, or send what it ended with."""
+        for key in sorted(k for k in self.delivered.ids if k.startswith("run")):
+            runs, _, jid = key[3:].partition(":")
+            if self.delivered.seen(f"out{runs}:{jid}") or jid in self.following:
+                continue
+            job = await self._get(jid)
+            if not job or not job.get("reply_to") or str((job.get("payload") or {}).get("_runs", 0)) != runs:
+                continue
+            fresh = time.time() - float(job.get("finished") or 0) < RESUME_WINDOW_S
+            if job.get("status") not in LIVE and not (job.get("status") == "done" and fresh):
+                continue  # a stop is reported by the job watcher; an old outcome is not news
+            chat = job["reply_to"]["chat_id"]
+            note = "🔁 still running; following it here again" if job.get("status") in LIVE else \
+                "finished while I was restarting"
+            status = await self.bot.send_message(chat, f"`{jid}` {note}")
+            reply = {**job["reply_to"], "status_id": status.message_id}
+            if job.get("status") in LIVE:
+                task = asyncio.create_task(self._deliver(jid, reply, again=True))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+            else:
+                self.delivered.add(outcome_key(job))
+                await self._send_result(job, reply)
 
     async def watch_other_jobs(self, poll_s: float = 5.0) -> None:
         """Report jobs started outside Telegram (CLI, Console, API) to every allowed user: start and result."""
@@ -920,6 +949,14 @@ class LawBot:
 
 TERMINAL = {"done", "failed", "cancelled", "dead"}
 STOPPED = {"failed", "cancelled", "dead"}
+
+
+RESUME_WINDOW_S = 2 * 86400  # a reopened run's outcome older than this is not sent after a restart
+
+
+def outcome_key(job: dict[str, Any]) -> str:
+    """A run's outcome was sent: a retried pipeline (`_runs`) ends once per run."""
+    return f"out{(job.get('payload') or {}).get('_runs', 0)}:{job['id']}"
 
 
 def stopped_key(job: dict[str, Any]) -> str:
