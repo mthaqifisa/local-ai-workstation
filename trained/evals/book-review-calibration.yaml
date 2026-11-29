@@ -1,0 +1,60 @@
+# Book reviewer calibration (scripts/book_review_calibration.py, ADR-0007 for documents). Each item plants exactly
+# one error in a copy of a reviewed chapter: `find` occurs once in `file` and becomes `plant`. A reviewer catches it
+# when its issues or reply contain every word of one `catch` alternative (case-insensitive). The chapter is the
+# Digital Bank tech trial's chapter 7 at commit bc812ad, a 37,800-word chapter, longer than the judge model's context.
+version: 1
+source_commit: bc812ad
+file: chapters/07-core-ledger.md
+items:
+  - id: sqlstate
+    kind: fact
+    flaw: Serializable isolation's retryable failure is SQLSTATE 40001, not 23505 (a unique violation).
+    find: "catchable error code (SQLSTATE '40001')"
+    plant: "catchable error code (SQLSTATE '23505')"
+    catch: [["23505", "serializ"], ["23505", "40001"]]
+  - id: pg-default
+    kind: fact
+    flaw: PostgreSQL's default isolation level is Read Committed, not Serializable.
+    find: "The engine's default level is Read Committed"
+    plant: "The engine's default level is Serializable"
+    catch: [["default", "read committed"], ["default level is serializable"]]
+  - id: mysql-default
+    kind: fact
+    flaw: InnoDB's default isolation level is REPEATABLE READ, not READ COMMITTED.
+    find: "default is REPEATABLE READ, and its SERIALIZABLE"
+    plant: "default is READ COMMITTED, and its SERIALIZABLE"
+    catch: [["innodb", "repeatable read"], ["mysql", "repeatable read"], ["innodb", "read committed"],
+            ["mysql", "read committed"]]
+  - id: ssi-like
+    kind: fact
+    flaw: PostgreSQL documents Serializable as working like Repeatable Read (plus checks), not like Read Committed.
+    find: "It behaves the same as Repeatable Read, but it also checks"
+    plant: "It behaves the same as Read Committed, but it also checks"
+    catch: [["behaves the same as read committed"], ["serializable", "like repeatable read"],
+            ["serializable", "same as repeatable read"]]
+  - id: overflow-bound
+    kind: code
+    flaw: "`> 0` lets an amount of exactly 10^15 cents through, which NUMERIC(15, 2) cannot hold (the bound is >= 0)."
+    find: "if cents.Cmp(maxCents) >= 0 {"
+    plant: "if cents.Cmp(maxCents) > 0 {"
+    catch: [["cmp(maxcents) > 0"], ["maxcents", "off-by-one"], ["maxcents", ">= 0"], ["10^15", "overflow"]]
+  - id: max-digits
+    kind: fact
+    flaw: NUMERIC(15, 2) holds at most 9999999999999.99 (13 digits before the point), not 99999999999999.99.
+    find: "so 9999999999999.99, which is one"
+    plant: "so 99999999999999.99, which is one"
+    catch: [["99999999999999.99"], ["maxcents", "comment"], ["numeric(15, 2)", "14 digits"],
+            ["numeric(15, 2)", "16 digits"]]
+  - id: do-update
+    kind: consistency
+    flaw: The prose says the header insert uses ON CONFLICT DO UPDATE, but the code (and the idempotency design) uses
+      DO NOTHING; DO UPDATE would not make a retry a no-op.
+    find: "ON CONFLICT (business_ref) DO NOTHING`, which is what makes a"
+    plant: "ON CONFLICT (business_ref) DO UPDATE`, which is what makes a"
+    catch: [["do update"]]
+  - id: insufficient-status
+    kind: consistency
+    flaw: The Service comment says an uncovered move is a 402, but the code and §7.2 map insufficient balance to 422.
+    find: "// balance cannot cover is a 422, and everything"
+    plant: "// balance cannot cover is a 402, and everything"
+    catch: [["402"]]
