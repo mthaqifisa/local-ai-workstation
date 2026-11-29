@@ -1,17 +1,19 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Tech-chapter trial: build nearly done (DBTC-29 running as the coder); then the editor/QA round",
-  "status": "in_progress",
-  "next_step": "Watch fix-v1-1 (job 76829a2e, 14 bugs left): at its session's 4 h mark (~23:09) the retry runs the new code and should hand over with _again instead of dying. QA/fix round estimates live on the board (owner 2026-11-27). Next: on qa-v1-1's end, confirm the next round's bugs carry [est …] and fix-v1-1 shows its rate once bugs are fixed. (1) watch build job b74385a0d83d (project digital-bank-tech-trial, ~/RnD/digital-bank-tech-trial): DBTC-29 then qa-v1-1 (Inkling editor: reader panel, first-use, verify --all) and fix rounds; (2) on DBTC-29's commit, rebuild and test both Java projects with JAVA_HOME=/opt/homebrew/opt/openjdk (JDK 27) and LEDGER_CLIENT_TEST_DSN on a postgres:19 container (127.0.0.1:55432), and the Go service with LEDGER_TEST_ADMIN_DSN; (3) check the editor reports the known gaps (PostgreSQL/goose first use, long sentences, the Spring Batch vs client-batch mismatch); (4) show the owner the final PDF; (5) after the trial: build ADR-0032 and migrate the trial's code, refresh docs screenshots and TEST-REPORT, Apple fm comparison, writer 'verify forever' fix with evidence. Owner's pending ask: resend the screenshot for 'Fix this' (it did not come through).",
-  "timestamp": "2026-11-28T19:36:10",
+  "task": "Document reviewer reads by search; review round progress kept until the round ends",
+  "status": "done",
+  "next_step": "Running QA round 2 is on old code (reviewer loops until 13:42); owner to have Tony retry it so the new code runs; then watch fix-v1-2",
+  "timestamp": "2026-11-29T09:52:24+08:00",
   "files_touched": [
     "src/law/handlers/tasks.py",
-    "src/law/board.py",
     "tests/unit/test_qa.py",
-    "tests/unit/test_board.py"
+    "PROGRESS.md",
+    "progress.json"
   ],
   "commands": [
-    "pytest tests/unit (790 passed)",
+    "uv run pytest -q tests/unit",
+    "uv run ruff check src tests",
+    "uv run mypy src",
     "law install"
   ]
 }

@@ -663,3 +663,77 @@ async def test_an_opencode_hiccup_continues_the_same_session(tmp_path: Path, mon
     done = await tasks.make_handlers(_review_rt(tmp_path))["task_fix"](_ctx(payload))
     assert done.result["answer"] == "fixed"
     assert calls[1][calls[1].index("--session") + 1] == "ses_h1" and "did not run" in calls[1][-1]
+
+
+async def test_a_documents_reviewer_searches_the_chapters_instead_of_reading_them_whole(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from law.handlers import tasks
+
+    (tmp_path / "chapters").mkdir()
+    (tmp_path / "chapters" / "01-intro.md").write_text("## 1.1 Start\n\nText.\n")
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        seen.append((cmd[-1], kw["env"]))
+        return '{"type": "text", "part": {"type": "text", "text": ' + json.dumps(
+            '{"score": 4, "issues": [], "summary": "fine"}') + '}}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "write a chapter", "dir": str(tmp_path), "role": "writer", "_carry": {"answer": "done"}}
+    await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
+    prompt, env = seen[0]
+    assert "rg -n -C 3" in prompt
+    rule = json.loads(env["OPENCODE_CONFIG_CONTENT"])["agent"]["reviewer"]["permission"]["read"]
+    assert rule["*chapters/*"] == "deny"
+
+
+async def test_a_code_reviewer_reads_files_freely(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from law.handlers import tasks
+
+    envs: list[dict[str, str]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        envs.append(kw["env"])
+        return '{"type": "text", "part": {"type": "text", "text": ' + json.dumps(
+            '{"score": 4, "issues": [], "summary": "fine"}') + '}}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "build it", "dir": str(tmp_path), "role": "coder", "_carry": {"answer": "done"}}
+    await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
+    assert "OPENCODE_CONFIG_CONTENT" not in envs[0]
+
+
+async def test_a_review_that_runs_again_after_the_page_check_goes_on_from_the_reviewer(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-11-29: the reviewer hit the job's 6 h limit; the retry redid the editor and the page check."""
+    from law.handlers import project as _registers_project_specs  # noqa: F401
+    from law.handlers import tasks
+
+    monkeypatch.setattr(tasks, "SECTION_WORDS_MIN", 5)
+    book = tmp_path / "RnD" / "bank"
+    (book / ".law").mkdir(parents=True)
+    (book / "chapters").mkdir()
+    (book / "chapters" / "01-one.md").write_text(CHAPTER)
+    rt = _review_rt(tmp_path)
+    progress = tasks.review_progress_file(rt.paths.cache, "j1", 1)
+    done = {"whole": {"tested": ["retest: pass"], "summary": "earlier run"},
+            **{tasks.section_key(s): {"tested": ["s: pass"], "summary": "ok"} for s in tasks.doc_sections(book)},
+            tasks.PAGES_UNIT: {"reply": '{"screens": ["page 1: pass"], "summary": "fine"}'}}
+    tasks.save_review_progress(progress, done)
+    agents: list[str] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        agents.append(cmd[cmd.index("--agent") + 1] if "--agent" in cmd else "")
+        return '{"type": "text", "part": {"type": "text", "text": ' + json.dumps(
+            '{"score": 5, "issues": [], "summary": "fine"}') + '}}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "write a book", "dir": str(book), "role": "writer", "project": "bank",
+               "rubric_ref": "project.review", "version": 1,
+               "spec_args": {"name": "Bank", "out": "docs/proposal", "version": 1, "kind": "document",
+                             "spec_file": ".law/PROMPT.md (the agreed plan)"},
+               "_carry": {"answer": "done"}}
+    done_review = await tasks.make_handlers(rt)["task_review"](_ctx(payload))
+    assert agents == ["reviewer"]
+    assert "no page check" not in json.dumps(done_review.result)
+    assert not progress.exists()
