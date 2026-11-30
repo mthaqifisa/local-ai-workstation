@@ -79,8 +79,9 @@ law board note pantry "P-17: container apps use POST /send" --ticket P-17 --auth
 law board note pantry "use the PEM files" --to-agent      # the ticket in progress; the agent gets it too
 ```
 
-Delete project (Console) removes its board notes, its jobs with their logs and its LAW record; the code folder stays
-unless you tick the box, which moves it to `~/LAW/trash` (deleted after the trash retention). It is refused while
+Delete project (Console), or `/scrap <project>` in Telegram, removes its board notes, its jobs with their logs and its LAW record; the code folder stays
+unless you tick the box (Telegram's `/scrap` always does), which moves it to `~/LAW/trash` (deleted after the
+trash retention). It is refused while
 one of the project's jobs runs.
 
 ## Secrets

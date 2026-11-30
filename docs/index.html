@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="5d3451ae4a0f36827fe3c03f3d2d7282b0f4c6b61000a61e471f726bf007be0b">
+  <meta name="law-docs-source" content="e7f6070759cac3f67ab59ce57940e829a687b7a389f7263d32408eeeba65867f">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -604,7 +604,7 @@ it directly under <code>~/SourceCode/</code>.</p>
 <tr>
 <td>LLM runtime</td>
 <td><a href="https://github.com/jundot/omlx">oMLX</a></td>
-<td>0.8.0 (pinned)</td>
+<td>0.8.4 (pinned)</td>
 <td>Apache-2.0</td>
 <td>MLX on Metal; OpenAI <strong>and</strong> Anthropic APIs; batching;
 SSD KV cache; load/unload API</td>
@@ -1142,6 +1142,13 @@ schedule: only when you ask or inside a build you started. A new blocker
 is sent to you at once with its steps and screenshot</td>
 </tr>
 <tr>
+<td><code>/scrap &lt;project&gt;</code></td>
+<td>Removes a project from LAW after you press <strong>Scrap
+it</strong>: its jobs and logs, board notes and record; its folder goes
+to LAW’s trash (<code>law reclaim</code> empties it after the retention
+days). A running job must be cancelled first</td>
+</tr>
+<tr>
 <td><code>/new</code> · <code>/hardreset</code></td>
 <td>Start a new conversation (Tony forgets the chat) · wipe all jobs,
 history and caches (asks first; keeps models, settings and
@@ -1427,8 +1434,12 @@ thinking.</p></li>
 (name, stack, who will use it, what it must do) and send it back. For a
 book, report or paper, send <code>/rnd init</code> instead; its template
 asks who the readers are.</li>
-<li>Tony researches and emails a proposal PDF; press <strong>Go</strong>
-to build (or <strong>No go</strong> with what to change).</li>
+<li>Tony researches and emails a proposal PDF that is also the build
+spec (features with acceptance criteria, the app flow screen by screen,
+a design brief, the data and who may see it, the build order); press
+<strong>Go</strong> to build (or <strong>No go</strong> with what to
+change). A book’s template has <code>code:</code> for working code,
+which gets its own repo.</li>
 <li>The agents set up the tools, build milestone by milestone (one fresh
 session per ticket, each checked by LAW’s own run of
 <code>.law/check.sh</code>), then run review rounds: black-box
@@ -1443,6 +1454,9 @@ want (QA never runs on a schedule).</li>
 <li>You get a handover document (with a “check on your phone” list) and
 verify: <strong>All good</strong> or <strong>Needs
 changes</strong>.</li>
+<li>Done with a project, or started one by mistake?
+<code>/scrap &lt;project&gt;</code> removes it (asks first; the folder
+goes to LAW’s trash).</li>
 </ol>
 <h2 id="use-it-from-another-computer">8. Use it from another
 computer</h2>
@@ -1657,10 +1671,12 @@ written (Telegram <code>/note</code> works this way):</p>
 <div class="sourceCode" id="cb17"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> board show pantry</span>
 <span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> board note pantry <span class="st">&quot;P-17: container apps use POST /send&quot;</span> <span class="at">--ticket</span> P-17 <span class="at">--author</span> <span class="st">&quot;Claude (build session)&quot;</span></span>
 <span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> board note pantry <span class="st">&quot;use the PEM files&quot;</span> <span class="at">--to-agent</span>      <span class="co"># the ticket in progress; the agent gets it too</span></span></code></pre></div>
-<p>Delete project (Console) removes its board notes, its jobs with their
-logs and its LAW record; the code folder stays unless you tick the box,
-which moves it to <code>~/LAW/trash</code> (deleted after the trash
-retention). It is refused while one of the project’s jobs runs.</p>
+<p>Delete project (Console), or <code>/scrap &lt;project&gt;</code> in
+Telegram, removes its board notes, its jobs with their logs and its LAW
+record; the code folder stays unless you tick the box (Telegram’s
+<code>/scrap</code> always does), which moves it to
+<code>~/LAW/trash</code> (deleted after the trash retention). It is
+refused while one of the project’s jobs runs.</p>
 <h2 id="secrets">Secrets</h2>
 <p>Secrets live only in <code>~/LAW/state/.env</code> (mode 600) and
 never in git.</p>
@@ -1933,9 +1949,10 @@ alongside while memory allows.</li>
 </ul></li>
 <li>Before a heavy job the worker unloads other large models through
 oMLX, so a 40 GB image model never collides with a 34 GB LLM.</li>
-<li><code>ask</code> jobs run as a pipeline: <strong>draft</strong>
-(Qwen3.8-27B) → <strong>judge</strong> (Gemma 4, a different family) →
-<strong>revise</strong> only if the score is below 4/5.</li>
+<li><code>ask</code> jobs (Tony’s chat) are drafted on the fast model
+(Qwen3.6-35B-A3B). A short answer, or one that hands the work to an
+agent, goes straight back; a long one is judged (Gemma 4, a different
+family) and revised only if the score is below 4/5 (ADR-0017).</li>
 <li>Progress events stream back to the client; results land in
 <code>~/LAW/outputs/</code>.</li>
 </ol>
@@ -1989,7 +2006,8 @@ that keep failing go to a dead-letter set.</p>
 <td>Reproducible install</td>
 <td>Registry + pinned revisions + <code>brew bundle</code> +
 <code>uv.lock</code></td>
-<td>Re-run tests (0 changes), fresh-machine test</td>
+<td>Re-run tests (0 changes); the fresh-machine VM test was skipped by
+the owner (2026-11-30)</td>
 </tr>
 <tr>
 <td>Re-runnable</td>
