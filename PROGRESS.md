@@ -15,7 +15,7 @@
 ## Stage B — Execution by Claude Code (P0–P8)
 - [x] P0 Bootstrap
 - [x] P1 Research verification & architecture (ADRs 0001–0010)
-- [x] P2 Inventory & wipe — 177 GiB reclaimed (report: ~/LAW/logs/wipe-report-20261019.md)
+- [x] P2 Inventory & wipe — 177 GiB reclaimed (report: ~/LAW/outputs/reports/wipe-report-20261019.md)
 - [x] P3 Installer (re-run = 0 changes; damaged pieces repaired alone)
 - [x] P4 Runtime & models
 - [x] P4b Queue, scheduler, agents, Telegram & CLI
@@ -30,7 +30,7 @@
 - 2026-10-19: Update 3 applied: data placement (code in ~/SourceCode, portable state in v6, machine-local in ~/LAW), no secrets in v6, fresh-Mac reproducibility, re-run guarantees + tests.
 - 2026-10-19: Update 4 applied: computer use — agents control the Mac's apps and GUI (Operator role, automation tools, TCC permission setup, computer-use eval).
 - [ ] FINAL: when everything is ready, email the final report to the user via Apple Mail (address in ~/LAW/state/handover.env).
-- 2026-10-19 17:00: Stage B started. P0 done (repo init, ~/LAW skeleton, baseline ~/LAW/logs/baseline-20261019-170018.txt: Data vol 537Gi used / 359Gi free).
+- 2026-10-19 17:00: Stage B started. P0 done (repo init, ~/LAW skeleton, baseline ~/LAW/outputs/reports/baseline-20261019-170018.txt: Data vol 537Gi used / 359Gi free).
 - 2026-10-19 17:05: P2 done. Wipe applied; data vol 360Gi used / 536Gi free.
 - 2026-10-19 17:35: P1 ADRs written; law package core (registry, queue store, scheduler, worker) with 28 passing tests. LLM downloads running (~/LAW/logs/downloads/summary.log). oMLX installing (~/LAW/logs/omlx-install.log).
 - 2026-10-19 17:45: P3 WIP — installer engine/steps/launchd/secrets/LLM client written (untested). settings/roles.yaml is INCOMPLETE (writing was interrupted); finish it before generating agents. Background: LLM downloads, oMLX build.
