@@ -100,11 +100,70 @@ SECTION_LISTS: dict[str, list[tuple[str, str]]] = {
         ("Appendix", "sources and assumptions"),
     ],
 }
+# A software project's proposal (/project init) is also the spec it is built from (owner 2026-11-30): the decision
+# sections plus six build sections (product and technical requirements, app flow, design brief, backend schema,
+# implementation plan), so nobody guesses during the build. Features (F-1), screens (S-1) and milestones (M1) carry
+# ids that link the sections; proposal_check verifies every feature reaches the app flow and the plan.
+PRODUCT_REQUIREMENTS = ("Product requirements",
+                        "a summary table of every feature (id, name, MoSCoW priority), then each feature as a level-2 "
+                        "heading \"F-1 <name>\" (F-2, F-3, ... in order) with its priority, user story, business rules "
+                        "and acceptance criteria as Given/When/Then lines that a tester can check")
+TECHNICAL_REQUIREMENTS = ("Technical requirements",
+                          "the stack table with exact current versions (from research.md) and the reason for "
+                          "each; supported platforms and the environments (development, test, "
+                          "production); integrations and external services; non-functional requirements as "
+                          "measurable targets (performance, availability, security, privacy, accessibility); "
+                          "constraints")
+APP_FLOW = ("App flow", "one navigation flowchart of every screen, then each screen as a level-2 heading \"S-1 "
+            "<name>\" with its purpose, how the user gets there, what it shows, each action and the screen it leads "
+            "to, its empty, loading and error states, and the features (F-ids) it serves; sequence diagrams for the "
+            "key journeys")
+DESIGN_BRIEF = ("Design brief", "brand personality and tone of voice; colour tokens as a table (name, hex, use) that "
+                "meets WCAG AA contrast; the type scale; spacing and grid; the core components (buttons, inputs, "
+                "cards, navigation) with their states; icons and imagery; accessibility rules; then lo-fi wireframes "
+                "of the key screens, each named by its S-id")
+BACKEND_SCHEMA = ("Backend schema", "an entity-relationship diagram; one table per entity (field, type, constraints, "
+                  "notes); indexes and data retention; an access table of roles against entities with what each "
+                  "role may create, read, update and delete, and where that is enforced; personal data and how it is "
+                  "protected")
+IMPLEMENTATION_PLAN = ("Implementation plan", "the build order as milestones, each a level-2 heading \"M1 <name>\" "
+                       "listing the features (F-ids) and screens (S-ids) it delivers, what it depends on and its "
+                       "definition of done (the tests that pass); every F-id is delivered by exactly one milestone; "
+                       "then a Gantt chart, the team and governance")
+SPEC_HEADINGS = {s[0] for s in (PRODUCT_REQUIREMENTS, TECHNICAL_REQUIREMENTS, APP_FLOW, DESIGN_BRIEF, BACKEND_SCHEMA,
+                                IMPLEMENTATION_PLAN)}
+SECTION_LISTS["full-spec"] = [
+    *SECTION_LISTS["full"][:5],  # executive summary to market and alternatives
+    SECTION_LISTS["full"][6],  # the working prototype
+    PRODUCT_REQUIREMENTS, TECHNICAL_REQUIREMENTS,
+    ("Architecture", "C4 context and container diagrams; the deployment view"),
+    APP_FLOW, DESIGN_BRIEF, BACKEND_SCHEMA, IMPLEMENTATION_PLAN,
+    *SECTION_LISTS["full"][12:],  # investment, risks, next steps, appendix
+]
+SECTION_LISTS["brief-spec"] = [
+    SECTION_LISTS["brief"][0], SECTION_LISTS["brief"][1],
+    PRODUCT_REQUIREMENTS,
+    ("Technical requirements and architecture", TECHNICAL_REQUIREMENTS[1] + "; one container diagram"),
+    APP_FLOW, DESIGN_BRIEF, BACKEND_SCHEMA,
+    ("Implementation plan, effort and risks", IMPLEMENTATION_PLAN[1].split("; then")[0] + "; an effort estimate "
+     "with assumptions and a risk table"),
+    SECTION_LISTS["brief"][-1],
+]
+SPEC_HEADINGS |= {"Technical requirements and architecture", "Implementation plan, effort and risks"}
 SECTIONS = {depth: "\n".join(f"{i}. {h}: {d}." if h != "Appendix" else f"Appendix: {d}."
                              for i, (h, d) in enumerate(items, start=1))
             for depth, items in SECTION_LISTS.items()}
-LENGTH = {"full": "", "brief": " in about 2,500 to 3,500 words"}
-KINDS = {"full": "consultant-grade proposal", "brief": "concise proposal brief"}
+LENGTH = {"full": "", "brief": " in about 2,500 to 3,500 words", "full-spec": "",
+          "brief-spec": " in about 6,000 to 9,000 words"}
+KINDS = {"full": "consultant-grade proposal", "brief": "concise proposal brief",
+         "full-spec": "consultant-grade proposal that is also the build spec",
+         "brief-spec": "concise proposal that is also the build spec"}
+
+
+def layout(a: dict[str, Any]) -> str:
+    """The section layout: the depth (full or brief), as a build spec for a software project."""
+    depth = str(a.get("depth", "full"))
+    return f"{depth}-spec" if a.get("spec") else depth
 
 REVISE_SPEC = """This is version {version} of the proposal. The owner's feedback on the previous version:
 {feedback}
@@ -120,7 +179,7 @@ DOC_RUBRIC = """You are reviewing a client proposal as a partner at a top-tier s
 number, invalid diagram); 2 = significant gaps; 1 = unusable.
 Read {out}/proposal.md, {out}/research.md and the files in {out}/assets/. Check every required section exists, facts
 match research.md, numbers agree, Mermaid blocks are valid, wireframe SVGs exist, and claims about the prototype
-match its code.
+match its code.{spec}
 Reply with JSON only:
 {{"score": <1-5>, "issues": ["<section or file: problem and fix>"], "summary": "<one sentence>"}}"""
 
@@ -149,6 +208,35 @@ def extract_diagrams(markdown: str) -> tuple[str, list[tuple[str, str]]]:
         return f"![{caption}](assets/diagram-{n}.png){{width=100%}}\n"
 
     return MERMAID.sub(swap, markdown), diagrams
+
+
+FEATURE_ID = re.compile(r"\bF-(\d+)\b")
+
+
+def section_text(markdown: str, heading: str) -> str:
+    """The body of the level-1 section whose heading starts with `heading` ('' when there is none)."""
+    m = re.search(rf"^#\s+(?:\d+\.?\s*)?{re.escape(heading)}\b[^\n]*\n(.*?)(?=^#\s|\Z)", markdown,
+                  re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    return m.group(1) if m else ""
+
+
+def spec_link_errors(markdown: str) -> list[str]:
+    """A build spec's links, checked here because a reviewer skims them: every feature in the product requirements
+    is served by a screen in the app flow and delivered by a milestone in the implementation plan."""
+    features = sorted({int(n) for n in FEATURE_ID.findall(section_text(markdown, "Product requirements"))})
+    if not features:
+        return ["Product requirements: no feature ids found. Give each feature a level-2 heading \"F-1 <name>\"."]
+    errors = []
+    for heading in ("App flow", "Implementation plan"):
+        body = section_text(markdown, heading)
+        if not body:
+            errors.append(f"{heading}: section missing; it must link every feature (F-ids).")
+            continue
+        missing = [f"F-{n}" for n in features if f"F-{n}" not in set(f"F-{m}" for m in FEATURE_ID.findall(body))]
+        if missing:
+            errors.append(f"{heading}: features not linked: {', '.join(missing)}. Name each feature's F-id where "
+                          f"{'a screen serves' if heading == 'App flow' else 'a milestone delivers'} it.")
+    return errors
 
 
 def mermaid_error(output: str) -> str:
@@ -186,7 +274,7 @@ def research_spec(a: dict[str, Any]) -> str:
 
 @specs.register("proposal.write")
 def write_spec(a: dict[str, Any]) -> str:
-    depth = a.get("depth", "full")
+    depth = layout(a)
     text = PROPOSAL_SPEC.format(out=a["out"], kind=KINDS[depth], sections=SECTIONS[depth], length=LENGTH[depth])
     if int(a.get("version", 1)) > 1:
         text += "\n\n" + REVISE_SPEC.format(out=a["out"], version=a["version"],
@@ -234,14 +322,21 @@ def section_list(depth: str) -> list[tuple[str, str]]:
 
 @specs.register("proposal.section")
 def section_spec(a: dict[str, Any]) -> str:
-    depth = a.get("depth", "full")
+    depth = layout(a)
     version, k = int(a.get("version", 1)), int(a["k"])
     if version > 1:
         action = REVISE_ONE.format(version=version, feedback=a.get("feedback") or "(none given)")
     else:
         action = CREATE if k == 1 else APPEND
     return SECTION_SPEC.format(kind=KINDS[depth], out=a["out"], k=k, n=a["n"], heading=a["heading"], action=action,
-                               description=a["description"], words=900 if depth == "full" else 600)
+                               description=a["description"], words=section_words(depth, a["heading"]))
+
+
+def section_words(depth: str, heading: str) -> int:
+    """A build section lists every feature, screen or entity, so it gets more room than a decision section."""
+    if heading in SPEC_HEADINGS:
+        return 2000 if depth.startswith("full") else 1200
+    return 900 if depth.startswith("full") else 600
 
 
 @specs.register("proposal.fixrules")
@@ -256,15 +351,23 @@ def section_written(markdown: str, heading: str) -> bool:
     return bool(re.search(rf"^#\s+(?:\d+\.?\s*)?{re.escape(heading)}\b", markdown, re.MULTILINE | re.IGNORECASE))
 
 
+SPEC_RUBRIC = """
+This proposal is also the spec the product is built from, so a 5 also needs buildable build sections: every
+feature has testable Given/When/Then acceptance criteria; every screen its states and where each action leads; the
+design brief has colour tokens, type scale and components; the backend schema has every entity's fields and an
+access rule for every role; and the features agree across product requirements, app flow, backend schema and the
+implementation plan (a feature, screen or entity missing from one of them is a real gap)."""
+
+
 @specs.register("proposal.rubric")
 def doc_rubric(a: dict[str, Any]) -> str:
-    return DOC_RUBRIC.format(out=a["out"])
+    return DOC_RUBRIC.format(out=a["out"], spec=SPEC_RUBRIC if a.get("spec") else "")
 
 
 def section_stages(base: dict[str, Any], args: dict[str, Any], version: int) -> list[dict[str, Any]]:
     """One short writer session per section, so no single step can outgrow the output limit, and a crash costs one
     section at most. A section already in proposal.md is skipped (version 1), so a retried pipeline resumes."""
-    sections = section_list(str(args.get("depth", "full")))
+    sections = section_list(layout(args))
     if version > 1:
         sections.insert(1, (f"What changed in version {version}", WHAT_CHANGED.format(version=version)))
     n = len(sections)
@@ -278,12 +381,12 @@ def section_stages(base: dict[str, Any], args: dict[str, Any], version: int) -> 
 
 
 def proposal_stages(rt: Runtime, request: str, workdir: Path, out: str, *, version: int = 1, feedback: str = "",
-                    depth: str = "full", effort: str | None = None,
+                    depth: str = "full", effort: str | None = None, spec: bool = False,
                     extra: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """The proposal pipeline. Version 1 researches first; later versions revise the existing document.
     Instructions are named (spec_ref) and built when each step runs, so they are always the current ones."""
     (workdir / out / "assets").mkdir(parents=True, exist_ok=True)
-    args = {"out": out, "version": version, "feedback": feedback, "depth": depth,
+    args = {"out": out, "version": version, "feedback": feedback, "depth": depth, "spec": spec,
             "searx": f"http://127.0.0.1:{rt.reg.ports.searxng}"}
     base: dict[str, Any] = {"prompt": request, "dir": str(workdir), "out": out, "version": version,
                             **({"effort": effort} if effort else {}), **(extra or {})}
@@ -294,7 +397,7 @@ def proposal_stages(rt: Runtime, request: str, workdir: Path, out: str, *, versi
                                                "spec_args": args}},
         *(research if version == 1 else []),
         *section_stages(base, args, version),
-        {"kind": "proposal_check", "payload": base},
+        {"kind": "proposal_check", "payload": {**base, "spec": spec}},
         {"kind": "task_review", "payload": {**base, "role": "writer", "spec_ref": "proposal.fixrules",
                                             "rubric_ref": "proposal.rubric", "spec_args": args}},
         {"kind": "task_fix", "payload": {**base, "role": "writer", "spec_ref": "proposal.fixrules",
@@ -374,6 +477,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                     error = "repaired, but the original diagram was not found in the document to replace"
             if error:
                 errors.append(f"Diagram \"{caption}\" does not draw: {error}. Fix its Mermaid syntax.")
+        if ctx.job.payload.get("spec"):
+            errors += spec_link_errors(source.read_text())
         return Done({"diagram_errors": errors, "diagrams_repaired": repaired})
 
     async def _repair(ctx: Context, code: str, error: str) -> str | None:

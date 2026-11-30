@@ -127,6 +127,10 @@ def test_new_project_makes_a_repo_and_runs_the_proposal_to_the_gate(tmp_path: Pa
     assert all(w.get("effort") == "off" for w in work if w.get("section"))
     assert all("effort" not in w for w in work if not w.get("section"))
     assert all(s["payload"].get("spec_args", {}).get("depth") in (None, "brief") for s in out.specs)
+    headings = [w["spec_args"]["heading"] for w in work if w.get("section")]
+    assert "Design brief" in headings and "Implementation plan, effort and risks" in headings  # it is the build spec
+    check = next(s["payload"] for s in out.specs if s["kind"] == "proposal_check")
+    assert check["spec"] is True
 
 
 def test_go_runs_environment_milestones_reviews_then_the_verify_gate(tmp_path: Path):

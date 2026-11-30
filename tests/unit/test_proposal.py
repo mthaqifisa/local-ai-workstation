@@ -384,3 +384,35 @@ async def test_a_repair_that_works_on_a_later_try_is_saved(tmp_path: Path, monke
     assert done.result == {"diagram_errors": [], "diagrams_repaired": 1}
     text = (docs / "proposal.md").read_text()
     assert "A, B" not in text and '"a"' not in text and "  A\n  B\n  A --> B" in text
+
+
+def test_a_software_project_proposal_is_also_its_build_spec():
+    args = {"out": "docs/proposal", "version": 1, "spec": True}
+    full = [h for h, _ in proposal.section_list(proposal.layout(args))]
+    for heading in ("Product requirements", "Technical requirements", "App flow", "Design brief", "Backend schema",
+                    "Implementation plan"):
+        assert heading in full
+    assert full[0] == "Executive summary" and full[-1] == "Appendix" and "Investment" in full
+    assert full.index("Product requirements") < full.index("App flow") < full.index("Implementation plan")
+    brief = [h for h, _ in proposal.section_list(proposal.layout({**args, "depth": "brief"}))]
+    assert "Design brief" in brief and "Backend schema" in brief and len(brief) < len(full)
+    assert "build spec" in proposal.write_spec(args) and "Given/When/Then" in proposal.write_spec(args)
+    assert "buildable build sections" in proposal.doc_rubric(args)
+    assert "buildable" not in proposal.doc_rubric({"out": "docs/proposal"})  # /proposal stays a proposal
+    stages = proposal.section_stages({"dir": "/p", "prompt": "x"}, args, 1)
+    assert [s["payload"]["spec_args"]["heading"] for s in stages] == full
+    flow = next(s["payload"] for s in stages if s["payload"]["spec_args"]["heading"] == "App flow")
+    summary = next(s["payload"] for s in stages if s["payload"]["spec_args"]["heading"] == "Executive summary")
+    assert "about 2000 words" in specs.resolve(flow) and "about 900 words" in specs.resolve(summary)
+
+
+def test_the_spec_check_finds_features_missing_from_the_app_flow_or_the_plan():
+    doc = ("# 7. Product requirements\n## F-1 Sign in\n## F-2 Add expense\n## F-3 Export\n"
+           "# 10. App flow\n## S-1 Login (F-1)\n## S-2 Expenses (F-2, F-3)\n"
+           "# 13. Implementation plan\n## M1 Basics (F-1, F-2)\n# 14. Investment\nF-3 costs nothing.\n")
+    errors = proposal.spec_link_errors(doc)
+    assert errors == ["Implementation plan: features not linked: F-3. Name each feature's F-id where a milestone "
+                      "delivers it."]
+    assert proposal.spec_link_errors(doc.replace("(F-1, F-2)", "(F-1, F-2, F-3)")) == []
+    assert "no feature ids" in proposal.spec_link_errors("# Product requirements\nSign in.\n")[0]
+    assert "App flow: section missing" in proposal.spec_link_errors("# Product requirements\n## F-1 X\n")[0]
