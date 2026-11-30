@@ -419,6 +419,7 @@ Apps the agents build may call LAW at runtime (the development rules tell them h
 | `<project>/.law/` | A project's brief, requests, research, plan, progress and bug list (commit it with the project) | With the project |
 | `<project>/qa/` | QA's regression pack: black-box checks of the product, re-run every QA round (written by QA only) | With the project |
 | LAW Console → **Projects** | A Jira-style board per project, built from what the agents record (stages and their logs, the coder's `PLAN.md` tickets and commits, `BUGS.md`): proposal, QA, development, bug fixes, your approvals, with notes | — |
+| LAW Console, any tab | A pop-up for each approval waiting for you (a project's Go / No go or All good / Needs changes, a lead note's Approve / Drop) that stays until you answer it, here or in Telegram, or hide it; the header shows how many are waiting | — |
 | `<project>/docs/proposal/` or `~/LAW/outputs/docs/` | `/proposal` research, Markdown source, diagrams, wireframes, PDF | With the project |
 
 Disk use is bounded: the LLM's SSD prompt cache is capped by `machine.llm_ssd_cache_gb` in

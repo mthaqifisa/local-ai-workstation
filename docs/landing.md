@@ -101,7 +101,7 @@ Each figure below was measured on the Mac LAW runs on, and each links to the rec
   <article class="card"><h3>Your Mac as an AI server</h3><p>OpenAI- and Anthropic-compatible APIs for VS Code,
     Claude Code, scripts and apps on every device on your network, and it keeps working without internet once the
     models are downloaded.</p></article>
-  <article class="card"><h3>You stay in charge</h3><p>Plans and key changes wait for your Go on Telegram. When an
+  <article class="card"><h3>You stay in charge</h3><p>Plans and key changes wait for your Go, on Telegram or in a Console pop-up that stays until you answer. When an
     agent is stuck, a lead developer drafts a note and you approve, edit or drop it. <code>/note</code> steers a
     running agent at its next step; the Console shows every agent live.</p></article>
 </div>

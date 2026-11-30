@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 
 from law import bugs, estimate, secrets
 from law.paths import LawPaths
-from law.projects import Project, Projects
+from law.projects import ALLOWED, Project, Projects
 from law.queue.jobs import Job, Status, new_id
 from law.queue.store import JobStore
 
@@ -698,12 +698,24 @@ async def approve(paths: LawPaths, store: JobStore, resolve: Callable[[Job], Job
     action = APPROVE.get(project.state)
     if action is None:
         raise ValueError(f"{project.name} is not waiting for approval")
+    return await decide(paths, store, resolve, pid, action)
+
+
+async def decide(paths: LawPaths, store: JobStore, resolve: Callable[[Job], Job], pid: str, action: str,
+                 note: str = "") -> dict[str, Any]:
+    """The owner's decision from the Console (Go, No go, All good, Needs changes): the same project_step job as
+    Telegram's buttons, reported in the chat. ValueError when the project is not waiting for this decision or
+    already has a job running."""
+    project = Projects(paths).get(pid)
+    if action not in ALLOWED.get(project.state, set()):
+        raise ValueError(f"{project.name} is not waiting for {DECISIONS.get(action, action)}")
     if any(j.status in LIVE for j in await store.history(1000) if j.parent is None and _belongs(j, project.id)):
         raise ValueError(f"{project.name} has a job running")
     chat = _owner_chat(paths, project)
     reply = {"chat_id": chat, "status_id": None, "file_field": None, "then": None} if chat else None
     job = await store.submit(resolve(Job(kind="project_step", source="telegram" if chat else "console", reply_to=reply,
-                                         payload={"project": project.id, "action": action, "note": "", "chat": chat})))
+                                         payload={"project": project.id, "action": action, "note": note,
+                                                  "chat": chat})))
     return {"job": job.id, "action": action}
 
 

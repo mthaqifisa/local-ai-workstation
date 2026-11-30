@@ -164,6 +164,32 @@ def mount(app: Any, llm_internal: str, paths: LawPaths) -> None:
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
 
+    @router.get("/approvals")
+    def approvals_open() -> list[dict[str, Any]]:
+        """Everything waiting for the owner: project gates and lead notes (the Console's pop-ups)."""
+        from law import approvals
+
+        return approvals.pending(paths)
+
+    @router.post("/approvals/{item_id}")
+    async def approvals_answer(request: Request, item_id: str, body: dict[str, Any]) -> dict[str, str]:
+        """Approve or reject one waiting item, as Telegram's buttons do; 409 once it was answered elsewhere."""
+        from pydantic import ValidationError
+
+        from law import approvals
+
+        try:
+            ans = approvals.Answer.model_validate(body)
+        except ValidationError as exc:
+            raise HTTPException(422, "decision must be approve or reject") from exc
+        state = request.app.state
+        try:
+            return {"done": await approvals.answer(paths, state.store, state.resolve, item_id, ans)}
+        except KeyError as exc:
+            raise HTTPException(409, str(exc).strip("'\"")) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
     @router.delete("/board/{pid}/notes/{note_id}")
     def board_note_delete(pid: str, note_id: str) -> dict[str, str]:
         try:
