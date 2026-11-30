@@ -1,0 +1,30 @@
+# Single-file Swift tasks for scripts/fm_eval.py: each reply must type-check on its own against the iOS simulator
+# SDK (`swiftc -typecheck`) and contain the `must` strings. Small enough for an 8K-token model.
+version: 1
+tasks:
+  - id: budget-math
+    prompt: >-
+      Write one self-contained Swift file (import Foundation only). Define `struct Budget` with `category: String`,
+      `limit: Decimal` and `spent: Decimal`, plus computed properties `remaining: Decimal` (never below 0),
+      `progress: Double` (spent / limit, 0 when the limit is 0, capped at 1) and `isOverBudget: Bool`. Add a
+      function `func monthlyTotals(_ expenses: [(date: Date, amount: Decimal)], calendar: Calendar) ->
+      [DateComponents: Decimal]` that sums the amounts per year and month. Reply with the code in one ```swift
+      block only.
+    must: ["struct Budget", "isOverBudget", "func monthlyTotals"]
+  - id: habit-row-view
+    prompt: >-
+      Write one self-contained SwiftUI file (import SwiftUI only). Define `struct Habit: Identifiable` with `id: UUID`,
+      `name: String`, `streak: Int` and `doneToday: Bool`, and `struct HabitRow: View` that takes a `Binding<Habit>`
+      and shows the name, a flame icon with the streak count, and a button that toggles doneToday with a checkmark
+      icon. The button needs an accessibility label that says whether the habit is done. Include a #Preview. Reply
+      with the code in one ```swift block only.
+    must: ["struct HabitRow", "accessibilityLabel", "#Preview"]
+  - id: expense-form
+    prompt: >-
+      Write one self-contained SwiftUI file (import SwiftUI only). Define `enum ExpenseCategory: String,
+      CaseIterable, Identifiable` with food, transport, bills, shopping and other, and `struct ExpenseForm: View`
+      with a Form for amount (a TextField bound to a Decimal with the currency format "MYR"), a Picker for the
+      category, a DatePicker and a note field, and a Save button that is disabled while the amount is not above 0.
+      The Save button calls an `onSave: (Decimal, ExpenseCategory, Date, String) -> Void` closure. Include a
+      #Preview. Reply with the code in one ```swift block only.
+    must: ["struct ExpenseForm", "Picker", "DatePicker", ".disabled("]
