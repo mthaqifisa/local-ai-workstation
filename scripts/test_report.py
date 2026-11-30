@@ -55,6 +55,7 @@ def main() -> int:
     rows.append({"layer": "types (mypy --strict)", "ok": code == 0, "seconds": secs, "detail": out.splitlines()[-1:]})
     rows.append(pytest_layer("unit", ["tests/unit", "tests/wipe"]))
     rows.append(pytest_layer("integration", ["-m", "integration and not heavy", "tests/integration"]))
+    rows.append(pytest_layer("e2e (browser: Console, Open WebUI, Homepage)", ["-m", "e2e", "tests/integration"]))
     if "--heavy" in sys.argv:  # image, edit, music, vocals, video: about an hour
         rows.append(pytest_layer("integration-heavy (media)", ["-m", "integration and heavy", "tests/integration"]))
     code, out, secs = run([str(LAW_HOME / "runtime" / "bin" / "law"), "install"])
