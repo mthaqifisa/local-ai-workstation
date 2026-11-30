@@ -93,7 +93,7 @@ def write_markdown(rows: list[dict[str, object]], eval_rows: list[dict[str, obje
     ]
     for r in rows:
         tests = r.get("tests", "")
-        fails = (int(r.get("failures", 0)) + int(r.get("errors", 0))) if "tests" in r else ""
+        fails = (int(str(r.get("failures", 0))) + int(str(r.get("errors", 0)))) if "tests" in r else ""
         lines.append(f"| {r['layer']} | {'PASS' if r['ok'] else 'FAIL'} | {tests} | {fails} | "
                      f"{r.get('skipped', '')} | {r['seconds']} |")
     lines += ["", "## Capability evaluation (golden set, independent judge)", ""]

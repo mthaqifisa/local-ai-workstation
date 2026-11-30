@@ -22,6 +22,7 @@ import tarfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_INVENTORY = REPO / "settings" / "legacy_inventory.toml"
@@ -94,7 +95,7 @@ def remove(path: Path) -> None:
 
 
 class Wiper:
-    def __init__(self, home: Path, law_root: Path, inventory: dict, ops: SysOps, tmpdir: Path,
+    def __init__(self, home: Path, law_root: Path, inventory: dict[str, Any], ops: SysOps, tmpdir: Path,
                  apply: bool, run_id: str) -> None:
         self.home = home
         self.law = law_root

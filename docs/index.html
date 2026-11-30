@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="ae84ca1427d5708ad3fc0d244b0a2bbc9a9605cbd5db7cffe80473ec691db3e3">
+  <meta name="law-docs-source" content="14acf6ed08739c13d57f9ce81179bbd70dae96ab160dc20957da0bd1875c4c5f">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -365,9 +365,9 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">772</span><span class="label">automated tests, with lint and strict type
-    checks on every change</span><span class="src">2026-11-26 · pytest, ruff, mypy --strict</span></div>
-  <div class="fact"><span class="num">33</span><span class="label">architecture decision records: every choice,
+  <div class="fact"><span class="num">799</span><span class="label">automated tests, with lint and strict type
+    checks on every change</span><span class="src">2026-11-30 · pytest, ruff, mypy --strict</span></div>
+  <div class="fact"><span class="num">34</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
   <div class="fact"><span class="num">0</span><span class="label">changes when the installer runs a second time: it
     only fixes what drifted</span><span class="src"><code>law install</code> · re-run guarantee</span></div>
@@ -1024,17 +1024,22 @@ handed to the right agent, which reports back in the same chat</td>
 (name, repo, repo URL, stack, thinking level, proposal depth
 <code>brief</code>/<code>full</code>, users: who it is for, summary,
 details). Send it back filled in, and Tony researches and emails a
-proposal (PDF, also posted in Telegram), asks <strong>Go / No
-go</strong>, sets up the tools the stack needs, builds in milestones (a
-ticket board in <code>.law/PLAN.md</code>; a fresh agent session per
-ticket, and after each one LAW itself runs the project’s whole gate,
-<code>.law/check.sh</code>, and hands any failure to the next session),
-tests and fixes until an independent review passes, writes a
-<strong>system handover document</strong> with real screenshots
-(emailed), then asks you to <strong>verify</strong>. <strong>Needs
-changes</strong> brings an enhanced proposal (v2, v3, …) and the loop
-repeats until <strong>All good</strong>. Decide with the buttons or
-<code>/go</code>, <code>/nogo</code>, <code>/changes</code>,
+proposal (PDF, also posted in Telegram) that is also the <strong>build
+spec</strong>: product requirements feature by feature (F-1, F-2, … with
+Given/When/Then acceptance criteria), technical requirements, the app
+flow screen by screen, a design brief, the backend schema with who may
+see what, and the implementation plan that becomes the tickets (LAW
+checks every feature reaches the app flow and the plan). Then it asks
+<strong>Go / No go</strong>, sets up the tools the stack needs, builds
+in milestones (a ticket board in <code>.law/PLAN.md</code>; a fresh
+agent session per ticket, and after each one LAW itself runs the
+project’s whole gate, <code>.law/check.sh</code>, and hands any failure
+to the next session), tests and fixes until an independent review
+passes, writes a <strong>system handover document</strong> with real
+screenshots (emailed), then asks you to <strong>verify</strong>.
+<strong>Needs changes</strong> brings an enhanced proposal (v2, v3, …)
+and the loop repeats until <strong>All good</strong>. Decide with the
+buttons or <code>/go</code>, <code>/nogo</code>, <code>/changes</code>,
 <code>/allgood</code>; <code>/projects</code> shows where each one is;
 <code>/email &lt;project&gt;</code> resends its latest document</td>
 </tr>
