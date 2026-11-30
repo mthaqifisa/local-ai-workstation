@@ -13,6 +13,10 @@ QA and fix rounds are LAW's own stages, so no planner estimates them (owner 2026
 and the editor tag each bug with the time to fix it (`[est 20m]` on its title line). A running review round is
 timed by its own pace (units done so far), a fix round by its bugs' estimates and, once it has fixed some, by its
 own rate; later rounds by the rounds this project already finished.
+
+The steps before the owner's Go (research and writing, the proposal's review, delivery, the tickets) are timed in
+board._proposal_items: by the proposal's own pace (its finished sections), else by LAW's record of how long the same
+step took before (law.stage_times).
 """
 
 from __future__ import annotations
