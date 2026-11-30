@@ -434,3 +434,71 @@ async def test_following_a_job_shows_its_progress_then_its_answer(tony: Any, mon
     assert "working…" in texts[0] and any("reading the brief" in t for t in texts)
     assert not any("an old line" in t for t in texts) and "All done." in texts[-1]
     assert b.delivered.seen("job9") and b.delivered.seen("out1:job9")
+
+
+async def test_improve_asks_then_apply_or_reject(tony: Any) -> None:
+    from types import SimpleNamespace
+
+    b, session, _ = tony
+    decided: list[tuple[str, str]] = []
+
+    class Improvements:
+        def add(self, what: str, why: str, problem: str, who: str) -> Any:
+            return SimpleNamespace(id="imp1")
+
+        def get(self, pid: str) -> Any:
+            if pid == "gone":
+                raise KeyError("no such improvement")
+            return SimpleNamespace(id=pid)
+
+        def reject(self, p: Any) -> None:
+            decided.append(("reject", p.id))
+
+    b.improvements = Improvements()
+    await _say(b, _message("/improve"))
+    assert "Usage" in session.texts()[-1]
+    await _say(b, _message("/improve answer follow-up questions about a memo"))
+    assert "Building improvement imp1" in session.texts()[-1]
+    await _say(b, _press("i|reject|imp1"))
+    assert decided == [("reject", "imp1")] and "rejected" in session.texts()[-1]
+    await _say(b, _press("i|apply|gone"))
+    assert "no such improvement" in session.texts()[-1]
+
+
+async def test_lead_notes_are_approved_edited_or_dropped(tony: Any) -> None:
+    from types import SimpleNamespace
+
+    b, session, _ = tony
+    calls: list[tuple[str, str, str]] = []
+
+    class Leads:
+        def decide(self, draft_id: str, decision: str, text: str) -> Any:
+            calls.append((draft_id, decision, text))
+            return None if draft_id == "old" else SimpleNamespace(status=decision)
+
+    b.leads = Leads()
+    await _say(b, _press("l|approve|d1"))
+    assert calls[-1] == ("d1", "approved", "") and "Sent to the agent" in session.texts()[-1]
+    await _say(b, _press("l|edit|d2"))
+    assert "Reply with the note" in session.texts()[-1]
+    await _say(b, _message("Use the PEM files in certs/, not a new key"))
+    assert calls[-1] == ("d2", "edited", "Use the PEM files in certs/, not a new key")
+    assert "Your wording was sent" in session.texts()[-1]
+    await _say(b, _press("l|drop|d3"))
+    assert calls[-1][1] == "dropped" and "Dropped" in session.texts()[-1]
+    await _say(b, _press("l|approve|old"))
+    assert "already decided" in session.texts()[-1]
+
+
+async def test_hard_reset_asks_first(tony: Any) -> None:
+    b, session, api = tony
+    await _say(b, _message("/hardreset"))
+    question = _sent(session, "SendMessage")[-1]
+    assert "r|yes" in json.dumps(question["reply_markup"]) and "r|no" in json.dumps(question["reply_markup"])
+    await _say(b, _press("r|no"))
+    assert session.texts()[-1].endswith("Nothing was reset.") and not [r for r in api.requests if "/reset" in r[1]]
+    api.body["post"] = {"cancelled": 2, "jobs_deleted": 40, "freed_bytes": 3 * 1024 ** 3}
+    await _say(b, _press("r|yes"))
+    assert ("POST", "http://api/reset", None) in api.requests
+    assert "Hard reset done" in session.texts()[-1] and "40 deleted" in session.texts()[-1]
+    assert "3.0 GB freed" in session.texts()[-1]
