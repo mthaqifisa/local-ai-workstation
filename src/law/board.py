@@ -29,7 +29,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from law import bugs, estimate, secrets
+from law import bugs, estimate, secrets, stage_times
 from law.paths import LawPaths
 from law.projects import ALLOWED, Project, Projects
 from law.queue.jobs import Job, Status, new_id
@@ -277,8 +277,12 @@ async def _stage_tickets(store: JobStore, project: Project, roots: list[Job], ti
             column, state = _column(job)
             if column == "failed" and i < reached:
                 column, state = "done", "skipped"
+            took = (job.finished - job.started if job is not None and job.status is Status.DONE and job.started
+                    and job.finished else None)
             t.steps.append({"stage": i + 1, "kind": spec["kind"], "role": spec.get("payload", {}).get("role"),
-                            "column": column, "state": state, "job": job.id if job else None})
+                            "column": column, "state": state, "job": job.id if job else None,
+                            "key": stage_times.key(spec["kind"], ref), "took": took,
+                            "since": job.started if job is not None and column == "progress" else None})
             for a in attempts:
                 t.jobs.append(a.id)
                 if a.started:
@@ -568,8 +572,10 @@ async def build(paths: LawPaths, store: JobStore, pid: str) -> dict[str, Any]:
     now = time.time()
     dev = [t for t in ordered if t.kind == "dev"]
     counted, later = _round_items(project, ordered, now)
-    fc = estimate.forecast([*(estimate.Item(t.id, t.column, t.est, t.started, t.finished) for t in dev), *counted],
-                           now)
+    steps, step_notes = _proposal_items(paths, ordered, now)
+    later.update(step_notes)
+    fc = estimate.forecast([*steps, *(estimate.Item(t.id, t.column, t.est, t.started, t.finished) for t in dev),
+                            *counted], now)
     for t in ordered:
         if t.id in fc.tickets:
             t.eta = fc.tickets[t.id]
@@ -595,7 +601,7 @@ def _round_items(project: Project, ordered: list[Ticket], now: float) -> tuple[l
     """Estimates for the QA and fix rounds, which no planner estimates. Returned: the rounds the project's finish
     counts (the running ones, the next fix round and the QA retest after it) as forecast items, and the later,
     if-needed rounds' figures on their own (a round runs only while bugs are left)."""
-    rounds = [t for t in ordered if t.kind in {"qa", "bugfix"}]
+    rounds = [t for t in ordered if t.kind in {"qa", "bugfix"} and not PROPOSAL_STEP.match(t.id)]
     took: dict[str, list[float]] = {"qa": [], "bugfix": []}
     for t in rounds:
         if t.column == "done" and t.state != "skipped" and t.started and t.finished and t.finished > t.started:
@@ -644,6 +650,72 @@ def _round_items(project: Project, ordered: list[Ticket], now: float) -> tuple[l
                 if bug.status in {"open", "reopened"} and t.est:
                     later[t.id] = {"expect": t.est, "basis": "QA's estimate of the time to fix it"}
     return items, later
+
+
+PROPOSAL_STEP = re.compile(r"^(?:proposal-v\d+(?:-qa|-deliver)?|tickets-v\d+|plan-v\d+)$")  # before the owner's Go
+
+
+def _proposal_items(paths: LawPaths, ordered: list[Ticket], now: float) -> tuple[list[estimate.Item],
+                                                                              dict[str, dict[str, Any]]]:
+    """Estimates for the steps before the owner's Go (research and writing, review, delivery, the tickets), which
+    no planner estimates: each step at this proposal's own pace for the same step (its finished sections), else at
+    LAW's record of earlier runs (law.stage_times). Every finished step shown is added to that record."""
+    record = stage_times.StageTimes(paths)
+    mine = [t for t in ordered if PROPOSAL_STEP.match(t.id)]
+    record.record([{"job": s["job"], "key": s["key"], "seconds": round(s["took"], 1), "at": round(now)}
+                   for t in mine for s in t.steps if s.get("took")])
+    typical = record.typical()
+    items: list[estimate.Item] = []
+    notes: dict[str, dict[str, Any]] = {}
+    for t in mine:
+        if t.column not in {"todo", "progress"}:
+            continue
+        own: dict[str, list[float]] = {}
+        for s in t.steps:
+            if s.get("took"):
+                own.setdefault(s["key"], []).append(s["took"])
+        remaining, unknown, uses = 0.0, 0, set()
+        for s in t.steps:
+            if s["column"] == "done":
+                continue
+            k = s["key"]
+            if own.get(k):
+                typ, src = statistics.median(own[k]), "own"
+            elif k in typical:
+                typ, src = typical[k][0], "record"
+            elif s["kind"] in stage_times.QUICK_S:
+                typ, src = stage_times.QUICK_S[s["kind"]], "quick"
+            else:
+                unknown += 1
+                continue
+            uses.add(src)
+            ran = now - s["since"] if s["column"] == "progress" and s.get("since") else 0.0
+            remaining += max(typ - ran, 0.1 * typ) if ran else typ
+        if unknown:
+            notes[t.id] = {"basis": f"no record yet for {unknown} of its steps; LAW times them as they finish"}
+            items.append(estimate.Item(t.id, t.column, stage=True))
+            continue
+        elapsed = now - t.started if t.column == "progress" and t.started else 0.0
+        items.append(estimate.Item(t.id, t.column, None, t.started, None, elapsed + remaining,
+                                   _step_basis(t, own, typical, uses), stage=True))
+    return items, notes
+
+
+def _step_basis(t: Ticket, own: dict[str, list[float]], typical: dict[str, tuple[float, int]], uses: set[str]) -> str:
+    parts = []
+    sections = [s for s in t.steps if s["key"] == "task_work:proposal.section"]
+    if "own" in uses and sections:
+        done = sum(1 for s in sections if s["column"] == "done")
+        each = round(statistics.median(own["task_work:proposal.section"]) / 60)
+        parts.append(f"its own pace: {done} of {len(sections)} sections written, about {each} min each")
+    elif "own" in uses:
+        parts.append("its own pace on the steps it finished")
+    if "record" in uses:
+        runs = max((typical[s["key"]][1] for s in t.steps if s["key"] in typical), default=0)
+        parts.append(f"LAW's record of earlier runs ({runs} at most per step)")
+    if "quick" in uses:
+        parts.append("a few minutes for the steps that run no model")
+    return "; ".join(parts)
 
 
 def _qa_expect(t: Ticket, took: list[float], last: float | None) -> tuple[float | None, str]:

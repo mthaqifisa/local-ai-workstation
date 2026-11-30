@@ -1,18 +1,14 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Console approval pop-ups; product-led docs page and Manciple site",
+  "task": "Board estimates for proposal steps",
   "status": "done",
   "next_step": "Wait for the iOS proposal gate (habit-spend), then the lifecycle checks; the gate will also be the first live test of the Console pop-up",
-  "timestamp": "2026-11-30T16:56:59",
+  "timestamp": "2026-11-30T17:07:52",
   "files_touched": [
-    "src/law/approvals.py",
+    "src/law/stage_times.py",
     "src/law/board.py",
-    "src/law/console.py",
-    "src/law/static/console.html",
-    "tests/unit/test_approvals.py",
-    "docs/docs.css",
-    "docs/landing.md",
-    "docs/index.html"
+    "src/law/estimate.py",
+    "tests/unit/test_stage_times.py"
   ],
   "commands": [
     "uv run python scripts/judge_calibration.py run --judge raon-1-mini --repeats 3",
