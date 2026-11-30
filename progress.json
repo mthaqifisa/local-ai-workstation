@@ -1,9 +1,9 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "#5 strategy for the remaining phases (P7/P8 tests, docs page, Apple fm, final report)",
+  "task": "P7/P8 sweep (items 4-17)",
   "status": "in_progress",
-  "next_step": "Present the P7/P8 plan to the owner; then work it item by item",
-  "timestamp": "2026-11-30T08:05:18+08:00",
+  "next_step": "iOS proposal running (root 0478eec027f5); then fm vs fast model, doc-reviewer patch measurement, Playwright e2e, soak, lifecycle checks on the iOS project, reclaim, final report",
+  "timestamp": "2026-11-30T10:22:05+08:00",
   "files_touched": [
     "docs/adr/0033-reviewer-bake-off.md",
     "settings/registry.yaml",
