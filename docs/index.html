@@ -256,7 +256,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="bebe14f3043ec227f476fc79ed2133008d79e54bfe01cc9f69804c89c1fba6db">
+  <meta name="law-docs-source" content="f3ec9864f534d723087978ce6f944938ca0044b2a430bd717033e1ce9bef2d78">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -413,7 +413,7 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">877</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">890</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-11-30 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">34</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
@@ -447,7 +447,7 @@ to the record that shows how.</p>
   <article class="card"><h3>Your Mac as an AI server</h3><p>OpenAI- and Anthropic-compatible APIs for VS Code,
     Claude Code, scripts and apps on every device on your network, and it keeps working without internet once the
     models are downloaded.</p></article>
-  <article class="card"><h3>You stay in charge</h3><p>Plans and key changes wait for your Go on Telegram. When an
+  <article class="card"><h3>You stay in charge</h3><p>Plans and key changes wait for your Go, on Telegram or in a Console pop-up that stays until you answer. When an
     agent is stuck, a lead developer drafts a note and you approve, edit or drop it. <code>/note</code> steers a
     running agent at its next step; the Console shows every agent live.</p></article>
 </div>
@@ -1371,6 +1371,14 @@ your approvals, with notes</td>
 <td>—</td>
 </tr>
 <tr>
+<td>LAW Console, any tab</td>
+<td>A pop-up for each approval waiting for you (a project’s Go / No go
+or All good / Needs changes, a lead note’s Approve / Drop) that stays
+until you answer it, here or in Telegram, or hide it; the header shows
+how many are waiting</td>
+<td>—</td>
+</tr>
+<tr>
 <td><code>&lt;project&gt;/docs/proposal/</code> or
 <code>~/LAW/outputs/docs/</code></td>
 <td><code>/proposal</code> research, Markdown source, diagrams,
@@ -1538,8 +1546,14 @@ key.</p>
 </tr>
 <tr>
 <td>Approve a plan or build</td>
-<td>Console, Projects: the button in Waiting for approval (same as
-<code>/go</code> or <code>/allgood</code>)</td>
+<td>Console: the pop-up on any tab (Go / No go, All good / Needs
+changes, or Hide), or Projects: the button in Waiting for approval (same
+as <code>/go</code> or <code>/allgood</code>)</td>
+</tr>
+<tr>
+<td>Answer a lead note</td>
+<td>Console pop-up: Approve (reword the note first if you like) or Drop;
+same as Telegram’s buttons</td>
 </tr>
 <tr>
 <td>Redo a project’s plan, proposal and tickets</td>

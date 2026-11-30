@@ -131,6 +131,26 @@
   .modal .card { width: min(480px, calc(100% - 32px)); }
   @media (max-width: 760px) { .kv { grid-template-columns: 1fr; } .logs li { grid-template-columns: 1fr; gap: 2px; } }
   @media (max-width: 760px) { .roles { grid-template-columns: 1fr; } header { flex-wrap: wrap; } nav { margin-left: 0; } }
+  /* Approvals: pop-ups that stay until answered (here or in Telegram) or hidden in this browser */
+  .asks { position: fixed; top: 76px; right: 20px; width: min(400px, calc(100% - 32px)); display: grid; gap: 12px; z-index: 7;
+          max-height: calc(100vh - 96px); overflow-y: auto; }
+  .ask { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 12px; padding: 14px 16px;
+         box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .ask.lead { border-left-color: var(--warn); }
+  .ask-head { display: flex; gap: 10px; align-items: flex-start; }
+  .ask-head b { flex: 1; font-size: 14px; }
+  .ask p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+  .ask textarea { min-height: 72px; margin-top: 10px; font: 13px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; }
+  .ask label { margin: 10px 0 0; }
+  .ask-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .ask-actions .spacer { flex: 1; }
+  .ask button:disabled { opacity: .6; cursor: default; }
+  button.ask-x { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; padding: 0 2px; }
+  #asks-bell { margin-left: 8px; background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); border: 1px solid
+               color-mix(in srgb, var(--ok) 40%, transparent); border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  @media (prefers-reduced-motion: no-preference) { .ask.new { animation: ask-in .35s ease-out both; } }
+  @keyframes ask-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+  html[data-readonly] :is(#asks, #asks-bell) { display: none !important; }
 </style>
 </head>
 <body>
@@ -138,6 +158,7 @@
   <span class="dot" id="health-dot"></span>
   <h1>LAW Console</h1>
   <span class="sub" id="host"></span>
+  <button id="asks-bell" hidden title="Show every approval waiting for you"></button>
   <nav>
     <button data-tab="overview" class="active">Overview</button>
     <button data-tab="agents">Agents</button>
@@ -236,6 +257,7 @@
     <div class="card" id="settings-body"><div class="empty">Loading…</div></div>
   </section>
 </main>
+<div class="asks" id="asks" role="region" aria-label="Waiting for your approval" aria-live="polite"></div>
 <div class="toast" id="toast"></div>
 <div class="drawer-bg" id="drawer-bg"></div>
 <aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-labelledby="d-title">
@@ -617,6 +639,68 @@ async function refreshJobs() {
     b.disabled = true; await api(`/jobs/${b.dataset.cancel}/cancel`, {method: "POST"}); toast("Cancelling " + b.dataset.cancel); refreshJobs();
   });
 }
+// ---- approvals: a pop-up for each gate or lead note waiting for the owner. It stays, on every tab, until it is
+// answered here or in Telegram, or hidden in this browser (the bell in the header brings hidden ones back). ----
+const HIDDEN = "law.hiddenApprovals";
+let hiddenAsks = new Set(JSON.parse(localStorage.getItem(HIDDEN) || "[]"));
+let asks = [];
+const saveHidden = () => localStorage.setItem(HIDDEN, JSON.stringify([...hiddenAsks]));
+function askCard(a) {
+  const el = document.createElement("div");
+  el.className = `ask ${a.kind} new`; el.dataset.id = a.id;
+  const edit = a.kind === "lead"
+    ? `<label>Note to the agent (reword it before approving, if you like)</label><textarea class="ask-edit">${esc(a.edit)}</textarea>` : "";
+  el.innerHTML = `<div class="ask-head"><b>${esc(a.title)}</b><button class="ask-x" data-hide aria-label="Hide">✕</button></div>
+    <p>${esc(a.text)}</p>${edit}
+    <div class="ask-why" hidden><textarea class="ask-note" placeholder="${esc(a.note_hint)}"></textarea></div>
+    <div class="ask-actions"><button class="btn primary" data-yes>${esc(a.approve)}</button>
+      <button class="btn" data-no>${esc(a.reject)}</button><span class="spacer"></span>
+      <button class="btn" data-hide>Hide</button></div>`;
+  el.querySelectorAll("[data-hide]").forEach((b) => b.onclick = () => { hiddenAsks.add(a.id); saveHidden(); renderAsks(); });
+  el.querySelector("[data-yes]").onclick = () => answerAsk(a, el, "approve", el.querySelector(".ask-edit")?.value || "");
+  el.querySelector("[data-no]").onclick = () => {
+    const why = el.querySelector(".ask-why");
+    if (a.kind === "gate" && why.hidden) {  // first click: ask what should change; the second sends it
+      why.hidden = false; el.querySelector("[data-no]").textContent = `Send: ${a.reject}`; el.querySelector(".ask-note").focus();
+      return;
+    }
+    answerAsk(a, el, "reject", el.querySelector(".ask-note").value);
+  };
+  return el;
+}
+async function answerAsk(a, el, decision, note) {
+  if (decision === "reject" && a.reject_note === "required" && !note.trim()) { toast("Say what should change"); return; }
+  el.querySelectorAll("button").forEach((b) => b.disabled = true);
+  try {
+    const r = await api(`/approvals/${encodeURIComponent(a.id)}`, {method: "POST", body: JSON.stringify({decision, note})});
+    toast(r.done); el.remove();
+  } catch (e) {
+    const gone = e.message.includes("already answered");
+    toast(gone ? "Already answered" : "Not sent: " + e.message);
+    if (gone) el.remove(); else el.querySelectorAll("button").forEach((b) => b.disabled = false);
+  }
+  refreshAsks();
+}
+function renderAsks() {
+  const box = $("#asks"), shown = asks.filter((a) => !hiddenAsks.has(a.id)), want = new Set(shown.map((a) => a.id));
+  box.querySelectorAll(".ask").forEach((el) => { if (!want.has(el.dataset.id)) el.remove(); });
+  const have = new Set([...box.querySelectorAll(".ask")].map((el) => el.dataset.id));
+  shown.forEach((a) => { if (!have.has(a.id)) box.appendChild(askCard(a)); });  // cards in place keep what you typed
+  const bell = $("#asks-bell"), n = asks.length, off = n - shown.length;
+  bell.hidden = n === 0;
+  bell.textContent = `${n} waiting for you` + (off ? ` (${off} hidden)` : "");
+  document.title = n ? `(${n}) LAW Console` : "LAW Console";
+}
+async function refreshAsks() {
+  try { asks = await api("/approvals"); } catch { return; }  // the read-only gateway has no approvals
+  const open = new Set(asks.map((a) => a.id));
+  hiddenAsks = new Set([...hiddenAsks].filter((id) => open.has(id))); saveHidden();
+  renderAsks();
+}
+$("#asks-bell").onclick = () => { hiddenAsks.clear(); saveHidden(); renderAsks(); };
+refreshAsks();
+setInterval(() => { if (!document.hidden) refreshAsks(); }, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshAsks(); });
 $("#show-all").onchange = refreshJobs;
 $("#host").textContent = location.host;
 refreshSystem(); refreshJobs();
