@@ -1,0 +1,157 @@
+"""Installer steps that change the machine (Homebrew, the law venv, the calculator, model downloads), driven against a
+scripted SysAPI: what each step plans, the commands it runs, what it records, and how it fails."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from law import registry
+from law.install import steps
+from law.install.steps import Brew, CalcEnv, Ctx, LawVenv, Models
+from law.paths import LawPaths
+from law.sysapi import Result, SysAPI
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+class ScriptedSys(SysAPI):
+    """Answers each command by its first matching prefix; records every call."""
+
+    def __init__(self, answers: dict[tuple[str, ...], Result] | None = None,
+                 effects: dict[tuple[str, ...], Any] | None = None) -> None:
+        self.calls: list[list[str]] = []
+        self.answers = answers or {}
+        self.effects = effects or {}
+        self.loaded: set[str] = set()
+
+    def run(self, cmd, *, env=None, timeout=1800, cwd=None):  # type: ignore[no-untyped-def,override]
+        self.calls.append(list(cmd))
+        for prefix, effect in self.effects.items():
+            if tuple(cmd[:len(prefix)]) == prefix:
+                effect(cmd)
+        for prefix, res in self.answers.items():
+            if tuple(cmd[:len(prefix)]) == prefix:
+                return res
+        return Result(0, "")
+
+    def launchd_loaded(self, label: str) -> bool:
+        return label in self.loaded
+
+
+def _ctx(sandbox: Path, sys: SysAPI, profile: str = "full") -> Ctx:
+    paths = LawPaths(repo=REPO, home=sandbox / "LAW", user_home=sandbox)
+    for d in (paths.state, paths.runtime, paths.cache, paths.llm_models):
+        d.mkdir(parents=True, exist_ok=True)
+    c = Ctx(paths, registry.load(paths.registry_file), sys)
+    c.profile = profile
+    return c
+
+
+def test_brew_bundle_runs_only_when_something_is_missing(sandbox: Path) -> None:
+    fine = ScriptedSys({("brew", "--cellar"): Result(1, "")})
+    assert Brew(_ctx(sandbox, fine)).plan() == []
+    short = ScriptedSys({("brew", "bundle", "check"): Result(1, "missing"), ("brew", "--cellar"): Result(1, "")})
+    assert Brew(_ctx(sandbox, short)).plan() == ["brew bundle install (missing packages)"]
+    broken = ScriptedSys({("brew", "bundle", "install"): Result(1, "Error: no bottle")})
+    with pytest.raises(RuntimeError, match="no bottle"):
+        Brew(_ctx(sandbox, broken)).apply()
+
+
+def test_brew_rebuilds_a_formula_installed_without_its_options(sandbox: Path,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _ctx(sandbox, ScriptedSys())
+    brew = Brew(c)
+    wanted = brew.wanted_options()
+    if not wanted:
+        pytest.skip("the Brewfile installs nothing with build options")
+    name, opts = next(iter(wanted.items()))
+    cellar = sandbox / "Cellar" / name.rsplit("/", 1)[-1]
+    (cellar / "1.0").mkdir(parents=True)
+    (cellar / "1.0" / "INSTALL_RECEIPT.json").write_text(json.dumps({"used_options": []}))
+    sys = ScriptedSys({("brew", "--cellar"): Result(0, str(cellar))})
+    c = _ctx(sandbox, sys)
+    label = c.reg.services.get(name.rsplit("/", 1)[-1])
+    if label is not None and label.label:
+        sys.loaded.add(label.label)
+    assert f"reinstall {name} with {' '.join(opts)}" in Brew(c).plan()
+    monkeypatch.setattr(steps, "jobs_running", lambda reg: 1)
+    Brew(c).apply()
+    assert not [cmd for cmd in sys.calls if cmd[:2] == ["brew", "reinstall"]]  # postponed under running jobs
+    monkeypatch.setattr(steps, "jobs_running", lambda reg: 0)
+    Brew(c).apply()
+    assert ["brew", "reinstall", name, *opts] in sys.calls
+    if label is not None and label.label:
+        assert any(cmd[:3] == ["launchctl", "kickstart", "-k"] for cmd in sys.calls)
+    (cellar / "1.0" / "INSTALL_RECEIPT.json").write_text(json.dumps({"used_options": opts}))
+    assert Brew(c).missing_options() == {}
+    failing = ScriptedSys({("brew", "--cellar"): Result(0, str(cellar)), ("brew", "reinstall"): Result(1, "boom")})
+    (cellar / "1.0" / "INSTALL_RECEIPT.json").write_text(json.dumps({"used_options": []}))
+    with pytest.raises(RuntimeError, match="reinstall"):
+        Brew(_ctx(sandbox, failing)).apply()
+
+
+def test_law_venv_syncs_and_writes_the_law_shim(sandbox: Path) -> None:
+    out_of_date = ScriptedSys({("uv", "sync", "--locked", "--check"): Result(1, "would change")})
+    c = _ctx(sandbox, out_of_date)
+    step = LawVenv(c)
+    assert step.plan() == ["uv sync law-venv", f"write {step.shim}"]
+    step.apply()
+    assert step.shim.read_text() == f'#!/bin/sh\nexec "{step.venv}/bin/law" "$@"\n'
+    assert step.shim.stat().st_mode & 0o111
+    assert step.verify() == ["law-venv has no law entry point"]
+    (step.venv / "bin").mkdir(parents=True)
+    (step.venv / "bin" / "law").write_text("")
+    assert step.verify() == [] and LawVenv(_ctx(sandbox, ScriptedSys())).plan() == []
+    with pytest.raises(RuntimeError, match="resolution failed"):
+        LawVenv(_ctx(sandbox, ScriptedSys({("uv", "sync"): Result(1, "resolution failed")}))).apply()
+
+
+def test_the_calculator_env_installs_its_pins_and_tonys_extras_once(sandbox: Path) -> None:
+    sys = ScriptedSys()
+    c = _ctx(sandbox, sys)
+    (c.paths.state / "calc-extra.txt").write_text("statsmodels\nnetworkx\n")
+    step = CalcEnv(c)
+    assert step.plan()
+    step.apply()
+    pip = next(cmd for cmd in sys.calls if cmd[:3] == ["uv", "pip", "install"])
+    assert "numpy==2.5.4" in pip and pip[-2:] == ["networkx", "statsmodels"]
+    (step.venv / "bin").mkdir(parents=True)
+    (step.venv / "bin" / "python").write_text("")
+    assert step.verify() == []
+    (c.paths.state / "calc-extra.txt").write_text("statsmodels\nnetworkx\npolars\n")  # Tony added one
+    assert step.plan()
+    with pytest.raises(RuntimeError, match="no matching distribution"):
+        CalcEnv(_ctx(sandbox, ScriptedSys({("uv", "pip"): Result(1, "no matching distribution")}))).apply()
+
+
+def test_models_download_at_their_pinned_revision_and_are_marked_complete(sandbox: Path) -> None:
+    def weights(cmd: list[str]) -> None:
+        dest = Path(cmd[cmd.index("--local-dir") + 1])
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "model.safetensors").write_text("w")
+
+    sys = ScriptedSys(effects={(str(sandbox / "LAW" / "runtime" / "bin" / "hf"),): weights})
+    c = _ctx(sandbox, sys, profile="small")
+    step = Models(c)
+    planned = step.plan()
+    small = [m for m in c.reg.llm_models if m.lane == "light" and m.roles]
+    assert len(planned) == len(small) and all("download" in p for p in planned)
+    step.apply()
+    assert step.plan() == [] and len(sys.calls) == len(small)
+    for m in small:
+        assert (c.paths.llm_models / m.id / ".law-complete").read_text().strip() == m.revision
+        assert any(cmd[2:5] == [m.repo, "--revision", m.revision] for cmd in sys.calls)
+    step.apply()
+    assert len(sys.calls) == len(small)  # complete models are not fetched again
+    empty = _ctx(sandbox / "other", ScriptedSys(), profile="small")
+    if small:
+        with pytest.raises(RuntimeError, match="no weights"):
+            Models(empty).apply()
+        failing = _ctx(sandbox / "third", ScriptedSys({(str(sandbox / "third" / "LAW" / "runtime" / "bin" / "hf"),):
+                                                       Result(1, "401 Unauthorized")}), profile="small")
+        with pytest.raises(RuntimeError, match="401"):
+            Models(failing).apply()
