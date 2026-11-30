@@ -88,6 +88,9 @@ the milestones, starting at {key}-{start} (lower numbers belong to earlier versi
 [est …] is your honest estimate of the wall-clock time an AI agent on a local model needs for the ticket, reading,
 writing, building and checking included: minutes (m), hours (h) or days (d), e.g. [est 25m], [est 1.5h]. Do not
 round everything to the same value; LAW compares them with the real times and corrects the countdown.
+If the plan has an "Implementation plan" with milestones (M1, M2, ...), use those milestones in that order, end
+each ticket's title with the feature ids it delivers (e.g. "(F-3)"), and take its acceptance from that feature's
+acceptance criteria.
 
 The plan (version {version}):
 {plan}"""
@@ -416,7 +419,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         # a later version with no document yet (an adopted project) is a first proposal: research it, nothing to revise
         version = project.version if (folder / OUT / "proposal.md").exists() else 1
         stages = proposal_stages(rt, project.request(), folder, OUT, version=version, feedback=project.feedback,
-                                 depth=project.proposal, extra={"project": project.id})
+                                 depth=project.proposal, spec=project.kind == "software",
+                                 extra={"project": project.id})
         return [*stages, {"kind": "project_tickets", "payload": {"project": project.id}}, _gate(project, "proposal")]
 
     def _plan(project: Project) -> list[dict[str, Any]]:

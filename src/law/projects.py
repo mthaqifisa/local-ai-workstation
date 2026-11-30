@@ -41,7 +41,8 @@ _FIELDS_HELP = ("Required: **name**, **summary**, **details**. Optional: **repo*
 INTROS: dict[str, str] = {
     "project": ("**Full project** (research, proposal PDF, your go, build, tests, handover document, your "
                 "verification). Copy the next message, fill it in and send it back. " + _FIELDS_HELP
-                + ", **proposal** (brief: about 6 sections; full: the 15-section consultant document)."),
+                + ", **proposal** (brief: 9 sections; full: 17). For software it is also the build spec: product "
+                "and technical requirements, app flow, design brief, backend schema and implementation plan."),
     "code": ("**Code only** (a short plan here in the chat, your go, then build and test; no documents). Copy the "
              "next message, fill it in and send it back. " + _FIELDS_HELP + "."),
     "rnd": ("**R&D document** (a book, report or research paper in ~/RnD: an outline with sources here in the chat, "
