@@ -193,3 +193,48 @@ def test_services_write_the_proxy_config_and_install_every_launchd_agent(sandbox
 
     secrets.write(c.paths.env_file, {"LAW_TELEGRAM_TOKEN": "123:abc"})
     assert any(a.label.endswith("telegram") for a in steps.Services(c).agents())
+
+
+def test_compose_pulls_missing_images_one_by_one_with_retries_then_starts(sandbox: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(steps.time, "sleep", lambda s: None)
+    pulls: dict[str, int] = {}
+
+    def pull(cmd: list[str]) -> None:
+        pulls[cmd[-1]] = pulls.get(cmd[-1], 0) + 1
+
+    class Docker(ScriptedSys):
+        def run(self, cmd, *, env=None, timeout=1800, cwd=None):  # type: ignore[no-untyped-def,override]
+            if cmd[:3] == ["docker", "pull", "-q"]:
+                pull(cmd)
+                self.calls.append(list(cmd))
+                return Result(0 if pulls[cmd[-1]] >= 2 else 1, "TLS handshake timeout")  # fails once each
+            return super().run(cmd, env=env, timeout=timeout, cwd=cwd)
+
+    sys = Docker({("docker-compose", "-f"): Result(0, ""), ("docker", "image", "inspect", "searxng:1"): Result(0, ""),
+                  ("docker", "image", "inspect"): Result(1, "")})
+    sys.answers = {**{("docker-compose", "-f", str(REPO / "compose.yaml"), "config", "--images"):
+                      Result(0, "openwebui:1\nsearxng:1\nhomepage:1\n")}, **sys.answers}
+    c = _ctx(sandbox, sys)
+    c.paths.config.mkdir(parents=True, exist_ok=True)
+    compose = steps.Compose(c)
+    planned = compose.plan()
+    assert "docker compose up -d" in planned and any(p.startswith("write homepage/") for p in planned)
+    compose.apply()
+    assert pulls == {"openwebui:1": 2, "homepage:1": 2}  # searxng:1 was already there; each retried once
+    assert any(cmd[-3:] == ["up", "-d", "--remove-orphans"] for cmd in sys.calls)
+    assert (c.paths.state / "compose.stamp").exists()
+    assert (c.paths.config / "homepage" / "services.yaml").is_file()
+
+    offline = ScriptedSys({("docker-compose", "-f", str(REPO / "compose.yaml"), "config", "--images"):
+                           Result(0, "x:1\n"), ("docker", "image", "inspect"): Result(1, ""),
+                           ("docker", "pull"): Result(1, "no network")})
+    off_ctx = _ctx(sandbox / "offline", offline)
+    off_ctx.paths.config.mkdir(parents=True, exist_ok=True)
+    with pytest.raises(RuntimeError, match="could not pull x:1 after 4 attempts"):
+        steps.Compose(off_ctx).apply()
+    broken = ScriptedSys({("docker-compose", "-f", str(REPO / "compose.yaml"), "config"): Result(1, "bad yaml")})
+    b_ctx = _ctx(sandbox / "broken", broken)
+    b_ctx.paths.config.mkdir(parents=True, exist_ok=True)
+    with pytest.raises(RuntimeError, match="bad yaml"):
+        steps.Compose(b_ctx).apply()
