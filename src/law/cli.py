@@ -260,6 +260,9 @@ def jobs(limit: int = 20) -> None:
 def cancel(job_id: str) -> None:
     """Cancel a job."""
     r = httpx.post(f"{_server()}/jobs/{job_id}/cancel", timeout=10)
+    if r.status_code != 200:  # an unknown or finished job: say so and fail, so a script notices
+        con.print(f"[red]{r.json().get('detail', r.text)}[/red]")
+        raise typer.Exit(1)
     con.print(r.json())
 
 
