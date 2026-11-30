@@ -34,6 +34,7 @@ dev = [
   "fakeredis>=2.40.0",
   "pillow==12.3.0",
   "types-PyYAML>=6.0.12.20260906",
+  "playwright>=1.65.2",
 ]
 
 [build-system]
