@@ -155,3 +155,41 @@ def test_models_download_at_their_pinned_revision_and_are_marked_complete(sandbo
                                                        Result(1, "401 Unauthorized")}), profile="small")
         with pytest.raises(RuntimeError, match="401"):
             Models(failing).apply()
+
+
+def test_services_write_the_proxy_config_and_install_every_launchd_agent(sandbox: Path,
+                                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    from law.install import launchd
+
+    class Launchd(ScriptedSys):
+        def launchd_bootstrap(self, plist: Path) -> Result:
+            self.loaded.add(plist.stem)
+            return Result(0, "")
+
+        def launchd_bootout(self, label: str) -> Result:
+            self.loaded.discard(label)
+            return Result(0, "")
+
+    sys = Launchd()
+    c = _ctx(sandbox, sys)
+    c.paths.config.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(steps, "jobs_running", lambda reg: 0)
+    services = steps.Services(c)
+    labels = [a.label for a in services.agents()]
+    assert "com.law6.telegram" not in labels  # no Telegram token: no bot
+    planned = services.plan()
+    assert planned[0] == f"write {c.paths.config / 'Caddyfile'}" and len(planned) == 1 + len(labels)
+    services.apply()
+    caddy = (c.paths.config / "Caddyfile").read_text()
+    assert f"http://:{c.reg.ports.llm_public}" in caddy and f"{c.reg.ports.llm_internal}" in caddy
+    assert "admin off" in caddy and "flush_interval -1" in caddy  # streams pass through unbuffered
+    assert all(launchd.plist_path(c.paths, label).exists() for label in labels)
+    assert set(labels) <= sys.loaded and services.plan() == []
+    sys.loaded.discard(labels[0])  # an agent someone unloaded
+    assert services.plan() == [f"load launchd agent {labels[0]}"]
+    monkeypatch.setattr(steps, "wait_port", lambda port, seconds: port != c.reg.ports.law_api)
+    assert services.verify() == [f"{labels[0]} not loaded", f"api not listening on :{c.reg.ports.law_api}"]
+    from law import secrets
+
+    secrets.write(c.paths.env_file, {"LAW_TELEGRAM_TOKEN": "123:abc"})
+    assert any(a.label.endswith("telegram") for a in steps.Services(c).agents())
