@@ -332,3 +332,105 @@ async def test_agent_and_proposal_usage(tony: Any) -> None:
     await _say(b, _message("/agent coder ~/SourceCode/app add a login page"))
     job = api.submitted()[-1]
     assert job["kind"] == "task" and job["payload"]["role"] == "coder"
+
+
+def _sent(session: RecordingSession, name: str) -> list[dict[str, Any]]:
+    return [f for n, f in session.calls if n == name]
+
+
+async def test_a_stopped_job_offers_retry_and_a_pipeline_also_skip(tony: Any) -> None:
+    b, session, _ = tony
+    reply = {"chat_id": CHAT, "status_id": 0}
+    await b._send_result({"id": "j1", "kind": "task", "status": "failed", "error": "agent crashed",
+                          "payload": {"_stages": [{}]}}, reply)
+    buttons = json.dumps(_sent(session, "SendMessage")[-1].get("reply_markup"))
+    assert "j|retry|j1" in buttons and "j|skip|j1" in buttons
+    await b._send_result({"id": "j2", "kind": "image", "status": "cancelled", "payload": {}}, dict(reply))
+    buttons = json.dumps(_sent(session, "SendMessage")[-1].get("reply_markup"))
+    assert "j|retry|j2" in buttons and "skip" not in buttons
+
+
+async def test_a_project_question_sends_its_pdf_then_the_buttons(tony: Any, tmp_path: Path) -> None:
+    b, session, _ = tony
+    pdf = tmp_path / "proposal.pdf"
+    pdf.write_bytes(b"%PDF-1.7")
+    gate = {"project": "office-chat", "actions": ["go", "nogo"]}
+    await b._send_result({"id": "g", "status": "done", "result": {"gate": gate, "pdf": str(pdf),
+                                                                  "answer": "Proposal v1 is ready."}},
+                         {"chat_id": CHAT, "status_id": 0})
+    assert _sent(session, "SendDocument")
+    last = _sent(session, "SendMessage")[-1]
+    assert "Proposal v1 is ready." in last["text"] and "p|go|office-chat" in json.dumps(last["reply_markup"])
+
+
+@pytest.mark.parametrize("field,method", [("image", "SendPhoto"), ("video", "SendVideo"), ("pdf", "SendDocument"),
+                                          ("audio", "SendAudio"), ("voice", "SendAudio")])
+async def test_files_go_back_as_the_right_kind_of_message(tony: Any, tmp_path: Path, field: str,
+                                                          method: str) -> None:
+    b, session, _ = tony
+    f = tmp_path / "out.bin"
+    f.write_bytes(b"x")
+    result = {"audio" if field == "voice" else field: str(f), "emailed": "you@example.com"}
+    await b._send_result({"id": "m", "status": "done", "result": result},
+                         {"chat_id": CHAT, "status_id": 0, "file_field": field})
+    assert _sent(session, method)
+
+
+async def test_a_long_answer_is_split_and_its_files_attached(tony: Any, tmp_path: Path) -> None:
+    b, session, _ = tony
+    doc = tmp_path / "memo.pdf"
+    doc.write_bytes(b"%PDF")
+    answer = "\n\n".join(f"Paragraph {n}: " + "words " * 120 for n in range(12))
+    await b._send_result({"id": "a", "status": "done", "result": {"answer": answer, "files": [str(doc)]}},
+                         {"chat_id": CHAT, "status_id": 0})
+    texts = session.texts()
+    assert len(texts) >= 2 and "Paragraph 0" in texts[0] and "Paragraph 11" in texts[-1]
+    assert _sent(session, "SendDocument")
+
+
+async def test_a_voice_note_is_answered_as_a_question(tony: Any) -> None:
+    b, session, api = tony
+    api.status["post"] = 201
+    await b._send_result({"id": "v", "status": "done", "result": {"text": "what's on my calendar today"}},
+                         {"chat_id": CHAT, "status_id": 0, "then": "ask"})
+    assert any("heard: what's on my calendar today" in t for t in session.texts())
+    assert api.submitted()[-1]["kind"] == "ask"
+    assert api.submitted()[-1]["payload"]["prompt"] == "what's on my calendar today"
+
+
+async def test_following_a_job_shows_its_progress_then_its_answer(tony: Any, monkeypatch: pytest.MonkeyPatch
+                                                                  ) -> None:
+    import contextlib
+
+    b, session, _ = tony
+    lines = ['data: {"event": "started", "t": 5}', "keepalive",
+             'data: {"event": "progress", "t": 6, "data": {"message": "reading the brief"}}',
+             'data: {"event": "progress", "t": 1, "data": {"message": "an old line"}}']
+
+    class Stream:
+        async def aiter_lines(self) -> Any:
+            for line in lines:
+                yield line
+
+    class Client:
+        def __init__(self, *a: Any, **k: Any) -> None: ...
+        async def __aenter__(self) -> Client:
+            return self
+        async def __aexit__(self, *a: Any) -> None:
+            return None
+
+        @contextlib.asynccontextmanager
+        async def stream(self, method: str, url: str) -> Any:
+            yield Stream()
+
+    async def final(job_id: str) -> dict[str, Any]:
+        return {"id": job_id, "status": "done", "payload": {"_runs": 1}, "result": {"answer": "All done."}}
+
+    monkeypatch.setattr(telegram_bot.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(b, "_get", final)
+    monkeypatch.setattr(telegram_bot, "EDIT_EVERY_S", 0)
+    await b._follow("job9", {"chat_id": CHAT, "status_id": 0}, since=2)
+    texts = session.texts()
+    assert "working…" in texts[0] and any("reading the brief" in t for t in texts)
+    assert not any("an old line" in t for t in texts) and "All done." in texts[-1]
+    assert b.delivered.seen("job9") and b.delivered.seen("out1:job9")
