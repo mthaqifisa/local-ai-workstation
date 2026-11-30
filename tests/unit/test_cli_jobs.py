@@ -119,3 +119,81 @@ def test_jobs_cancel_and_retry_talk_to_the_api(monkeypatch: pytest.MonkeyPatch) 
 def test_version() -> None:
     out = runner.invoke(cli.app, ["version"])
     assert out.exit_code == 0 and cli.__version__ in out.stdout
+
+
+def test_send_reports_where_files_went_and_fails_plainly(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    from law import deliver
+
+    pdf = tmp_path / "report.pdf"
+    pdf.write_text("%PDF")
+    sent: list[tuple[str, Any]] = []
+    monkeypatch.setattr(deliver, "to_telegram", lambda env, items, msg: sent.append(("tg", items)) or 2)
+    monkeypatch.setattr(deliver, "by_email", lambda env, tmp, items, subject, msg, to: sent.append(("mail", to))
+                        or (to or "owner@example.com"))
+    out = runner.invoke(cli.app, ["send", str(pdf), "--email", "--to", "you@example.com", "-m", "here"])
+    assert out.exit_code == 0 and "sent to Telegram (2 chats): report.pdf" in out.stdout
+    assert "emailed to you@example.com" in out.stdout and sent[1] == ("mail", "you@example.com")
+    assert runner.invoke(cli.app, ["send"]).exit_code != 0  # nothing to send
+    assert runner.invoke(cli.app, ["send", "-m", "hi", "--email"]).exit_code != 0  # email needs a file
+
+    def refuse(*a: Any) -> int:
+        raise deliver.DeliveryError("no Telegram token")
+
+    monkeypatch.setattr(deliver, "to_telegram", refuse)
+    out = runner.invoke(cli.app, ["send", "-m", "hi"])
+    assert out.exit_code == 1 and "not sent: no Telegram token" in out.output
+
+
+def test_bugfix_logs_the_bug_then_runs_the_fix(api: list[dict[str, Any]]) -> None:
+    from law import bugs, projects
+    from law.paths import LawPaths
+
+    store = projects.Projects(LawPaths.from_env())
+    p = store.create(projects.parse_template("name: Office Chat\nsummary: s\ndetails: d"), chat=None)
+    store.save(p)
+    out = runner.invoke(cli.app, ["bugfix", "office", "the", "send", "button", "does", "nothing"])
+    assert out.exit_code == 0 and api[-1]["kind"] == "project_bugfix" and api[-1]["payload"] == {"project": p.id}
+    from pathlib import Path
+
+    assert [b.title for b in bugs.unresolved(Path(p.dir))] == ["the send button does nothing"]
+
+
+def test_board_show_and_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LAW_SERVER", "http://law.test:8100")
+    posted: list[Any] = []
+
+    class Resp:
+        def __init__(self, code: int, data: Any) -> None:
+            self.status_code, self._data, self.text = code, data, str(data)
+
+        def json(self) -> Any:
+            return self._data
+
+    board = {"columns": [{"id": "todo", "label": "To do"}, {"id": "done", "label": "Completed"}],
+             "tickets": [{"id": "OC-1", "title": "Join a room", "column": "done", "state": ""},
+                         {"id": "OC-2", "title": "Send a message", "column": "todo", "state": "blocked"}]}
+    monkeypatch.setattr(cli.httpx, "get", lambda url, **k: Resp(200, board) if "office" in url
+                        else Resp(404, {"detail": "no such project"}))
+    monkeypatch.setattr(cli.httpx, "post", lambda url, json=None, **k: posted.append(json) or Resp(200, {"id": "n1"}))
+    out = runner.invoke(cli.app, ["board", "show", "office-chat"])
+    assert out.exit_code == 0 and "To do (1)" in out.stdout and "OC-2" in out.stdout and "blocked" in out.stdout
+    assert runner.invoke(cli.app, ["board", "show", "nope"]).exit_code == 1
+    out = runner.invoke(cli.app, ["board", "note", "office-chat", "use", "PEM", "--ticket", "OC-2", "--at",
+                                  "2026-11-30 10:00", "--to-agent"])
+    assert out.exit_code == 0 and "noted on office-chat OC-2: n1" in out.stdout
+    assert posted[-1]["text"] == "use PEM" and posted[-1]["to_agent"] is True and posted[-1]["at"] > 0
+
+
+def test_api_lookup_prints_the_signatures_or_the_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    from law import apilookup
+
+    monkeypatch.setattr(apilookup, "lookup", lambda name, member, **k: f"{name}: func Do(req *Request)")
+    out = runner.invoke(cli.app, ["api", "http.Client", "Do", "--lang", "go"])
+    assert out.exit_code == 0 and "http.Client: func Do" in out.stdout
+
+    def missing(*a: Any, **k: Any) -> str:
+        raise apilookup.ApiLookupError("no go.mod found")
+
+    monkeypatch.setattr(apilookup, "lookup", missing)
+    out = runner.invoke(cli.app, ["api", "http.Client"])
+    assert out.exit_code == 1 and "no go.mod found" in out.output
