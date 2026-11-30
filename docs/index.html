@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="14acf6ed08739c13d57f9ce81179bbd70dae96ab160dc20957da0bd1875c4c5f">
+  <meta name="law-docs-source" content="5d3451ae4a0f36827fe3c03f3d2d7282b0f4c6b61000a61e471f726bf007be0b">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -365,7 +365,7 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">799</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">805</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-11-30 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">34</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
@@ -1077,9 +1077,14 @@ prototype</td>
 <td><code>/rnd init</code></td>
 <td>Start a <strong>book, report or research paper</strong> in
 <code>~/RnD</code>: Tony sends a template (name, readers: who it is for,
-summary, details). An outline with sources comes back for your Go; then
-one chapter per ticket, each researched from saved sources, checked by
-an independent editor and built into PDF and HTML</td>
+code: any working code it includes, summary, details). An outline with
+sources comes back for your Go; then one chapter per ticket, each
+researched from saved sources, checked by an independent editor and
+built into PDF and HTML. With <code>code:</code>, the code gets its own
+repo in <code>~/SourceCode/&lt;name&gt;</code> (a folder per service,
+<code>compose.yaml</code>, <code>just check</code>): the chapters quote
+its files instead of pasted copies, and the book’s check runs the code’s
+checks and starts and stops the system (ADR-0032)</td>
 </tr>
 <tr>
 <td><code>/image &lt;prompt&gt;</code></td>

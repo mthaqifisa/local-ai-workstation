@@ -24,6 +24,7 @@ from law.handlers.base import Runtime, run_cmd
 from law.handlers.core import answer
 from law.handlers.proposal import proposal_stages
 from law.handlers.tasks import build_section
+from law.paths import display
 from law.project_memory import ProjectMemory, project_listing
 from law.projects import Project, Projects, TemplateError, decide
 from law.queue.worker import Context, Done, Fatal, Outcome, Stages
@@ -194,6 +195,8 @@ home section that the others refer back to.
 **Milestones**: 3 to 8 parts in writing order, each ending with a PDF and HTML build that passes .law/check.sh.
 Each chapter starts with a research ticket (primary sources read, every fact recorded with its source in
 .law/RESEARCH.md); its writing tickets follow. LAW's book kit is already installed: plan no tooling or template work.
+**Code** (only when the request has working code): its services, one per folder in the document's code repo,
+each built by "[role coder]" tickets before the chapters that quote it.
 **Readers**: 3 to 5 kinds of reader the document must serve, from the request (who they are and what each needs
 from it), one per line starting with "- "; if the request names none, choose them from its subject and purpose.
 **Style**: voice, depth, diagram and citation conventions (kept in .law/STYLE.md).
@@ -439,7 +442,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         role = "writer" if project.kind == "document" else "coder"  # a book needs the writer's PDF and diagram rules
         args["kind"] = project.kind
         return {"prompt": project.request(), "dir": project.dir, "role": role, "version": v,
-                "effort": project.effort, "project": project.id, "spec_args": args}
+                "effort": project.effort, "project": project.id, "spec_args": args,
+                **({"code_dir": project.code_dir} if project.code_dir else {})}
 
     def _develop(project: Project) -> list[dict[str, Any]]:
         v = project.version
@@ -476,6 +480,12 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         folder = Path(project.dir)
         kit = rt.paths.repo / "templates" / "rnd"
         added = book_kit.install(kit, folder, project.name)
+        if project.code_dir:  # the document's working code gets its own repo (ADR-0032)
+            await _code_repo(ctx, project)
+            if book_kit.set_code_repo(folder, display(Path(project.code_dir))) and not added:
+                await run_cmd(ctx, ["git", "add", "--", "book.md"], cwd=folder, timeout_s=60)
+                await run_cmd(ctx, ["git", "commit", "-q", "-m", "book.md names the code repo"], cwd=folder,
+                              timeout_s=60)
         if not added:
             upgraded = book_kit.upgrade(kit, folder)
             if upgraded:
@@ -488,6 +498,19 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         await run_cmd(ctx, ["git", "add", "--", *added], cwd=folder, timeout_s=60)
         await run_cmd(ctx, ["git", "commit", "-q", "-m", "LAW book kit: build, checks and style guide"], cwd=folder,
                       timeout_s=60)
+
+    async def _code_repo(ctx: Context, project: Project) -> None:
+        """~/SourceCode/<id>: a git repo of its own for a document's working code (empty until its code tickets)."""
+        repo = Path(project.code_dir)
+        if (repo / ".git").is_dir():
+            return
+        repo.mkdir(parents=True, exist_ok=True)
+        await run_cmd(ctx, ["git", "init", "-q"], cwd=repo, timeout_s=60)
+        (repo / "README.md").write_text(f"# {project.name}: code\n\nThe working code of {project.name}, "
+                                       f"quoted by the document in {display(Path(project.dir))}.\n")
+        await run_cmd(ctx, ["git", "add", "README.md"], cwd=repo, timeout_s=60)
+        await run_cmd(ctx, ["git", "commit", "-q", "-m", "Code repo for the document"], cwd=repo, timeout_s=60)
+        await ctx.progress(f"📦 code repo {display(repo)} created")
 
     async def project_new(ctx: Context) -> Outcome:
         p = ctx.job.payload

@@ -1,6 +1,7 @@
 # ADR-0032: A document's code lives in its own repo, by system; the document quotes it and links to it
 
-Date: 2026-11-26. Status: accepted (owner), to build after the tech-chapter trial and before the full book.
+Date: 2026-11-26. Status: accepted (owner); built 2026-11-30 (see Implementation). The push to GitHub at the end is
+not built yet: it comes with the first document that has code.
 
 ## Context
 In the tech-chapter trial the code sat inside the book folder (`~/RnD/<project>/code/`) and the chapter's listings
@@ -29,3 +30,14 @@ book starts.
 ## Scope
 Any /rnd document whose subject includes working code (a book, a report, a research paper with its experiments, a
 proposal with a prototype), not only books; "book" above stands for any of them.
+
+## Implementation (2026-11-30)
+- `/rnd` template field `code:` (what working code the document includes). With it, LAW creates
+  `~/SourceCode/<name>` as a git repo and names it in book.md (`code-repo:`).
+- Listings are fenced blocks that name a file in the repo: `{.go include="services/x/y.go" region="post"}` (or
+  `lines="10-40"`, or the whole file); the kit's build fills them in under a line naming the file.
+- The kit's check fails on an include that does not resolve and on a code listing over 15 lines that is not an
+  include; `.law/check.sh` runs the repo's `just check` and `docker compose up --wait`, then `down`.
+- Ticket sessions stay in the document folder; a session's code changes are committed in the code repo as its ticket.
+- The acceptance test (migrating the tech trial's code) lapsed when the owner scrapped the trial (2026-11-30); a
+  small `/rnd` document with code through Tony proves it instead.

@@ -55,6 +55,30 @@ def install(kit: Path, folder: Path, title: str, subtitle: str = "") -> list[str
     return added
 
 
+CODE_REPO_LINE = re.compile(r"^code-repo:.*$", re.MULTILINE)
+
+
+def set_code_repo(folder: Path, repo: str) -> bool:
+    """Name the document's code repo in book.md's metadata (`code-repo: ~/SourceCode/<name>`, ADR-0032), so the
+    kit's build quotes listings from it and its gate checks it. Returns whether book.md changed."""
+    book = folder / "book.md"
+    if not book.is_file():
+        return False
+    text = book.read_text()
+    line = f"code-repo: {repo}"
+    if CODE_REPO_LINE.search(text):
+        new = CODE_REPO_LINE.sub(line, text, count=1)
+    elif text.startswith("---\n") and "\n---" in text[4:]:
+        end = text.index("\n---", 4)
+        new = text[:end] + "\n" + line + text[end:]
+    else:
+        return False
+    if new == text:
+        return False
+    book.write_text(new)
+    return True
+
+
 def upgrade(kit: Path, folder: Path) -> list[str]:
     """Bring a project's copy of the kit up to date (seen 2026-11-26: the kit learned readability checks, diagram
     wrapping and self-numbered headings while the tech trial ran on the copy it started with). A tools/ file is

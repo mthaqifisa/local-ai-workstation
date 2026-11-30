@@ -26,7 +26,18 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from prepare import FIG_REF, IMAGE, TEXT_W_PT, figure_numbers, natural_pt, parts, source_text
+from prepare import (
+    FIG_REF,
+    IMAGE,
+    INCLUDE,
+    TEXT_W_PT,
+    code_repo,
+    figure_numbers,
+    listing,
+    natural_pt,
+    parts,
+    source_text,
+)
 
 TEXT_H_PT = 841.9 - 2 * 68.0 - 70  # A4 minus margins, less room for the caption and header
 MIN_FONT_PT = 7.0
@@ -121,6 +132,40 @@ def check_references(text: str) -> list[str]:
     for m in RAW.finditer(text):
         if not FIG_REF.fullmatch(m.group(0)):
             problems.append(f"raw format-only markup {m.group(0)[:40]!r}: it shows in one format only; use Markdown")
+    return problems
+
+
+LISTING_MAX = 15  # lines a listing may have without coming from the code repo
+NOT_CODE = {"", "text", "plaintext", "console", "output", "shell", "sh", "bash", "zsh", "mermaid", "dot"}
+INFO = re.compile(r"^(```|~~~)[ \t]*(.*)$")
+
+
+def check_listings(text: str, repo: Path | None) -> list[str]:
+    """With a code repo, the document's code comes from it: every include must resolve, and a longer listing of code
+    must be an include (a pasted copy goes stale when the code is fixed)."""
+    problems = []
+    for m in INCLUDE.finditer(text):
+        line = text.count("\n", 0, m.start()) + 1
+        try:
+            listing(repo, m.group("attrs"))
+        except (ValueError, OSError) as exc:
+            problems.append(f"line {line}: {exc}")
+    if repo is None:
+        return problems
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        m = INFO.match(lines[i].strip())
+        if not m:
+            i += 1
+            continue
+        end = next((j for j in range(i + 1, len(lines)) if lines[j].strip().startswith(m.group(1))), len(lines))
+        info = m.group(2).strip()
+        lang = info.strip("{}").split()[0].lstrip(".").lower() if info else ""
+        if "include=" not in info and lang not in NOT_CODE and end - i - 1 > LISTING_MAX:
+            problems.append(f"line {i + 1}: a {end - i - 1}-line {lang} listing pasted into the text; take it from "
+                            f"the code repo with ```{{.{lang} include=\"<file>\" region=\"<name>\"}} (or lines=)")
+        i = end + 1
     return problems
 
 
@@ -282,12 +327,18 @@ def main() -> int:
     if not (root / "book.md").is_file():
         print("verify: FAIL\n- book.md does not exist", file=sys.stderr)
         return 1
+    if "--code-repo" in sys.argv[1:]:  # for .law/check.sh: the code repo to check, if any
+        repo = code_repo(root)
+        print(repo if repo and repo.is_dir() else "")
+        return 0
+    repo = code_repo(root)
     text = source_text(root)
     problems = check_outputs(root) + check_images(text, root) + check_citations(text) + check_references(text)
     whole = "--all" in sys.argv[1:]
     for part in parts(root):
         if part.is_file():
             problems += [f"{part.relative_to(root)}: {p}" for p in check_code(part.read_text())]
+            problems += [f"{part.relative_to(root)}: {p}" for p in check_listings(part.read_text(), repo)]
             problems += [f"{part.relative_to(root)}: {p}" for p in check_style(root, part, whole)]
     problems += check_diagrams(root, whole)
     if problems:
