@@ -57,7 +57,7 @@ Open WebUI, SearXNG and Homepage run in a small Colima VM (4 CPU, 4 GB). Everyth
    - within a priority, prefer the model already loaded, then the model with the most waiting work (fewest swaps);
    - one heavy job at a time; light jobs (speech, embeddings) run alongside while memory allows.
 4. Before a heavy job the worker unloads other large models through oMLX, so a 40 GB image model never collides with a 34 GB LLM.
-5. `ask` jobs run as a pipeline: **draft** (Qwen3.8-27B) → **judge** (Gemma 4, a different family) → **revise** only if the score is below 4/5.
+5. `ask` jobs (Tony's chat) are drafted on the fast model (Qwen3.6-35B-A3B). A short answer, or one that hands the work to an agent, goes straight back; a long one is judged (Gemma 4, a different family) and revised only if the score is below 4/5 (ADR-0017).
 6. Progress events stream back to the client; results land in `~/LAW/outputs/`.
 
 Crash safety: running jobs hold a lease. If the worker dies, its jobs return to the queue with their original age; retries back off, and jobs that keep failing go to a dead-letter set.
@@ -75,7 +75,7 @@ Crash safety: running jobs hold a lease. If the worker dies, its jobs return to 
 | Requirement | How it is met | Verified by |
 |---|---|---|
 | Accuracy over speed | Largest quants that fit; independent judge; revise loop | Integration test (judge family), eval suites |
-| Reproducible install | Registry + pinned revisions + `brew bundle` + `uv.lock` | Re-run tests (0 changes), fresh-machine test |
+| Reproducible install | Registry + pinned revisions + `brew bundle` + `uv.lock` | Re-run tests (0 changes); the fresh-machine VM test was skipped by the owner (2026-11-30) |
 | Re-runnable | Each step plans from real state; lock; resumable downloads | Unit tests for the six re-run guarantees |
 | Single data root | `~/LAW` for everything machine-local; env vars point tools there | Wipe and placement checks |
 | No secrets in git | `.env` only in `~/LAW/state`; gitleaks | Secret-scan tests |

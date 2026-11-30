@@ -131,7 +131,7 @@ LAW creates it directly under `~/SourceCode/`.
 
 | Layer | Component | Version | Licence | Why |
 |---|---|---|---|---|
-| LLM runtime | [oMLX](https://github.com/jundot/omlx) | 0.8.0 (pinned) | Apache-2.0 | MLX on Metal; OpenAI **and** Anthropic APIs; batching; SSD KV cache; load/unload API |
+| LLM runtime | [oMLX](https://github.com/jundot/omlx) | 0.8.4 (pinned) | Apache-2.0 | MLX on Metal; OpenAI **and** Anthropic APIs; batching; SSD KV cache; load/unload API |
 | LAN front door | Caddy | 2.11 | Apache-2.0 | Exposes the LLM API on the LAN without a key (oMLX requires one off-loopback) |
 | Queue | Valkey | 9.1 | BSD-3 | Durable jobs, leases, events; Redis-compatible |
 | API / CLI / worker | LAW (`src/law`) | 6.0 | — | FastAPI, Typer, pydantic; model-aware scheduler; quality loop |
@@ -299,6 +299,7 @@ law install
 | `/note <project> <text>` | Tells the agent working on a project something while it works; it gets the note at its next action (also on the project's board) |
 | `/bugfix <project> <what goes wrong>` | Reports a bug (in `.law/BUGS.md` and on the board). While the project builds, the working agent fixes it after its current step and QA retests it; otherwise the coder fixes it and QA retests the product, up to 3 rounds, and you get the result. `/bugfix <project>` alone fixes every open bug |
 | `/qa <project>` | QA tests the running product now (black box, including the regression pack) and lists open bugs by severity. QA never runs on a schedule: only when you ask or inside a build you started. A new blocker is sent to you at once with its steps and screenshot |
+| `/scrap <project>` | Removes a project from LAW after you press **Scrap it**: its jobs and logs, board notes and record; its folder goes to LAW's trash (`law reclaim` empties it after the retention days). A running job must be cancelled first |
 | `/new` · `/hardreset` | Start a new conversation (Tony forgets the chat) · wipe all jobs, history and caches (asks first; keeps models, settings and projects) |
 
 A status message updates live while the job runs. Messages from accounts that aren't on your list are ignored.

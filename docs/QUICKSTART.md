@@ -87,13 +87,17 @@ Approve it in System Settings → Privacy & Security.
 
 1. Send `/project init`, fill in the template Tony returns (name, stack, who will use it, what it must do) and
    send it back. For a book, report or paper, send `/rnd init` instead; its template asks who the readers are.
-2. Tony researches and emails a proposal PDF; press **Go** to build (or **No go** with what to change).
+2. Tony researches and emails a proposal PDF that is also the build spec (features with acceptance criteria, the
+   app flow screen by screen, a design brief, the data and who may see it, the build order); press **Go** to build
+   (or **No go** with what to change). A book's template has `code:` for working code, which gets its own repo.
 3. The agents set up the tools, build milestone by milestone (one fresh session per ticket, each checked by LAW's own run of `.law/check.sh`), then run review rounds: black-box **QA** tests the
    running product against your requirements and files bugs, the coder fixes them, QA retests. Follow it on the
    Console's **Projects** board.
 4. While it builds: `/note <project> <text>` tells the agent something; `/bugfix <project> <what goes wrong>` reports a
    bug; `/qa <project>` re-tests the product whenever you want (QA never runs on a schedule).
 5. You get a handover document (with a "check on your phone" list) and verify: **All good** or **Needs changes**.
+6. Done with a project, or started one by mistake? `/scrap <project>` removes it (asks first; the folder goes to
+   LAW's trash).
 
 ## 8. Use it from another computer
 
