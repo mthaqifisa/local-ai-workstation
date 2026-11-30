@@ -103,8 +103,12 @@ async def one_run(model: str, rep: int) -> dict[str, Any]:
                "spec_args": {"name": "Calibration book", "out": "docs/proposal", "version": 1, "kind": "document",
                              "spec_file": ".law/PROMPT.md (the agreed plan)"},
                "timeout_s": 2 * 3600, "_carry": {"answer": "Chapter 7 sections 7.1-7.3 written; checks pass."}}
+    async def thought(text: str) -> None:
+        return None
+
     ctx = SimpleNamespace(job=SimpleNamespace(payload=payload, id=f"bookcal-{model}-{rep}", parent=None),
-                          progress=progress, cancel_event=asyncio.Event())
+                          progress=progress, thought=thought, cancel_event=asyncio.Event(),
+                          check_cancel=lambda: None)
     t0 = time.monotonic()
     error = None
     review: dict[str, Any] = {}
