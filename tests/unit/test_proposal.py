@@ -65,6 +65,20 @@ def test_diagrams_become_images_with_captions():
     assert "![Context diagram](assets/diagram-1.png){width=100%}" in text
 
 
+def _png(path: Path, width: int, height: int) -> Path:
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + width.to_bytes(4, "big") + height.to_bytes(4, "big"))
+    return path
+
+
+def test_a_tall_diagram_is_capped_to_the_page_height(tmp_path: Path):
+    # owner 2026-11-30: a top-down flowchart three times taller than wide ran off page 69 at full width
+    assert proposal.fit_to_page(_png(tmp_path / "tall.png", 1080, 3282)) == "{height=20cm}"
+    assert proposal.fit_to_page(_png(tmp_path / "wide.png", 2352, 1008)) == "{width=100%}"
+    assert proposal.fit_to_page(_png(tmp_path / "squarish.png", 2133, 2529)) == "{width=100%}"  # 19.8 cm: fits
+    (tmp_path / "bad.png").write_text("not a png")
+    assert proposal.fit_to_page(tmp_path / "bad.png") == "{width=100%}"
+
+
 def test_executive_summary_is_the_first_section():
     assert proposal.executive_summary(DOC) == "Build it. **Recommendation:** proceed."
     assert proposal.slug("Propose a LAN chat product for offices!") == "propose-a-lan-chat-product-for-offices"

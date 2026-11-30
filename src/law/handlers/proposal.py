@@ -210,6 +210,33 @@ def extract_diagrams(markdown: str) -> tuple[str, list[tuple[str, str]]]:
     return MERMAID.sub(swap, markdown), diagrams
 
 
+# The house template's text area on A4 (templates/docs/proposal.typst): 21 cm less 2.2 cm margins each side. A
+# diagram set to the full width that would stand taller than MAX_HEIGHT_CM (the page's 24.9 cm less the header and
+# the caption) is set by height instead, so Typst does not cut it at the page foot (owner 2026-11-30: a top-down
+# flowchart, three times taller than wide, lost its last steps on page 69).
+TEXT_WIDTH_CM = 16.6
+MAX_HEIGHT_CM = 20.0
+
+
+def png_size(path: Path) -> tuple[int, int] | None:
+    """Width and height from a PNG's header, or None when it is not a PNG."""
+    try:
+        head = path.read_bytes()[:24]
+    except OSError:
+        return None
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+def fit_to_page(path: Path) -> str:
+    """The image attribute that keeps a diagram on one page: full width, or a height cap for a tall one."""
+    size = png_size(path)
+    if size and size[0] and size[1] / size[0] * TEXT_WIDTH_CM > MAX_HEIGHT_CM:
+        return f"{{height={MAX_HEIGHT_CM:g}cm}}"
+    return "{width=100%}"
+
+
 FEATURE_ID = re.compile(r"\bF-(\d+)\b")
 
 
@@ -503,10 +530,13 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         failed: list[str] = []
         for n, (caption, code) in enumerate(diagrams, start=1):
             await ctx.progress(f"🖼 rendering diagram {n}/{len(diagrams)}: {caption}")
+            image = f"![{caption}](assets/diagram-{n}.png){{width=100%}}\n"
             if await _draw(ctx, docs, n, caption, code):
                 failed.append(caption)
-                text = text.replace(f"![{caption}](assets/diagram-{n}.png){{width=100%}}\n",
-                                    f"```\n{code}```\n\n: {caption} (diagram source; it could not be drawn)\n")
+                text = text.replace(image, f"```\n{code}```\n\n: {caption} (diagram source; it could not be drawn)\n")
+            else:
+                fit = fit_to_page(docs / "assets" / f"diagram-{n}.png")
+                text = text.replace(image, f"![{caption}](assets/diagram-{n}.png){fit}\n")
         rendered = docs / f".{doc}.render.md"
         rendered.write_text(text)
         version = int(ctx.job.payload.get("version", 1))
