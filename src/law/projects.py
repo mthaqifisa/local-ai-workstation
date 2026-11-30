@@ -22,7 +22,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
-from law.paths import LawPaths
+from law.paths import LawPaths, display
 
 State = Literal["proposing", "awaiting_go", "developing", "awaiting_verification", "parked", "done"]
 Action = Literal["go", "nogo", "changes", "allgood", "resume", "push"]
@@ -57,10 +57,10 @@ TEMPLATES: dict[str, str] = {
                "proposal: brief\nusers:\nsummary:\ndetails:\n",
     "code": "/code new\nname:\nrepo:\nrepo_url:\nstack:\nkind: software\nthinking: medium\nusers:\nsummary:\n"
             "details:\n",
-    "rnd": "/rnd new\nname:\nrepo:\nthinking: medium\nreaders:\nsummary:\ndetails:\n",
+    "rnd": "/rnd new\nname:\nrepo:\nthinking: medium\nreaders:\ncode:\nsummary:\ndetails:\n",
 }
 TEMPLATE_INTRO, TEMPLATE = INTROS["project"], TEMPLATES["project"]  # the full project is the default
-FIELDS = ("name", "repo", "repo_url", "stack", "kind", "thinking", "proposal", "readers", "users", "summary",
+FIELDS = ("name", "repo", "repo_url", "stack", "kind", "thinking", "proposal", "readers", "users", "code", "summary",
           "details")
 KINDS = ("software", "document")  # document: a book, report or guide, built by the writer agent
 DEPTHS = ("brief", "full")
@@ -87,6 +87,8 @@ class Project(BaseModel):
     kind: Literal["software", "document"] = "software"  # document: built by the writer agent (books, reports)
     proposal: str = "brief"  # proposal depth: brief or full
     audience: str = ""  # who it is for: a document's readers (`readers:`) or a product's users (`users:`)
+    code: str = ""  # a document's working code (`code:`, e.g. "Go and Java services"), kept in code_dir (ADR-0032)
+    code_dir: str = ""  # ~/SourceCode/<id>: the document's code repo, when it has code
     summary: str
     details: str
     state: State = "proposing"
@@ -109,6 +111,9 @@ class Project(BaseModel):
         if self.audience:
             who = "Readers" if self.kind == "document" else "Users"
             parts.append(f"{who} (the owner's own words; design for exactly these): {self.audience}")
+        if self.code_dir:
+            parts.append(f"Working code: {self.code}. It lives in its own repo, {display(Path(self.code_dir))} "
+                         "(services/<name>, compose.yaml, `just check`); the document quotes it from there.")
         parts.append(f"Details:\n{self.details}")
         if self.feedback:
             parts.append(f"Owner feedback for version {self.version}:\n{self.feedback}")
@@ -251,7 +256,14 @@ class Projects:
         pid = project_id(fields["repo"])
         if pid in self._index():
             raise TemplateError(f"a project named {pid} already exists; pick another repo name")
-        project = Project(id=pid, name=fields["name"], dir=str(folder),
+        code_dir = ""
+        if fields.get("kind") == "document" and fields.get("code"):
+            repo = self.paths.projects / pid
+            if repo.exists() and any(repo.iterdir()) and not (repo / ".git").is_dir():
+                raise TemplateError(f"{display(repo)} exists and is not a git repo; pick another repo name")
+            code_dir = str(repo)
+        project = Project(id=pid, name=fields["name"], dir=str(folder), code=fields.get("code", ""),
+                          code_dir=code_dir,
                           repo_url=fields.get("repo_url", ""), stack=fields.get("stack", ""),
                           kind=fields.get("kind", "software"),  # type: ignore[arg-type]
                           thinking=fields["thinking"], mode=mode, proposal=fields.get("proposal", "brief"),

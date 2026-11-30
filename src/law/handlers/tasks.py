@@ -21,6 +21,7 @@ from law.handlers.base import Runtime, Stalled, Steered, run_cmd
 from law.handlers.core import PASS_SCORE, answer, parse_verdict
 from law.lessons import INSTRUCTION as LESSON_RULE
 from law.lessons import Lessons
+from law.paths import display
 from law.project_memory import FOLDER, ProjectMemory, project_listing
 from law.projects import Projects
 from law.queue.worker import JOB_TIMEOUT_S, Context, Done, Fatal, Outcome, Stages
@@ -239,7 +240,36 @@ def record_progress(project: Path, title: str, reply: str) -> None:
     progress.write_text(text[:at + 1] + entry + text[at + 1:] if at >= 0 else text.rstrip() + "\n\n" + entry)
 
 
-def finish_ticket(project: Path, ticket: str, reply: str, before: str) -> str:
+CODE_REPO_NOTE = """This document's working code lives in its own repo, {code_dir} (ADR-0032), not in this folder:
+one folder per service under services/<name> (named for what it does), one compose.yaml that starts the whole system
+with health checks, and a justfile whose `just check` runs every build, test and lint. A code ticket works only there;
+.law/check.sh runs `just check` and starts and stops the system. The chapters quote that code, never a pasted copy:
+```{{.go include="services/<name>/<file>" region="<name>"}}``` with an empty body, the region marked in the code by
+comment lines `region: <name>` and `endregion: <name>` (or lines="10-40", or the whole file). LAW commits the code
+repo as the ticket."""
+
+
+def commit_code_repo(repo: Path, ticket: str) -> tuple[bool, str]:
+    """Commit what a ticket changed in the document's code repo: (changed, problem)."""
+    if not (repo / ".git").is_dir():
+        return False, ""
+    status = [ln for ln in _git(repo, "status", "--porcelain", "--untracked-files=all").splitlines() if ln[3:]]
+    if not status:
+        return False, ""
+    big = [ln[3:] for ln in status if (repo / ln[3:].strip().strip('"')).is_file()
+           and (repo / ln[3:].strip().strip('"')).stat().st_size > AUTO_COMMIT_MAX_MB * 1_000_000]
+    if len(status) > AUTO_COMMIT_MAX_FILES or big:
+        what = ", ".join(big[:5]) if big else f"{len(status)} files"
+        return False, (f"LAW did not commit the code repo {repo}: the change has {what}, which looks like build "
+                       "output or dependencies. Add those paths to its .gitignore (or delete them), keep the checks "
+                       "passing, then stop with your summary.")
+    title = EST_TAG.sub("", re.split(r"\s*\(acceptance", ticket, flags=re.IGNORECASE)[0]).strip()
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", title or "LAW ticket")
+    return True, ""
+
+
+def finish_ticket(project: Path, ticket: str, reply: str, before: str, elsewhere: bool = False) -> str:
     """After a session whose gate passed: commit its work as the ticket, tick it and record its progress.
     Returns "" when the ticket is done, or the problem the next session must fix."""
     m = TICKET_ID.match(ticket)
@@ -249,7 +279,7 @@ def finish_ticket(project: Path, ticket: str, reply: str, before: str) -> str:
     title = re.split(r"\s*\(acceptance", ticket, flags=re.IGNORECASE)[0].strip()
     title = EST_TAG.sub("", title).strip()
     status = [ln for ln in _git(project, "status", "--porcelain", "--untracked-files=all").splitlines() if ln[3:]]
-    if not status and head(project) == before:
+    if not status and head(project) == before and not elsewhere:
         return (f"The session for {tid} changed nothing in the project. Do the ticket's work (files and tests), "
                 "with .law/check.sh passing, then stop with your summary.")
     big = []
@@ -1595,7 +1625,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         return Done({"answer": text, "dir": str(_workdir(p))})
 
     async def _gate_problem(ctx: Context, folder: Path, *, after_ticket: bool = True, commit_as: str | None = None,
-                            reply: str = "", before: str = "") -> str:
+                            reply: str = "", before: str = "", code_dir: Path | None = None) -> str:
         """What is wrong after a ticket, from LAW's own checks (not the agent's word): `.law/check.sh` fails, is
         missing, or product files were left uncommitted. Empty when the ticket is really done. With `commit_as`
         (the session's ticket line, still open), a passing gate makes LAW commit, tick and record the ticket."""
@@ -1620,8 +1650,13 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 "and make it pass.")
         tid = TICKET_ID.match(commit_as or "")
         if tid and ticket_open(folder, tid.group(0)):
+            elsewhere, problem = commit_code_repo(code_dir, str(commit_as)) if code_dir else (False, "")
+            if problem:
+                return problem
+            if elsewhere:
+                await ctx.progress(f"📦 LAW committed {tid.group(0)} in the code repo {display(code_dir or folder)}")
             try:
-                unfinished = finish_ticket(folder, str(commit_as), reply, before)
+                unfinished = finish_ticket(folder, str(commit_as), reply, before, elsewhere=elsewhere)
             except RuntimeError as exc:
                 unfinished = f"LAW could not commit the ticket: {exc}"
             if unfinished:
@@ -1654,6 +1689,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         checks it itself; what fails goes to the next session to fix first. The stage ends when the milestone's
         tickets are ticked and the gate passes, or after IDLE_SESSIONS sessions without progress."""
         folder, version = _workdir(p), int(p.get("version", 1))
+        code_dir = Path(p["code_dir"]) if p.get("code_dir") else None
         await _kit_up_to_date(ctx, folder)
         start = next_ticket(folder, version)
         problem, idle, text = "", 0, ""
@@ -1679,6 +1715,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                     task += "\n\n" + CHAPTER_MAP.format(map=cmap)
                 if context := ticket_context(folder, version, ticket[0]):
                     task += "\n\n" + context
+            if code_dir:
+                task += "\n\n" + CODE_REPO_NOTE.format(code_dir=display(code_dir))
             prompt = f"{_scoped(p, memory)}\n\n{GATE_FAILED.format(problem=problem) if problem else ''}{task}"
             session_ticket: list[tuple[str, str] | None] = [ticket]  # the part it works on after a split
 
@@ -1714,7 +1752,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             # (seen 2026-11-26: DBTC-22 was split into 22.1 code and 22.2 text; LAW finished "DBTC-22" and ticked 22.1
             # with no code written).
             worked = session_ticket[0]
-            problem = await _gate_problem(ctx, folder, commit_as=worked[1] if worked else None,
+            problem = await _gate_problem(ctx, folder, commit_as=worked[1] if worked else None, code_dir=code_dir,
                                           reply=text, before=before)
             if not problem:  # proven in this project: other projects of this role get it from now on
                 for title in Lessons(rt.paths).harvest(folder, str(p["role"])):

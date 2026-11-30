@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -426,3 +427,46 @@ def test_the_owner_names_who_a_project_is_for(tmp_path: Path) -> None:
                           .replace("summary:", "summary: an app").replace("details:", "details: scan items"))
     assert code["users"] == "a family"
     assert "readers:" in TEMPLATES["rnd"] and "users:" in TEMPLATES["project"] and "users:" in TEMPLATES["code"]
+
+
+def test_a_document_with_code_gets_its_own_code_repo(tmp_path):
+    from law import book_kit
+    from law.projects import TEMPLATES, Projects, parse_template
+
+    paths = LawPaths(repo=REPO, home=tmp_path / "LAW", user_home=tmp_path)
+    fields = parse_template(TEMPLATES["rnd"].replace("name:", "name: Ledger Book").replace(
+        "code:", "code: Go ledger service and a Java client").replace("summary:", "summary: a book").replace(
+        "details:", "details: chapters"))
+    assert "code:" in TEMPLATES["rnd"] and fields["code"] == "Go ledger service and a Java client"
+    doc = Projects(paths).create({**fields, "kind": "document"}, chat=None, mode="code")
+    assert doc.dir == str(tmp_path / "RnD" / "ledger-book")
+    assert doc.code_dir == str(tmp_path / "SourceCode" / "ledger-book")
+    assert "Working code: Go ledger service" in doc.request() and "SourceCode/ledger-book" in doc.request()
+    plain = Projects(paths).create({**fields, "repo": "plain-book", "code": "", "kind": "document"}, chat=None,
+                                   mode="code")
+    assert plain.code_dir == "" and "Working code" not in plain.request()
+    taken = tmp_path / "SourceCode" / "taken-book"
+    taken.mkdir(parents=True)
+    (taken / "x.txt").write_text("not a repo")
+    with pytest.raises(projects.TemplateError, match="not a git repo"):
+        Projects(paths).create({**fields, "repo": "taken-book", "kind": "document"}, chat=None, mode="code")
+    book = tmp_path / "RnD" / "ledger-book"
+    book.mkdir(parents=True)
+    (book / "book.md").write_text('---\ntitle: "T"\nlang: en\n---\n')
+    assert book_kit.set_code_repo(book, "~/SourceCode/ledger-book")
+    assert (book / "book.md").read_text() == '---\ntitle: "T"\nlang: en\ncode-repo: ~/SourceCode/ledger-book\n---\n'
+    assert not book_kit.set_code_repo(book, "~/SourceCode/ledger-book")  # already there
+
+
+def test_new_document_with_code_creates_the_repo_and_names_it_in_the_book(tmp_path: Path):
+    rt = _rt(tmp_path)
+    rt.paths.rnd.mkdir(parents=True, exist_ok=True)
+    fields = projects.parse_template(projects.TEMPLATES["rnd"].replace("name:", "name: Ledger Book").replace(
+        "code:", "code: a Go service").replace("summary:", "summary: a book").replace("details:", "details: ch"))
+    with contextlib.suppress(Exception):  # the plan's model call is not wired here; the repo work comes first
+        _run(rt, "project_new", {"fields": {**fields, "kind": "document"}, "chat": 7, "mode": "code"})
+    repo = rt.paths.projects / "ledger-book"
+    assert (repo / ".git").is_dir() and (repo / "README.md").is_file()
+    line = next(ln for ln in (rt.paths.rnd / "ledger-book" / "book.md").read_text().splitlines()
+                if ln.startswith("code-repo:"))
+    assert line.endswith("SourceCode/ledger-book")

@@ -260,3 +260,61 @@ def test_updating_a_number_in_an_old_sentence_is_not_new_writing(tmp_path: Path)
     chapter.write_text(f"# One\n\n{old.replace('23 tests', '32 tests')}\n")
     assert verify.check_style(tmp_path, chapter, whole=False) == []
     assert any("sentences over" in p for p in verify.check_style(tmp_path, chapter, whole=True))  # the editor sees it
+
+
+def _code_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "code"
+    (repo / "services" / "ledger").mkdir(parents=True)
+    (repo / "services" / "ledger" / "post.go").write_text(
+        "package ledger\n\n// region: post\nfunc Post(a, b int) int {\n\treturn a + b\n}\n// endregion: post\n"
+        "\nfunc Other() {}\n")
+    return repo
+
+
+def test_listings_come_from_the_code_repo(tmp_path: Path) -> None:
+    repo = _code_repo(tmp_path)
+    (tmp_path / "book.md").write_text(f"---\ntitle: T\ncode-repo: {repo}\n---\n")
+    assert prepare.code_repo(tmp_path) == repo
+    text = ('A.\n\n```{.go include="services/ledger/post.go" region="post"}\n```\n\nB.\n\n'
+            '```{.go include="services/ledger/post.go" lines="9-9"}\n```\n')
+    out = prepare.include_code(text, tmp_path)
+    assert "*`services/ledger/post.go`*\n\n```go\nfunc Post(a, b int) int {\n\treturn a + b\n}\n```" in out
+    assert "*`services/ledger/post.go, lines 9-9`*\n\n```go\nfunc Other() {}\n```" in out
+    assert "region:" not in out and verify.check_listings(text, repo) == []
+
+
+def test_a_bad_include_or_a_long_pasted_listing_fails(tmp_path: Path) -> None:
+    repo = _code_repo(tmp_path)
+    bad = ('```{.go include="services/ledger/gone.go"}\n```\n\n'
+           '```{.go include="services/ledger/post.go" region="nope"}\n```\n\n'
+           '```{.go include="services/ledger/post.go" lines="5-99"}\n```\n\n'
+           '```{.go include="../../etc/passwd"}\n```\n')
+    problems = verify.check_listings(bad, repo)
+    assert len(problems) == 4 and "not a file in the code repo" in problems[0] and "no region 'nope'" in problems[1]
+    assert "not a range" in problems[2] and "not a file in the code repo" in problems[3]
+    pasted = "```go\n" + "x := 1\n" * 16 + "```\n\n```console\n" + "$ ls\n" * 30 + "```\n\n```go\n" + "y\n" * 15 + "```\n"
+    long_ones = verify.check_listings(pasted, repo)
+    assert len(long_ones) == 1 and "16-line go listing pasted" in long_ones[0]
+    assert verify.check_listings(pasted, None) == []  # without a code repo, listings are the writer's
+    assert "needs `code-repo:`" in verify.check_listings('```{.go include="a.go"}\n```\n', None)[0]
+
+
+def test_the_gate_runs_the_code_repos_checks(tmp_path: Path) -> None:
+    book = tmp_path / "book"
+    book.mkdir()
+    install(KIT, book, "Kit Test")
+    repo = _code_repo(tmp_path)
+    (repo / "justfile").write_text("check:\n\t@echo code-checks-ran && false\n")
+    text = (book / "book.md").read_text().replace("lang: en\n", f"lang: en\ncode-repo: {repo}\n")
+    (book / "book.md").write_text(text)
+    (book / "chapters" / "01-one.md").write_text(
+        '# One\n\nThe posting.\n\n```{.go include="services/ledger/post.go" region="post"}\n```\n')
+    if shutil.which("just") is None:
+        pytest.skip("just is not installed")
+    run = subprocess.run(["bash", ".law/check.sh"], cwd=book, capture_output=True, text=True, timeout=300)
+    assert run.returncode != 0 and "code-checks-ran" in run.stdout and "just check in" in run.stderr
+    html = (book / "book.html").read_text()
+    assert "Post" in html and "services/ledger/post.go" in html and "region:" not in html
+    (repo / "justfile").write_text("check:\n\t@echo code-checks-ran\n")
+    ok = subprocess.run(["bash", ".law/check.sh"], cwd=book, capture_output=True, text=True, timeout=300)
+    assert ok.returncode == 0, ok.stdout + ok.stderr

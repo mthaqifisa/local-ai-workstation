@@ -1118,3 +1118,29 @@ def test_a_writing_session_gets_a_map_of_its_chapters(tmp_path: Path) -> None:
     assert found[1].strip() == "1: 7. Ledger (4)" and found[2].strip() == "5:   7.1 Design (8)"  # indented by level
     assert found[3].strip() == "13:     Worked example (3)" and len(found) == 4  # code is not a heading
     assert chapter_map(tmp_path / "missing") == ""
+
+
+def test_a_code_ticket_is_committed_in_the_documents_code_repo(tmp_path: Path) -> None:
+    from law.handlers import tasks
+
+    book = tmp_path / "book"
+    (book / ".law").mkdir(parents=True)
+    (book / ".law" / "PLAN.md").write_text("## Build version 1\n### M1\n- [ ] LB-1 Ledger service (acceptance: "
+                                           "tests pass) [est 1h] [role coder]\n")
+    _git_repo(book)
+    repo = tmp_path / "code"
+    repo.mkdir()
+    (repo / "README.md").write_text("# code\n")
+    _git_repo(repo)
+    before = tasks.head(book)
+    ticket = "LB-1 Ledger service (acceptance: tests pass) [est 1h] [role coder]"
+    assert tasks.commit_code_repo(repo, ticket) == (False, "")  # nothing changed there
+    (repo / "services").mkdir()
+    (repo / "services" / "main.go").write_text("package main\n")
+    assert tasks.commit_code_repo(repo, ticket) == (True, "")
+    log = subprocess.run(["git", "log", "-1", "--format=%s"], cwd=repo, capture_output=True, text=True).stdout
+    assert log.strip() == "LB-1 Ledger service"
+    assert tasks.finish_ticket(book, ticket, "Service built.", before, elsewhere=True) == ""  # the book only ticks
+    assert "- [x] LB-1" in (book / ".law" / "PLAN.md").read_text()
+    note = tasks.CODE_REPO_NOTE.format(code_dir="~/x")
+    assert "its own repo, ~/x" in note and "include=" in note and "just check" in note

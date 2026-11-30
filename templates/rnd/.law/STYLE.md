@@ -24,6 +24,10 @@ check is wrong, and say why in .law/PROGRESS.md.
   split it into parts (or lay it out top-to-bottom), never shrink it.
 - Tables: Markdown pipe tables with a header row; keep them under about 6 columns so they fit A4.
 - Code: fenced blocks with the language; lines at most 92 characters (verify.py checks).
+- When book.md names a `code-repo:`, the code lives there and the text quotes it: a listing is
+  ```{.go include="services/<name>/<file>" region="<name>"}``` (or `lines="10-40"`, or no range for the whole file)
+  with an empty body; LAW fills it in and names the file. Mark a region in the code with comment lines
+  `region: <name>` and `endregion: <name>`. A code listing over 15 lines that is not an include fails the check.
 - Images (cover art, photos): assets/<name>.png, with a caption.
 
 ## Readers and voice

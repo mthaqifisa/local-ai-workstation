@@ -88,6 +88,73 @@ HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 SELF_NUMBERED = re.compile(r"^(?:Chapter\s+)?\d+(?:\.\d+)*\.?\s+\S")
 FENCED = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 
+# Code listings from the document's code repo (ADR-0032): book.md names it (`code-repo: ~/SourceCode/<name>`), and a
+# listing is a fenced block that names its file, so every listing is the tested code, never a pasted copy:
+#   ```{.go include="services/ledger/main.go"}             the whole file
+#   ```{.go include="services/ledger/main.go" lines="10-40"}  a line range
+#   ```{.go include="services/ledger/main.go" region="post"}  between the lines that say "region: post" and
+#   ```                                                         "endregion: post" (any comment style)
+INCLUDE = re.compile(r"^(?P<fence>```|~~~)[ \t]*\{(?P<attrs>[^}\n]*\binclude=\"[^\"]+\"[^}\n]*)\}[ \t]*\n"
+                     r"(?P<body>.*?)^(?P=fence)[ \t]*$", re.MULTILINE | re.DOTALL)
+ATTR = re.compile(r'(\w+)="([^"]*)"')
+LANG = re.compile(r"(?:^|\s)\.([\w+#-]+)")
+CODE_REPO = re.compile(r"^code-repo:[ \t]*[\"']?([^\"'\n]+?)[\"']?[ \t]*$", re.MULTILINE)
+
+
+def code_repo(root: Path) -> Path | None:
+    """The code repo book.md names (`code-repo:` in its metadata), or None."""
+    book = root / "book.md"
+    m = CODE_REPO.search(book.read_text()) if book.is_file() else None
+    if not m:
+        return None
+    raw = m.group(1).strip()
+    return Path.home() / raw[2:] if raw.startswith("~/") else Path(raw)
+
+
+def listing(repo: Path | None, attrs: str) -> tuple[str, str]:
+    """(code, label) for an include block's attributes. Raises ValueError with what is wrong."""
+    a = dict(ATTR.findall(attrs))
+    if repo is None:
+        raise ValueError("an include needs `code-repo:` in book.md")
+    rel = a["include"]
+    file = (repo / rel).resolve()
+    if not file.is_relative_to(repo.resolve()) or not file.is_file():
+        raise ValueError(f"{rel} is not a file in the code repo")
+    lines = file.read_text().splitlines()
+    label = rel
+    if "region" in a:
+        name = a["region"]
+        start = next((i for i, ln in enumerate(lines) if re.search(rf"\bregion:\s*{re.escape(name)}\s*$", ln)), None)
+        end = next((i for i, ln in enumerate(lines)
+                    if re.search(rf"\bendregion:\s*{re.escape(name)}\s*$", ln) and (start is None or i > start)), None)
+        if start is None or end is None:
+            raise ValueError(f"{rel} has no region {name!r} (lines saying `region: {name}` and `endregion: {name}`)")
+        lines = lines[start + 1:end]
+    elif "lines" in a:
+        m = re.fullmatch(r"(\d+)-(\d+)", a["lines"].strip())
+        first, last = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+        if not m or first < 1 or last < first or last > len(lines):
+            raise ValueError(f"{rel}: lines {a['lines']!r} are not a range within its {len(lines)} lines")
+        lines = lines[first - 1:last]
+        label = f"{rel}, lines {first}-{last}"
+    return "\n".join(lines).rstrip() + "\n", label
+
+
+def include_code(text: str, root: Path) -> str:
+    """Each include block becomes its code, under a line naming the file (a bad include is left for verify.py)."""
+    repo = code_repo(root)
+
+    def fill(m: re.Match[str]) -> str:
+        try:
+            code, label = listing(repo, m.group("attrs"))
+        except (ValueError, OSError):
+            return m.group(0)
+        lang = LANG.search(m.group("attrs"))
+        fence = m.group("fence")
+        return f"*`{label}`*\n\n{fence}{lang.group(1) if lang else ''}\n{code}{fence}"
+
+    return INCLUDE.sub(fill, text)
+
 
 def unnumber_headings(text: str) -> str:
     """Mark every heading {.unnumbered} when the writer numbers headings themselves (outside code blocks)."""
@@ -151,7 +218,7 @@ def main() -> None:
     root, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
     target = sys.argv[3] if len(sys.argv) > 3 else "pdf"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(number_figures(unnumber_headings(prepare(source_text(root), root)), target))
+    out.write_text(number_figures(unnumber_headings(prepare(include_code(source_text(root), root), root)), target))
 
 
 if __name__ == "__main__":
