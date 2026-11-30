@@ -2,31 +2,19 @@
 
 ```{=html}
 <section class="hero">
-  <h1 class="hero-title">A private AI team on&nbsp;a&nbsp;single&nbsp;Mac</h1>
-  <div class="hero-copy">
-    <p class="hero-lede">LAW turns a 64 GB Apple Silicon Mac into an AI workstation for everyone on your network.
-      Agents plan, build and test software, research with sources, write reports, operate apps on your Mac and
-      make images, video, speech and music, all on open models that run on the Mac itself. Before you see an
-      answer, a model of a different family has checked it.</p>
-    <div class="hero-actions">
-      <a class="button primary" href="#get-started">Install LAW</a>
-      <a class="button" href="#screenshots">See the Console</a>
-      <a class="button github" href="https://github.com/mthaqifisa/local-ai-workstation/tree/v6-simplified-mlx"><svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Source on GitHub</a>
-    </div>
+  <p class="eyebrow">Open source · Apple Silicon · One Mac, your whole network</p>
+  <h1 class="hero-title">LAW: a private AI team<br>on a single Mac</h1>
+  <p class="hero-lede">LAW turns a 64 GB Apple Silicon Mac into an AI workstation for everyone on your network.
+    A team of agents plans, builds and tests software end to end, answers and researches with sources, writes
+    proposals and reports, operates apps on your Mac, and makes images, video, speech and music, all on open
+    models that run on the Mac itself. Before you see any answer, a model of a different family has checked it.</p>
+  <div class="hero-actions">
+    <a class="button primary" href="#get-started">Get started</a>
+    <a class="button" href="#screenshots">See it working</a>
+    <a class="button" href="#overview">Read the documentation</a>
+    <a class="button github" href="https://github.com/mthaqifisa/local-ai-workstation/tree/v6-simplified-mlx"><svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>View on GitHub</a>
   </div>
-  <div class="stage" aria-label="The LAW Console's Agents tab, with a project waiting for your Go in Telegram">
-    <figure class="window">
-      <div class="titlebar"><i></i><i></i><i></i><span>LAW Console</span></div>
-      <img src="docs/images/screenshots/console-agents.png" alt="The Console's Agents tab: the model generating, an agent at step 8 of 20, its last action and progress">
-    </figure>
-    <div class="bubble" role="img" aria-label="Tony in Telegram: Proposal v1 is in your email. Shall I start development? Buttons Go and No go.">
-      <p class="who">Tony</p>
-      <p>📄 <strong>Proposal v1: HabitSpend</strong> is in your email (PDF attached here too). Independent review: 4/5.</p>
-      <p>Shall I start development?</p>
-      <div class="choices"><span class="go">✅ Go</span><span>❌ No go</span></div>
-    </div>
-  </div>
-  <p class="repo">Free and open source: <a href="https://github.com/mthaqifisa/local-ai-workstation/tree/v6-simplified-mlx">github.com/mthaqifisa/local-ai-workstation</a></p>
+  <p class="repo">Source: <a href="https://github.com/mthaqifisa/local-ai-workstation/tree/v6-simplified-mlx">github.com/mthaqifisa/local-ai-workstation</a> · free and open source</p>
 </section>
 ```
 
