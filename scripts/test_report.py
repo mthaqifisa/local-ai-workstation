@@ -45,6 +45,21 @@ def pytest_layer(name: str, args: list[str]) -> dict[str, object]:
     return {"layer": name, "ok": code == 0, "seconds": secs, **counts, "tail": out.splitlines()[-1:]}
 
 
+COVER_LINES, COVER_BRANCHES = 85.0, 75.0  # PROMPT.md §4 unit gate
+
+
+def coverage_row(path: Path) -> dict[str, object]:
+    """The unit tests' line and branch coverage against the §4 gate (both must hold)."""
+    if not path.exists():
+        return {"layer": "unit coverage", "ok": False, "seconds": 0, "detail": ["no coverage data"]}
+    t = json.loads(path.read_text())["totals"]
+    lines = 100 * t["covered_lines"] / max(1, t["num_statements"])
+    branches = 100 * t["covered_branches"] / max(1, t["num_branches"])
+    return {"layer": f"unit coverage (gate {COVER_LINES:.0f}% lines, {COVER_BRANCHES:.0f}% branches)",
+            "ok": lines >= COVER_LINES and branches >= COVER_BRANCHES, "seconds": 0,
+            "detail": [f"{lines:.1f}% lines, {branches:.1f}% branches"]}
+
+
 def main() -> int:
     ART.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, object]] = []
@@ -53,7 +68,10 @@ def main() -> int:
     rows.append({"layer": "lint (ruff)", "ok": code == 0, "seconds": secs, "detail": out.splitlines()[-1:]})
     code, out, secs = run([str(VENV_BIN / "mypy")])
     rows.append({"layer": "types (mypy --strict)", "ok": code == 0, "seconds": secs, "detail": out.splitlines()[-1:]})
-    rows.append(pytest_layer("unit", ["tests/unit", "tests/wipe"]))
+    cov = ART / "coverage.json"
+    rows.append(pytest_layer("unit", ["tests/unit", "tests/wipe", "--cov=law", "--cov-branch",
+                                      f"--cov-report=json:{cov}"]))
+    rows.append(coverage_row(cov))
     rows.append(pytest_layer("integration", ["-m", "integration and not heavy", "tests/integration"]))
     rows.append(pytest_layer("e2e (browser: Console, Open WebUI, Homepage)", ["-m", "e2e", "tests/integration"]))
     if "--heavy" in sys.argv:  # image, edit, music, vocals, video: about an hour
@@ -89,14 +107,15 @@ def write_markdown(rows: list[dict[str, object]], eval_rows: list[dict[str, obje
         "",
         "## Engineering gates",
         "",
-        "| Layer | Result | Tests | Failures | Skipped | Time (s) |",
-        "|---|---|---|---|---|---|",
+        "| Layer | Result | Tests | Failures | Skipped | Time (s) | Detail |",
+        "|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         tests = r.get("tests", "")
         fails = (int(str(r.get("failures", 0))) + int(str(r.get("errors", 0)))) if "tests" in r else ""
+        detail = " ".join(str(d) for d in r.get("detail") or []) if "tests" not in r else ""  # type: ignore[attr-defined]
         lines.append(f"| {r['layer']} | {'PASS' if r['ok'] else 'FAIL'} | {tests} | {fails} | "
-                     f"{r.get('skipped', '')} | {r['seconds']} |")
+                     f"{r.get('skipped', '')} | {r['seconds']} | {scrub(detail).replace('|', '/')} |")
     lines += ["", "## Capability evaluation (golden set, independent judge)", ""]
     if eval_rows:
         passed = sum(bool(e["passed"]) for e in eval_rows)
