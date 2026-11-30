@@ -192,6 +192,25 @@ class LawBot:
             await self.bot.send_message(message.chat.id, to_telegram_html(HARD_RESET_TEXT), parse_mode="HTML",
                                         reply_markup=markup)
 
+        @dp.message(Command("scrap"))
+        async def scrap(message: Message, command: CommandObject) -> None:
+            if not self._ok(message):
+                return
+            pid = (command.args or "").strip().split(" ", 1)[0]
+            if not pid:
+                await self._send(message.chat.id, "Usage: `/scrap <project>` (asks first)")
+                return
+            try:
+                project = projects.Projects(LawPaths.from_env()).get(pid)
+            except KeyError as exc:
+                await self._send(message.chat.id, str(exc).strip("'\""))
+                return
+            markup = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="🗑 Scrap it", callback_data=f"x|{project.id}"),
+                InlineKeyboardButton(text="Keep it", callback_data="x|")]])
+            await self.bot.send_message(message.chat.id, to_telegram_html(scrap_question(project.name, project.dir)),
+                                        parse_mode="HTML", reply_markup=markup)
+
         @dp.message(Command("improve"))
         async def improve_cmd(message: Message, command: CommandObject) -> None:
             if not self._ok(message):
@@ -249,6 +268,14 @@ class LawBot:
                 return
             self.pending.pop(chat, None)
             await self._edit(reply, reset_summary(done), rich=True)
+
+        @dp.callback_query(F.data.startswith("x|"))
+        async def scrap_button(query: CallbackQuery) -> None:
+            if query.from_user.id not in self.allowed or not query.data or not isinstance(query.message, Message):
+                return
+            await query.answer()
+            await query.message.edit_reply_markup(reply_markup=None)  # one answer per question
+            await self._scrap(query.message.chat.id, query.data.split("|", 1)[1])
 
         @dp.callback_query(F.data.startswith("p|"))
         async def decision_button(query: CallbackQuery) -> None:
@@ -494,6 +521,20 @@ class LawBot:
         async with httpx.AsyncClient(timeout=30) as client:
             jobs = (await client.get(f"{self.api}/jobs", params={"limit": 50})).json()
         return is_repeat(jobs, chat, text, time.time())
+
+    async def _scrap(self, chat: int, pid: str) -> None:
+        """The Scrap button: delete the project through the API (the Console's delete, folder to LAW's trash)."""
+        if not pid:
+            await self._send(chat, "Nothing was scrapped.")
+            return
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=10)) as client:
+            r = await client.delete(f"{self.api}/board/{pid}", params={"code": "true"})
+        if r.status_code != 200:
+            is_json = r.headers.get("content-type", "").startswith("application/json")
+            detail = r.json().get("detail", r.text) if is_json else r.text
+            await self._send(chat, f"Couldn't scrap `{pid}`: {detail}")
+            return
+        await self._send(chat, scrap_summary(r.json()))
 
     async def _job_action(self, chat: int, job_id: str, action: str) -> None:
         """Retry, skip, restart or cancel a job from a button, then follow it again in this chat."""
@@ -962,6 +1003,17 @@ def outcome_key(job: dict[str, Any]) -> str:
 def stopped_key(job: dict[str, Any]) -> str:
     """One report per stop: a job retried and stopped again finishes at another time."""
     return f"stopped:{job['id']}:{job.get('finished')}"
+def scrap_question(name: str, folder: str) -> str:
+    return (f"🗑 Scrap **{name}**? This deletes its jobs and their logs, its board notes and its LAW record, and moves "
+            f"its folder `{display(Path(folder))}` to LAW's trash (`law reclaim` empties it after the retention "
+            "days). A running job must be cancelled first.")
+
+
+def scrap_summary(done: dict[str, Any]) -> str:
+    where = f" Folder moved to `{display(Path(done['trashed']))}`." if done.get("trashed") else ""
+    return f"🗑 **{done['deleted']}** scrapped: {done.get('jobs', 0)} job(s) deleted.{where}"
+
+
 BUTTONS = {"go": "✅ Go", "nogo": "❌ No go", "allgood": "👍 All good", "changes": "🛠 Needs changes",
            "push": "⬆️ Push", "resume": "▶️ Resume", "email": "📧 Email it"}
 NEEDS_NOTE = {"nogo", "changes", "resume"}
@@ -1060,6 +1112,8 @@ COMMANDS: list[tuple[str, str, str]] = [
     ("jobs", "What's running and its health (working / thinking / stalled / failed); add a project or keyword for "
      "details with Retry / Skip / Restart buttons", "/jobs lan-chat"),
     ("cancel", "Stop a job (newest if no id)", "/cancel"),
+    ("scrap", "Delete a project from LAW: its jobs, board and record; its folder goes to LAW's trash "
+     "(asks first)", "/scrap office-chat"),
     ("retry", "Run a failed job again from the step that failed (earlier work is kept)", "/retry 8f22ebbaef49"),
 ]
 

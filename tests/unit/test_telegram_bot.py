@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 
@@ -422,3 +423,41 @@ async def test_a_reopened_run_that_ended_while_the_bot_restarted_is_still_delive
     assert sent == ["gate"] and b.delivered.seen("out7:gate")
     await b._resume_reopened()
     assert sent == ["gate"]  # once only
+
+
+async def test_scrap_deletes_the_project_and_its_folder_through_the_api(monkeypatch):  # type: ignore[no-untyped-def]
+    b = bot({42})
+    calls: list[tuple[str, dict]] = []  # type: ignore[type-arg]
+    sent: list[str] = []
+
+    class Resp:
+        status_code = 200
+        headers: ClassVar[dict[str, str]] = {"content-type": "application/json"}
+
+        def json(self):  # type: ignore[no-untyped-def]
+            return {"deleted": "trial", "jobs": 12, "trashed": str(Path.home() / "LAW" / "trash" / "project-trial-1")}
+
+    class FakeClient:
+        def __init__(self, *a, **k): ...  # type: ignore[no-untyped-def]
+        async def __aenter__(self): return self  # type: ignore[no-untyped-def]
+        async def __aexit__(self, *a): return None  # type: ignore[no-untyped-def]
+
+        async def delete(self, url, params=None):  # type: ignore[no-untyped-def]
+            calls.append((url, params))
+            return Resp()
+
+    async def fake_send(chat, text):  # type: ignore[no-untyped-def]
+        sent.append(text)
+
+    monkeypatch.setattr(telegram_bot.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(b, "_send", fake_send)
+    await b._scrap(1, "trial")
+    assert calls == [("http://127.0.0.1:8100/board/trial", {"code": "true"})]
+    assert "**trial** scrapped: 12 job(s)" in sent[0] and "`~/LAW/trash/project-trial-1`" in sent[0]
+    await b._scrap(1, "")  # Keep it
+    assert len(calls) == 1 and sent[1] == "Nothing was scrapped."
+
+
+def test_the_scrap_question_says_what_goes_and_where_the_folder_goes():
+    text = telegram_bot.scrap_question("Trial", str(Path.home() / "RnD" / "trial"))
+    assert "**Trial**" in text and "`~/RnD/trial`" in text and "LAW's trash" in text and "cancelled first" in text
