@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="34a60b65a5f5e200ecb688f8e0eee8e3e16bdefb4d7ddce960362e0c8bf0e439">
+  <meta name="law-docs-source" content="7c20dafb1d40ecf010a35116bb18ab96705e385525e994fbfb1d76270842a8b3">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -365,8 +365,8 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">890</span><span class="label">automated tests, with lint and strict type
-    checks on every change</span><span class="src">2026-11-30 · pytest, ruff, mypy --strict</span></div>
+  <div class="fact"><span class="num">894</span><span class="label">automated tests, with lint and strict type
+    checks on every change</span><span class="src">2026-12-02 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">34</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
   <div class="fact"><span class="num">0</span><span class="label">changes when the installer runs a second time: it
@@ -1446,8 +1446,9 @@ asks who the readers are.</li>
 spec (features with acceptance criteria, the app flow screen by screen,
 a design brief, the data and who may see it, the build order); press
 <strong>Go</strong> to build (or <strong>No go</strong> with what to
-change). A book’s template has <code>code:</code> for working code,
-which gets its own repo.</li>
+change). The same question also pops up in the LAW Console, on any tab,
+until you answer it there or in Telegram. A book’s template has
+<code>code:</code> for working code, which gets its own repo.</li>
 <li>The agents set up the tools, build milestone by milestone (one fresh
 session per ticket, each checked by LAW’s own run of
 <code>.law/check.sh</code>), then run review rounds: black-box

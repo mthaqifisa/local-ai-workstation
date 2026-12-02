@@ -89,7 +89,8 @@ Approve it in System Settings → Privacy & Security.
    send it back. For a book, report or paper, send `/rnd init` instead; its template asks who the readers are.
 2. Tony researches and emails a proposal PDF that is also the build spec (features with acceptance criteria, the
    app flow screen by screen, a design brief, the data and who may see it, the build order); press **Go** to build
-   (or **No go** with what to change). A book's template has `code:` for working code, which gets its own repo.
+   (or **No go** with what to change). The same question also pops up in the LAW Console, on any tab, until you answer it
+   there or in Telegram. A book's template has `code:` for working code, which gets its own repo.
 3. The agents set up the tools, build milestone by milestone (one fresh session per ticket, each checked by LAW's own run of `.law/check.sh`), then run review rounds: black-box **QA** tests the
    running product against your requirements and files bugs, the coder fixes them, QA retests. Follow it on the
    Console's **Projects** board.
