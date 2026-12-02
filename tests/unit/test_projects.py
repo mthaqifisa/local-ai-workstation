@@ -319,13 +319,19 @@ def test_a_proposals_tickets_reach_the_build_section_before_the_go(tmp_path: Pat
     (Path(p.dir) / "docs" / "proposal").mkdir(parents=True)
     (Path(p.dir) / "docs" / "proposal" / "proposal.md").write_text("# The proposal")
 
-    async def reply(*_: Any, **__: Any) -> str:
+    prompts: list[str] = []
+
+    async def reply(_rt: Any, _role: str, messages: list[dict[str, str]], *_: Any, **__: Any) -> str:
+        prompts.append(messages[0]["content"])
         return "### M1 Setup\n- [ ] OC-1 Repo (acceptance: builds)"
 
     monkeypatch.setattr(project_handlers, "answer", reply)
     _run(rt, "project_tickets", {"project": "office-chat"})
     plan = (Path(p.dir) / ".law" / "PLAN.md").read_text()
     assert "## Build version 2" in plan and "OC-1 Repo" in plan
+    # owner 2026-12-02: the tickets are written from the owner's request too (its requested tests reach them), and
+    # steps only the owner can do go to the hand-over checklist instead of a ticket no agent can finish
+    assert p.request() in prompts[0] and "owner hand-over checklist" in prompts[0] and "UI" in prompts[0]
 
 
 def test_email_resends_the_latest_document_and_unsent_gates_offer_it(tmp_path: Path):

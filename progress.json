@@ -1,16 +1,16 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Proposal PDF: tall diagrams fit the page",
+  "task": "Ticket prompt: owner's request and hand-over rule",
   "status": "done",
-  "next_step": "HabitSpend proposal at the owner's Go gate; lifecycle checks after the owner's answer",
-  "timestamp": "2026-11-30T21:03:21",
+  "next_step": "HabitSpend proposal v2 (No go sent via Tony 2026-12-02); soak running 2 h; then fm_eval, doc-reviewer patch, test report x3",
+  "timestamp": "2026-12-02T18:44:44",
   "files_touched": [
-    "src/law/handlers/proposal.py",
-    "tests/unit/test_proposal.py"
+    "src/law/handlers/project.py",
+    "tests/unit/test_projects.py"
   ],
   "commands": [
     "pytest tests/unit (894 passed)",
     "ruff check",
-    "mypy --strict"
+    "mypy --strict src"
   ]
 }
