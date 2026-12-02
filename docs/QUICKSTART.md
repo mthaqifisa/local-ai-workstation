@@ -96,7 +96,8 @@ Approve it in System Settings → Privacy & Security.
    Console's **Projects** board.
 4. While it builds: `/note <project> <text>` tells the agent something; `/bugfix <project> <what goes wrong>` reports a
    bug; `/qa <project>` re-tests the product whenever you want (QA never runs on a schedule).
-5. You get a handover document (with a "check on your phone" list) and verify: **All good** or **Needs changes**.
+5. You get a handover document (with a "check on your phone" list and the steps only you can do, such as a test on
+   a real device or a store submission) and verify: **All good** or **Needs changes**.
 6. Done with a project, or started one by mistake? `/scrap <project>` removes it (asks first; the folder goes to
    LAW's trash).
 
