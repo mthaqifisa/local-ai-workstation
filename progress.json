@@ -1,16 +1,15 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Agent steps wait out a busy model server",
+  "task": "Soak re-run and soak table in TEST-REPORT",
   "status": "done",
-  "next_step": "Retry HabitSpend v2 via Tony; then fm_eval qwen, doc-reviewer patch, clean soak re-run, docs pass, final email",
-  "timestamp": "2026-12-02T20:57:34",
+  "next_step": "HabitSpend v2 to its gate (review it); then fm_eval qwen, doc-reviewer patch, QUICKSTART media steps, docs pass, final email",
+  "timestamp": "2026-12-02T22:59:31",
   "files_touched": [
-    "src/law/handlers/tasks.py",
-    "tests/unit/test_tickets.py"
+    "scripts/soak.py",
+    "scripts/test_report.py",
+    "docs/TEST-REPORT.md"
   ],
   "commands": [
-    "test_report.py x3 (run 1: e2e + installer FAIL after code changes; runs 2-3 PASS)",
-    "law reclaim (freed ~7 GB)",
-    "soak 2 h (FAIL: worker restarted by me; otherwise 20/20, swap +2.1 GB)"
+    "soak.py run --hours 2 (PASS: 22/22, swap +0.3 GB, no restarts, 0 zombies)"
   ]
 }

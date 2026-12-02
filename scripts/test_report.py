@@ -129,6 +129,13 @@ def write_markdown(rows: list[dict[str, object]], eval_rows: list[dict[str, obje
                          f"{judge} | {e['seconds']} |")
     else:
         lines.append("No eval run found. Run `law eval` first.")
+    lines += ["", "## Soak (hours of real use, `scripts/soak.py`)", ""]
+    soaks = LAW_HOME / "outputs" / "soak"
+    if any(soaks.glob("soak-*.json")):
+        code, out, _ = run([sys.executable, str(REPO / "scripts" / "soak.py"), "report"])
+        lines.append(out.strip() if code == 0 else f"soak report failed: {out.strip()[-200:]}")
+    else:
+        lines.append("No soak run found. Run `scripts/soak.py run` first.")
     # The report is committed to a public repo: no home paths, owner email or Telegram IDs (CLAUDE.md, Privacy).
     (REPO / "docs" / "TEST-REPORT.md").write_text(scrub("\n".join(lines) + "\n"))
 

@@ -3,6 +3,7 @@
 
     soak.py run [--hours 2] [--every 300]   # sample memory every 30 s; send a short chat question every --every s
     soak.py report                          # table from every soak in ~/LAW/outputs/soak/
+    soak.py note <soak-name> "<text>"       # explain a result under the table (who restarted what, and why)
 
 Load: whatever LAW is already doing (an agent building a project, say) plus short `ask` jobs through the API, the
 way Tony's chat arrives in the middle of agent work. Measured: peak memory in use (macOS, all processes) against the
@@ -120,7 +121,9 @@ def report(where: Path) -> str:
                      f"{d['peak_used_gb']} of {d['total_gb']} | {d['swap_growth_gb']} | "
                      f"{d['cold_start_s']} | {med:.1f} | {', '.join(d['restarted']) or 'none'} | {d['zombies']} | "
                      f"{'PASS' if d['pass'] else 'FAIL'} |")
-    return "\n".join(lines)
+    notes = [f"- {f.stem}: {json.loads(f.read_text())['note']}" for f in sorted(where.glob("soak-*.json"))
+             if json.loads(f.read_text()).get("note")]
+    return "\n".join(lines + (["", *notes] if notes else []))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -130,9 +133,16 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--hours", type=float, default=2.0)
     r.add_argument("--every", type=float, default=300.0)
     sub.add_parser("report")
+    n = sub.add_parser("note")
+    n.add_argument("name")
+    n.add_argument("text")
     args = ap.parse_args(argv)
     if args.cmd == "run":
         print(run(args.hours, args.every))
+    elif args.cmd == "note":
+        f = LawPaths.from_env().outputs / "soak" / f"{args.name}.json"
+        d = json.loads(f.read_text())
+        f.write_text(json.dumps({**d, "note": args.text}, indent=1))
     else:
         print(report(LawPaths.from_env().outputs / "soak"))
     return 0
