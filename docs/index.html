@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="7c20dafb1d40ecf010a35116bb18ab96705e385525e994fbfb1d76270842a8b3">
+  <meta name="law-docs-source" content="6a2878e851ee93c838dc9638b82835d9e55fb95bfb20958030cd11ce649e9ba0">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -1460,8 +1460,9 @@ tells the agent something;
 <code>/bugfix &lt;project&gt; &lt;what goes wrong&gt;</code> reports a
 bug; <code>/qa &lt;project&gt;</code> re-tests the product whenever you
 want (QA never runs on a schedule).</li>
-<li>You get a handover document (with a “check on your phone” list) and
-verify: <strong>All good</strong> or <strong>Needs
+<li>You get a handover document (with a “check on your phone” list and
+the steps only you can do, such as a test on a real device or a store
+submission) and verify: <strong>All good</strong> or <strong>Needs
 changes</strong>.</li>
 <li>Done with a project, or started one by mistake?
 <code>/scrap &lt;project&gt;</code> removes it (asks first; the folder
@@ -1877,6 +1878,16 @@ shell command”</td>
 <td>A second probe/scratch file in one session; a heredoc,
 <code>sed -i</code>, <code>perl -i</code> or <code>tee</code> write</td>
 <td>Automatic reminders, once per session; not strikes</td>
+</tr>
+<tr>
+<td>Progress says “the model server’s memory was full … continuing in N
+s”</td>
+<td>A chat question ran on the agent’s model while the agent sent a long
+prompt, and oMLX’s memory guard aborted both</td>
+<td>Automatic: the agent waits (1, 3, then 5 min at a time, about an
+hour at most) and continues the same session; only after that does the
+step fail (Telegram offers Retry). Answers to chat may take a minute or
+two meanwhile</td>
 </tr>
 <tr>
 <td>Progress says “OpenCode’s database is busy: retrying”</td>
