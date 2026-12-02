@@ -1013,7 +1013,13 @@ async def test_a_momentarily_full_model_server_is_waited_out(tmp_path: Path, mon
 
     plan.write_text(PLAN.replace("- [ ] P-3 batches\n", ""))
     cmds.clear()
-    busy = 9  # still full after every wait: the stage fails as before, for the owner's Retry
+    busy = 9  # full again and again while chat keeps arriving (2026-12-02): LAW keeps waiting and the stage finishes
+    await tasks.make_handlers(_rt(tmp_path))["task_work"](_ctx(_payload(project)))
+    assert len(cmds) == 10
+
+    plan.write_text(PLAN.replace("- [ ] P-3 batches\n", ""))
+    cmds.clear()
+    busy = 99  # still full after about an hour of waits: the stage fails as before, for the owner's Retry
     with pytest.raises(Fatal, match="process memory limit exceeded"):
         await tasks.make_handlers(_rt(tmp_path))["task_work"](_ctx(_payload(project)))
     assert len(cmds) == len(tasks.MEMORY_BUSY_WAITS_S) + 1

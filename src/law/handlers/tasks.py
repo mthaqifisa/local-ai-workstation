@@ -571,7 +571,10 @@ SESSION_HICCUP_RESUME = ("Your last tool call did not run: it was refused, or ca
                          "summarised. Do not repeat a refused call (search instead of reading a file whole). Continue "
                          "the task where you stopped and finish it as it asked.")
 MEMORY_BUSY = "process memory limit exceeded"
-MEMORY_BUSY_WAITS_S = (60, 180, 300)
+# Three waits were not enough while chat kept arriving every few minutes (seen 2026-12-02: two proposal sections
+# each hit the guard four times in 25 min and the pipeline stopped); oMLX recovers within a second each time, so
+# LAW keeps waiting, five minutes at a time, up to about an hour and never past the stage's own deadline.
+MEMORY_BUSY_WAITS_S = (60, 180, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300)
 MEMORY_BUSY_RESUME = ("The model server was briefly out of memory and your last step did not run. Continue where you "
                       "left off.")
 NUDGE = ("You have not changed any file for {minutes} minutes. Stop reading and exploring. If the plan or the "
@@ -1376,7 +1379,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 # OpenCode's own SQLite store can still be locked by the previous session closing (seen 2026-10-29:
                 # stage 13 started one second after stage 12's agent exited, OpenCode quit with "database is
                 # locked" and the whole Pantry pipeline failed). That is transient: wait and start again.
-                if MEMORY_BUSY in str(exc) and busy < len(MEMORY_BUSY_WAITS_S):
+                if (MEMORY_BUSY in str(exc) and busy < len(MEMORY_BUSY_WAITS_S)
+                        and MEMORY_BUSY_WAITS_S[busy] < deadline - time.monotonic()):
                     wait = MEMORY_BUSY_WAITS_S[busy]
                     busy += 1
                     await ctx.progress(f"⏳ the model server's memory was full (another request at the same time): "

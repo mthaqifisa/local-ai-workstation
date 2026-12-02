@@ -1,16 +1,16 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Ticket prompt: owner's request and hand-over rule",
+  "task": "Agent steps wait out a busy model server",
   "status": "done",
-  "next_step": "HabitSpend proposal v2 (No go sent via Tony 2026-12-02); soak running 2 h; then fm_eval, doc-reviewer patch, test report x3",
-  "timestamp": "2026-12-02T18:44:44",
+  "next_step": "Retry HabitSpend v2 via Tony; then fm_eval qwen, doc-reviewer patch, clean soak re-run, docs pass, final email",
+  "timestamp": "2026-12-02T20:57:34",
   "files_touched": [
-    "src/law/handlers/project.py",
-    "tests/unit/test_projects.py"
+    "src/law/handlers/tasks.py",
+    "tests/unit/test_tickets.py"
   ],
   "commands": [
-    "pytest tests/unit (894 passed)",
-    "ruff check",
-    "mypy --strict src"
+    "test_report.py x3 (run 1: e2e + installer FAIL after code changes; runs 2-3 PASS)",
+    "law reclaim (freed ~7 GB)",
+    "soak 2 h (FAIL: worker restarted by me; otherwise 20/20, swap +2.1 GB)"
   ]
 }
