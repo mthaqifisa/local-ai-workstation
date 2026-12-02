@@ -92,6 +92,15 @@ round everything to the same value; LAW compares them with the real times and co
 If the plan has an "Implementation plan" with milestones (M1, M2, ...), use those milestones in that order, end
 each ticket's title with the feature ids it delivers (e.g. "(F-3)"), and take its acceptance from that feature's
 acceptance criteria.
+Every ticket is work an agent can finish on this Mac alone. Steps that need the owner's hands (a physical device,
+a store account or its review, a payment, a signature, a sign-off) are not tickets: list them in the last ticket's
+title as "owner hand-over checklist: ..." for the handover document. Where the owner's request names kinds of tests
+(unit, UI, end-to-end, run in a simulator or browser), the acceptance of the tickets they cover names those tests,
+and the last ticket runs them all (owner 2026-12-02: a plan's tickets dropped the requested UI tests and ended on an
+App Store release no agent can do).
+
+The owner's request:
+{request}
 
 The plan (version {version}):
 {plan}"""
@@ -539,7 +548,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         board.drop_unstarted_builds()  # a revised proposal replaces the tickets of one nobody started
         key = _base(project)["spec_args"]["key"]
         tickets = (await answer(rt, "translator", [{"role": "user", "content": CODE_TICKETS.format(
-            plan=document.read_text(), version=project.version, key=key, start=board.next_ticket(key))}],
+            plan=document.read_text(), version=project.version, request=project.request(), key=key,
+            start=board.next_ticket(key))}],
             ctx)).strip()
         if LEFT.search(tickets):
             board.add_build_section(f"## Build version {project.version}\n\n{tickets}\n")
@@ -565,7 +575,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         memory.drop_unstarted_builds()  # a revised plan replaces the tickets of one nobody started
         key = _base(project)["spec_args"]["key"]
         tickets = (await answer(rt, "translator", [{"role": "user", "content": CODE_TICKETS.format(
-            plan=plan, version=project.version, key=key, start=memory.next_ticket(key)) + kit}], ctx)).strip()
+            plan=plan, version=project.version, request=project.request(), key=key,
+            start=memory.next_ticket(key)) + kit}], ctx)).strip()
         if LEFT.search(tickets):  # the board shows them before the go; the build sessions work from them
             memory.add_build_section(f"## Build version {project.version}\n\n{tickets}\n")
         return Done({"plan": plan})
