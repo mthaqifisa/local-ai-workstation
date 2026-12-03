@@ -864,6 +864,33 @@ DOC_REVIEW_READ = ("\n\nLAW's read tool will not open the chapter files, .law/RE
                    "would fill your memory): search them with `rg -n -C 3 \"<words>\" <path>` (end a broad search with "
                    "`| head -40`), and read .law/BUGS.md for what the editor already found. Do not repeat a refused "
                    "read.")
+# Any reviewed document too big for the reviewer's memory is searched the same way (seen 2026-12-03: the proposal
+# reviewer read HabitSpend v2's proposal.md, 154 KB or ~40K tokens, whole on the 28K-token judge model; it compacted
+# and re-read it every 2-4 min for 3 h). Too big: more than a third of the model's context, at ~4 characters a token.
+CHARS_PER_TOKEN = 4
+BIG_DOC_SHARE = 3
+BIG_DOC_READ = ("\n\nLAW's read tool will not open {files} whole (too big for your memory). Their headings, with line "
+                "numbers:\n{headings}\nCheck them by searching: `rg -n -C 3 \"<words>\" <path>` (end a broad search "
+                "with `| head -40`), or read one part with `sed -n '<from>,<to>p' <path>`, 120 lines at most at a "
+                "time. Note each problem as you find it. Do not repeat a refused read.")
+
+
+def big_docs(folder: Path, out: str, context: int) -> list[Path]:
+    """The Markdown files of a reviewed document (its `out` folder) too big to read whole in `context` tokens."""
+    where = folder / out
+    limit = context * CHARS_PER_TOKEN // BIG_DOC_SHARE
+    return sorted(f for f in where.glob("*.md") if f.is_file() and f.stat().st_size > limit) if out else []
+
+
+def big_doc_read(folder: Path, files: list[Path]) -> tuple[tuple[str, ...], str]:
+    """The read tool's refused patterns for `files`, and the prompt's note with each file's heading map."""
+    rels = [f.relative_to(folder).as_posix() for f in files]
+    maps = []
+    for f, rel in zip(files, rels, strict=True):
+        heads = [f"  {n}: {line.strip()}" for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1)
+                 if re.match(r"#{1,2}\s", line)]
+        maps.append(f"{rel}:\n" + "\n".join(heads[:80]))
+    return tuple(f"*{rel}" for rel in rels), BIG_DOC_READ.format(files=", ".join(rels), headings="\n".join(maps))
 
 
 def section_key(sec: dict[str, str]) -> str:
@@ -1983,6 +2010,16 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         deny = EDITOR_DENY_READ if (_workdir(p) / "chapters").is_dir() else ()
         if deny:
             prompt += DOC_REVIEW_READ
+        out = str((p.get("spec_args") or {}).get("out") or "")
+        if out:
+            try:
+                context = rt.reg.model(rt.model_id("reviewer")).context or 32768
+            except (AttributeError, KeyError):
+                context = 32768
+            big = big_docs(_workdir(p), out, context)
+            if big:
+                patterns, note = big_doc_read(_workdir(p), big)
+                deny, prompt = (*deny, *patterns), prompt + note
         reply = await _agent(ctx, "reviewer", prompt, _workdir(p), writes=False, deny_read=deny)
         verdict = parse_verdict(reply)
         if verdict.get("unscored") and len(reply.strip()) < EMPTY_REVIEW_CHARS:

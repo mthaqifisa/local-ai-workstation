@@ -177,7 +177,7 @@ DOC_RUBRIC = """You are reviewing a client proposal as a partner at a top-tier s
 5 = board-ready: answer-first, complete, sourced, consistent numbers, diagrams and wireframes present and correct;
 4 = solid, cosmetic issues only; 3 = usable but has a real gap (missing section, unsourced claim, inconsistent
 number, invalid diagram); 2 = significant gaps; 1 = unusable.
-Read {out}/proposal.md, {out}/research.md and the files in {out}/assets/. Check every required section exists, facts
+Inspect {out}/proposal.md, {out}/research.md and the files in {out}/assets/. Check every required section exists, facts
 match research.md, numbers agree, Mermaid blocks are valid, wireframe SVGs exist, and claims about the prototype
 match its code.{spec}
 Reply with JSON only:
