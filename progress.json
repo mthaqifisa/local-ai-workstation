@@ -1,16 +1,17 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "HabitSpend v2 review loop fixed (big documents searched, not read whole)",
-  "status": "in_progress",
-  "next_step": "Confirm the v2 review finishes; review v2 at its gate for the owner (Go/No go via Tony); then fm_eval qwen, doc-reviewer patch, QUICKSTART media steps, docs pass, final email",
-  "timestamp": "2026-12-03T11:30:04",
+  "task": "Loop watch with owner lead notes; HabitSpend v2 Go",
+  "status": "done",
+  "next_step": "Watch HabitSpend development (28 tickets); fm_eval qwen and doc-reviewer patch need the agents idle (35B+27B > 64 GB); QUICKSTART media steps, docs pass, final email",
+  "timestamp": "2026-12-03T11:48:25",
   "files_touched": [
     "src/law/handlers/tasks.py",
-    "src/law/handlers/proposal.py",
+    "src/law/lead.py",
+    "src/law/approvals.py",
     "tests/unit/test_qa.py"
   ],
   "commands": [
     "law services restart worker",
-    "Tony: /cancel 1ebda0ec97df, /retry 2e722f3b2513"
+    "Tony: /go habit-spend"
   ]
 }
