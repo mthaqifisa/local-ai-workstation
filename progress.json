@@ -1,15 +1,14 @@
 {
  "stage": "E-enhance-v6.1",
- "task": "Ticket gate output into a log; H-11 measured",
+ "task": "Coder standing prompt carries the work cycle",
  "status": "done",
  "next_step": "Measure H-12/H-13 compactions and test runs vs H-11; thinking A/B (medium vs low) when HabitSpend is idle; fm_eval qwen, doc-reviewer patch, QUICKSTART media steps, docs pass, final email",
- "timestamp": "2026-12-04T00:12:25",
+ "timestamp": "2026-12-04T00:38:31",
  "files_touched": [
-  "src/law/handlers/tasks.py",
+  "settings/roles.yaml",
   "tests/unit/test_tickets.py"
  ],
  "commands": [
-  "law services restart worker",
-  "Tony: /cancel e85f9310e723"
+  "law install --only opencode-config"
  ]
 }
