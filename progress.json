@@ -1,17 +1,15 @@
 {
-  "stage": "E-enhance-v6.1",
-  "task": "Loop watch with owner lead notes; HabitSpend v2 Go",
-  "status": "done",
-  "next_step": "Watch HabitSpend development (28 tickets); fm_eval qwen and doc-reviewer patch need the agents idle (35B+27B > 64 GB); QUICKSTART media steps, docs pass, final email",
-  "timestamp": "2026-12-03T11:48:25",
-  "files_touched": [
-    "src/law/handlers/tasks.py",
-    "src/law/lead.py",
-    "src/law/approvals.py",
-    "tests/unit/test_qa.py"
-  ],
-  "commands": [
-    "law services restart worker",
-    "Tony: /go habit-spend"
-  ]
+ "stage": "E-enhance-v6.1",
+ "task": "Ticket gate output into a log; H-11 measured",
+ "status": "done",
+ "next_step": "Measure H-12/H-13 compactions and test runs vs H-11; thinking A/B (medium vs low) when HabitSpend is idle; fm_eval qwen, doc-reviewer patch, QUICKSTART media steps, docs pass, final email",
+ "timestamp": "2026-12-04T00:12:25",
+ "files_touched": [
+  "src/law/handlers/tasks.py",
+  "tests/unit/test_tickets.py"
+ ],
+ "commands": [
+  "law services restart worker",
+  "Tony: /cancel e85f9310e723"
+ ]
 }
