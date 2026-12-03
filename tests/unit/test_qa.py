@@ -796,3 +796,59 @@ async def test_a_fix_session_that_stops_to_ask_is_told_to_go_on(tmp_path: Path,
     assert "no one answers during this stage" in calls[0][-1]
     assert "--session" in calls[1] and "ses_1" in calls[1]
     assert "Still not fixed: BUG-2, BUG-3." in calls[1][-1] and "Still not fixed: BUG-3." in calls[2][-1]
+
+
+def test_a_loop_is_a_few_actions_repeated_with_no_edit_for_long_enough() -> None:
+    from law.handlers.tasks import LOOP_HEAD, LOOP_MINUTES, LOOP_WINDOW, loop_in
+
+    def window(actions: list[str], minutes: float) -> list[tuple[float, str]]:
+        step = minutes * 60 / (len(actions) - 1)
+        return [(i * step, a) for i, a in enumerate(actions)]
+
+    seen = ["📖 reading ~/x/docs/proposal/proposal.md"] * 11 + ["📖 reading ~/x/docs/proposal/research.md"] * 5
+    found = loop_in(window(seen, 20))  # the 2026-12-03 review: two files, read again and again
+    assert found is not None and found.startswith(LOOP_HEAD) and "research.md" in found and "20 min" in found
+    assert loop_in(window(seen[:-1], 20)) is None  # not a full window yet
+    assert loop_in(window(seen, LOOP_MINUTES - 1)) is None  # quick checks, not a loop
+    assert loop_in(window([*seen[:-1], "✏️ editing ~/x/docs/proposal/proposal.md"], 30)) is None  # it is writing
+    varied = [f"▶ running rg -n term{i} docs" for i in range(LOOP_WINDOW)]
+    assert loop_in(window(varied, 60)) is None  # many different searches: working
+
+
+async def test_a_looping_reviewer_is_told_at_once_and_the_owner_gets_a_lead_note(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from law import lead
+    from law.handlers import tasks
+    from law.handlers.base import Steered
+
+    (tmp_path / ".law").mkdir()
+    clock = iter(range(0, 10**6, 120))  # two minutes between actions
+    monkeypatch.setattr(tasks.time, "time", lambda: float(next(clock)))
+    cmds: list[list[str]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        cmds.append(cmd)
+        out = '{"type": "text", "sessionID": "ses_r1", "part": {"type": "text", "text": "reading"}}'
+        if len(cmds) == 1:
+            for _ in range(tasks.LOOP_WINDOW):
+                if message := kw["steer"]("📖 reading ~/p/docs/proposal/proposal.md"):
+                    raise Steered(out, message)
+        return '{"type": "text", "part": {"type": "text", "text": ' + json.dumps(
+            '{"score": 4, "issues": [], "summary": "fine"}') + '}}'
+
+    async def lead_says_nothing(*a: Any, **kw: Any) -> str:
+        return '{"stuck": false, "diagnosis": "", "note": ""}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    rt = _review_rt(tmp_path)
+    rt.llm = SimpleNamespace(chat=lead_says_nothing)
+    payload = {"prompt": "x", "dir": str(tmp_path), "project": "habit", "role": "writer",
+               "spec_ref": "proposal.fixrules", "_carry": {"answer": "done"}}
+    ctx = _ctx(payload)
+    ctx.job.kind = "task_review"
+    await tasks.make_handlers(rt)["task_review"](ctx)
+    await asyncio.gather(*tasks._lead_tasks)
+    assert cmds[1][cmds[1].index("--session") + 1] == "ses_r1" and cmds[1][-1].startswith(tasks.LOOP_HEAD)
+    [draft] = lead.Leads(rt.paths).all()  # the lead had no better note: LAW's own goes to the owner
+    assert draft.ticket == "review (proposal.fixrules)" and draft.note == tasks.LOOP_NOTE
+    assert "going round in circles" in draft.diagnosis and "step review (proposal.fixrules)" in lead.message(draft)

@@ -665,6 +665,43 @@ REPEAT_NUDGES = 3  # then a repeat counts as a strike, like a stall
 REPEAT_HEAD = "You have run the same thing"
 REPEAT_NUDGE = (REPEAT_HEAD + " {times} times in a row: {action}. It gives the same result every time. Use the "
                 "result you have (no match is an answer too), go on to the next step, and end with your report.")
+# Going round in circles, any role (seen 2026-12-03: the proposal reviewer read proposal.md and research.md, compacted,
+# and read them again, 53 times in 3 h; no guard watched a session that saves no files, and no one was told). Its
+# last LOOP_WINDOW actions are at most LOOP_DISTINCT different ones, none an edit, over at least LOOP_MINUTES. The
+# agent is told at once, and Tony sends the owner a lead note to approve (ADR-0026); after LOOP_NUDGES it is a strike.
+# Replayed on 202 real sessions (2026-11-19 to 12-03): fires on the five known re-read loops (this review and four
+# chapter reviews, 12-53 compactions each) and on none of the others; 12 actions / 3 kinds missed two of the five.
+LOOP_WINDOW = 16
+LOOP_DISTINCT = 4
+LOOP_MINUTES = 15
+LOOP_NUDGES = 3
+LOOP_HEAD = "You are going round in circles"
+LOOP_NUDGE = (LOOP_HEAD + ": your last {n} actions over {minutes} min were only these, again and again:\n{actions}\n"
+              "Your memory was probably summarised, so you started over. Do not read them again. Write down what you "
+              "have found so far, check what is left by searching (`rg -n \"<words>\" <path>`, a part at a time), and "
+              "finish this step with its answer.")
+LOOP_NOTE = ("Stop re-reading the same files: they do not fit in your memory, so each read pushes out the last. Write "
+             "down what you have found so far, check what is left by searching for the exact words you need, and "
+             "finish the step with its answer.")
+
+
+def loop_in(window: list[tuple[float, str]]) -> str | None:
+    """The loop nudge if `window` (time, action summary) is a full window of a few repeated actions, with no edit,
+    spanning LOOP_MINUTES or more; else None."""
+    if len(window) < LOOP_WINDOW:
+        return None
+    actions = {s for _, s in window}
+    minutes = (window[-1][0] - window[0][0]) / 60
+    if len(actions) > LOOP_DISTINCT or minutes < LOOP_MINUTES or any(s.startswith("✏️") for s in actions):
+        return None
+    return LOOP_NUDGE.format(n=len(window), minutes=f"{minutes:.0f}", actions="\n".join(f"- {s}" for s in sorted(
+        actions)))
+
+
+def step_label(payload: dict[str, Any], kind: str) -> str:
+    """A pipeline step's name for the owner when it has no ticket, e.g. "review (proposal.fixrules)"."""
+    name = kind.removeprefix("task_").replace("_", " ")
+    return f"{name} ({payload['spec_ref']})" if payload.get("spec_ref") else name
 # A writing ticket paging through the raw sources again instead of writing from .law/RESEARCH.md (seen 2026-11-24:
 # DBCT-9 spent 25 min in sed ranges of the framework, the FAQ and the IFSA, all already recorded with their quotes).
 SOURCE_READ_LIMIT = 15  # reads or searches of sources/ since the writer last saved anything
@@ -1283,12 +1320,21 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         opened: dict[str, int] = {}  # file -> times read since it was last edited
 
         last_action, repeats = "", 0
+        window: list[tuple[float, str]] = []  # the last LOOP_WINDOW actions, for the loop watch
+        # where the owner's notes arrive: the session's project memory, or (a read-only step of a project, such as a
+        # review) the project's, so an approved lead note reaches every agent
+        notes_from = memory or (ProjectMemory(workdir) if ctx.job.payload.get("project") else None)
 
         def steer(summary: str) -> str | None:
             nonlocal digs, lookups, blind_edits, reads, probes, source_reads, last_action, repeats
             nonlocal told_law, told_probe, told_shell_write, told_wrap
             if finished is not None and finished():
                 return TICKET_DONE
+            window.append((time.time(), summary))
+            del window[:-LOOP_WINDOW]
+            if (looping := loop_in(window)) is not None:
+                window.clear()
+                return looping
             if role != "coder" and summary.startswith("▶"):  # a coder's repeats have their own guards
                 repeats = repeats + 1 if summary == last_action else 1
                 last_action = summary
@@ -1300,7 +1346,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             # a handover writer only documents: a change request waits for an agent that can build it (seen 2026-10-30:
             # the owner's icon and photo requests became "known limitations" in the handover document)
             holds_notes = ctx.job.payload.get("spec_ref") == "project.handover"
-            note = memory.take_notes() if memory is not None and not holds_notes else None
+            note = notes_from.take_notes() if notes_from is not None and not holds_notes else None
             if note:
                 return OWNER_NOTE.format(note=note)
             if role == "qa" and reads_product_code(summary, workdir):
@@ -1379,7 +1425,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         # Interventions in a row without progress: an agent that saved files since the last nudge earned a fresh
         # budget (one stage runs a whole milestone for hours; seen 2026-10-21: two tickets committed between
         # nudges, then the fourth nudge failed the pipeline).
-        strikes = qa_reminders = locked = fresh = repeat_nudges = busy = hiccups = 0
+        strikes = qa_reminders = locked = fresh = repeat_nudges = busy = hiccups = loops = 0
         code_only = finished is not None and role not in DOC_ROLES  # a coder's ticket: only code counts as work
         work = is_code_change if code_only else is_file_change
         while True:
@@ -1452,6 +1498,14 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                     await ctx.progress("⚠️ re-reading the sources: telling the writer to write from .law/RESEARCH.md")
                     cmd = [*base, "--session", sid, exc.message]
                     continue
+                if exc.message.startswith(LOOP_HEAD) and sid is not None and loops < LOOP_NUDGES:
+                    loops += 1
+                    await ctx.progress("⚠️ going round in circles (the same few actions again and again): telling the "
+                                       "agent to stop and finish, and asking the lead for a note to the owner")
+                    _draft_lead_note(ctx, role, workdir, ticket or step_label(ctx.job.payload, ctx.job.kind),
+                                     list(recent), loop=exc.message)
+                    cmd = [*base, "--session", sid, exc.message]
+                    continue
                 if exc.message.startswith(REPEAT_HEAD) and sid is not None and repeat_nudges < REPEAT_NUDGES:
                     repeat_nudges += 1
                     await ctx.progress("⚠️ running the same command again and again: telling the agent to move on")
@@ -1503,27 +1557,37 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 if left and (await _gate_problem(ctx, workdir, after_ticket=False)).startswith(UNCOMMITTED_HEAD):
                     message, what = COMMIT_NUDGE.format(files=", ".join(left[:10])), "tick and commit"
                 await ctx.progress(f"⚠️ nothing saved for {stall_min:.0f} min: nudging the agent to {what}")
-                if ticket and role in ("coder", "writer") and strikes >= 2:
-                    _draft_lead_note(ctx, role, workdir, ticket, list(recent))
+                if role in ("coder", "writer") and strikes >= 2:
+                    _draft_lead_note(ctx, role, workdir, ticket or step_label(ctx.job.payload, ctx.job.kind),
+                                     list(recent))
                 cmd = [*base, "--session", sid, message]
 
-    def _draft_lead_note(ctx: Context, role: str, workdir: Path, ticket: str, activity: list[str]) -> None:
+    def _draft_lead_note(ctx: Context, role: str, workdir: Path, ticket: str, activity: list[str], *,
+                         loop: str = "") -> None:
         """Ask the lead (the role's model) for a note in the background; a note becomes a draft the owner approves
-        on Telegram before the agent sees it (ADR-0026). One undecided draft per ticket at a time."""
+        on Telegram before the agent sees it (ADR-0026). One undecided draft per ticket at a time. With `loop` (LAW
+        saw the agent going round in circles) the owner hears of it even when the lead has no better note: the draft
+        then carries LAW's own diagnosis and LOOP_NOTE."""
         leads = lead.Leads(rt.paths)
         if leads.pending_for(ctx.job.id, ticket) is not None:
             return
+        seen = f"\n\nLAW saw this and has just told the agent:\n{loop}" if loop else ""
 
         async def draft() -> None:
             try:
                 answer = await rt.llm.chat(rt.model_id(role), [
                     {"role": "system", "content": lead.PROMPT},
-                    {"role": "user", "content": lead.context_message(ticket, activity, workdir)}],
+                    {"role": "user", "content": lead.context_message(ticket, activity, workdir) + seen}],
                     temperature=1.0, max_tokens=16000)
             except Exception as exc:  # the lead is an extra: its failure never stops the agent
                 await ctx.progress(f"🧭 lead note not drafted: {type(exc).__name__}")
-                return
+                answer = ""
+                if not loop:
+                    return
             stuck, diagnosis, note = lead.parse(answer)
+            if loop and not (stuck and note):
+                stuck, note = True, LOOP_NOTE
+                diagnosis = "going round in circles: " + loop.split(":\n", 1)[0].removeprefix(LOOP_HEAD + ": ")
             if not stuck:
                 await ctx.progress("🧭 the lead looked: not stuck, no note")
                 return
