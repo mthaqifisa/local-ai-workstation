@@ -1161,3 +1161,14 @@ def test_a_ticket_session_codes_it_all_then_runs_the_whole_gate_into_a_log() -> 
     assert "code all of the ticket" in text and "fix all of them" in text
     assert "check.sh > $TMPDIR/check.log 2>&1" in text and "tail -n 30" in text
     assert "do not write scratch" in text
+
+
+def test_the_coders_standing_prompt_carries_the_work_cycle_through_compaction() -> None:
+    """Seen 2026-12-04: H-11 and H-12 ran single tests only after a compaction, when the ticket prompt was summarised
+    away and the standing prompt still said to run the checks after each step."""
+    from law import roles
+
+    prompt = roles.load(Path(__file__).parents[2] / "settings" / "roles.yaml").get("coder").prompt
+    assert "test everything, fix all, test everything again" in prompt
+    assert "check.sh > $TMPDIR/check.log" in prompt
+    assert "run the checks after each step" not in prompt
