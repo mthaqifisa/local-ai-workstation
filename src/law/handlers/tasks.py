@@ -375,8 +375,17 @@ def broken_gate_steps(output: str) -> list[str]:
 # LAW does a ticket's bookkeeping (2026-11-24): agents spent over half of their model turns editing PLAN.md and
 # PROGRESS.md and running git, at 15-45 s a turn on the local model. LAW already runs the gate after every ticket;
 # when it passes, LAW commits the work with the ticket's ID, ticks it and records the agent's reply as its progress.
+# The owner's work cycle for a ticket (2026-12-03, watching HabitSpend's H-7 run its UI tests 21 times in 89 min, one
+# test after each edit, with throwaway diagnostic tests): code the whole ticket until complete, test everything, fix
+# every failure, test everything again, and loop.
+TEST_CYCLE = ("Work in rounds on the whole ticket, not one piece of it at a time: first code all of the ticket until "
+              "it is complete, with its tests; then run everything (.law/check.sh: the build and the full test suite) "
+              "in one run, list every failure, fix all of them, and run everything again; repeat until it all "
+              "passes. Do not test after each single edit or run single tests one by one, and do not write scratch "
+              "or diagnostic tests: read the failure messages and the test log instead.")
 TICKET_SESSION = ("This session: ticket {ticket} (milestone {milestone}). Do only this ticket: its work and tests, "
-                  "with .law/check.sh passing. Then stop and reply in a few lines: what you did, any decision or "
+                  "with .law/check.sh passing. " + TEST_CYCLE + " Then stop and reply in a few lines: what you did, "
+                  "any decision or "
                   "gotcha the next session needs, anything the owner must confirm by hand, and the check result. "
                   "LAW then runs .law/check.sh itself, commits your work as the ticket, ticks it on the board and "
                   "records your reply in .law/PROGRESS.md: do not commit, tick the ticket or edit .law/PROGRESS.md "
