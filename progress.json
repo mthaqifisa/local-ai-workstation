@@ -1,15 +1,16 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Soak re-run and soak table in TEST-REPORT",
-  "status": "done",
-  "next_step": "HabitSpend v2 to its gate (review it); then fm_eval qwen, doc-reviewer patch, QUICKSTART media steps, docs pass, final email",
-  "timestamp": "2026-12-02T22:59:31",
+  "task": "HabitSpend v2 review loop fixed (big documents searched, not read whole)",
+  "status": "in_progress",
+  "next_step": "Confirm the v2 review finishes; review v2 at its gate for the owner (Go/No go via Tony); then fm_eval qwen, doc-reviewer patch, QUICKSTART media steps, docs pass, final email",
+  "timestamp": "2026-12-03T11:30:04",
   "files_touched": [
-    "scripts/soak.py",
-    "scripts/test_report.py",
-    "docs/TEST-REPORT.md"
+    "src/law/handlers/tasks.py",
+    "src/law/handlers/proposal.py",
+    "tests/unit/test_qa.py"
   ],
   "commands": [
-    "soak.py run --hours 2 (PASS: 22/22, swap +0.3 GB, no restarts, 0 zombies)"
+    "law services restart worker",
+    "Tony: /cancel 1ebda0ec97df, /retry 2e722f3b2513"
   ]
 }
