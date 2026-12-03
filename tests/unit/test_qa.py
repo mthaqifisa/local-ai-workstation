@@ -687,6 +687,37 @@ async def test_a_documents_reviewer_searches_the_chapters_instead_of_reading_the
     assert rule["*chapters/*"] == "deny"
 
 
+async def test_a_document_too_big_for_the_reviewers_memory_is_searched(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-12-03: the proposal reviewer read a 154 KB proposal.md whole on a 28K-token model and compacted and
+    re-read it for 3 h. A file over a third of the model's context is refused whole and mapped by heading."""
+    from law.handlers import tasks
+
+    out = tmp_path / "docs" / "proposal"
+    out.mkdir(parents=True)
+    (out / "proposal.md").write_text("# 1. Executive summary\n\n" + "word " * 9000 + "\n## 1.1 Scope\n\nText.\n")
+    (out / "research.md").write_text("# Research\n\nShort.\n")
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        seen.append((cmd[-1], kw["env"]))
+        return '{"type": "text", "part": {"type": "text", "text": ' + json.dumps(
+            '{"score": 4, "issues": [], "summary": "fine"}') + '}}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    rt = _review_rt(tmp_path)
+    rt.reg.model = lambda mid: SimpleNamespace(context=28672)
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "writer", "spec_args": {"out": "docs/proposal"},
+               "_carry": {"answer": "done"}}
+    await tasks.make_handlers(rt)["task_review"](_ctx(payload))
+    prompt, env = seen[0]
+    assert "will not open docs/proposal/proposal.md whole" in prompt and "  4: ## 1.1 Scope" in prompt
+    assert "sed -n" in prompt and "research.md whole" not in prompt
+    rule = json.loads(env["OPENCODE_CONFIG_CONTENT"])["agent"]["reviewer"]["permission"]
+    assert rule["read"]["*docs/proposal/proposal.md"] == "deny" and "*docs/proposal/research.md" not in rule["read"]
+    assert rule["bash"]["cat *docs/proposal/proposal.md"] == "deny"
+
+
 async def test_a_code_reviewer_reads_files_freely(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from law.handlers import tasks
 
