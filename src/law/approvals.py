@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from law import board
 from law.lead import Leads
+from law.lead import what as lead_what
 from law.paths import LawPaths
 from law.projects import Project, Projects
 from law.queue.jobs import Job
@@ -98,7 +99,7 @@ def pending(paths: LawPaths) -> list[dict[str, Any]]:
         if draft.status != "pending":
             continue
         items.append(Item(f"lead-{draft.id}", "lead", draft.project,
-                          f"Lead note for {draft.project}, ticket {draft.ticket[:80]}",
+                          f"Lead note for {draft.project}, {lead_what(draft.ticket)} {draft.ticket[:80]}",
                           f"Diagnosis: {draft.diagnosis}", "Approve", "Drop", "optional",
                           "Reword the note before approving, if you like.", edit=draft.note, since=draft.created))
     return [asdict(i) for i in sorted(items, key=lambda i: i.since)]

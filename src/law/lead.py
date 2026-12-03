@@ -199,10 +199,15 @@ def approval_summary(outcomes: list[dict[str, Any]]) -> str:
 
 def message(draft: Draft) -> str:
     """The owner's Telegram card for a draft (Markdown)."""
-    return (f"🧭 **Lead note for {draft.project}**, ticket {draft.ticket[:120]}\n\n"
+    return (f"🧭 **Lead note for {draft.project}**, {what(draft.ticket)} {draft.ticket[:120]}\n\n"
             f"Diagnosis: {draft.diagnosis}\n\nDraft note to the agent:\n> {draft.note}\n\n"
             f"**Approve** sends it as is, **Edit** lets you reply with your own text, **Drop** discards it. "
             f"It waits for your answer; once the ticket is done it no longer reaches the agent.")
+
+
+def what(ticket: str) -> str:
+    """"ticket" for a plan ticket (P-3 ...), "step" for a pipeline step without one (a proposal's review)."""
+    return "ticket" if TICKET_ID.match(ticket.strip()) else "step"
 
 
 def ticket_done(folder: Path, ticket: str) -> bool:
