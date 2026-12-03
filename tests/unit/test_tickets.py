@@ -1150,3 +1150,14 @@ def test_a_code_ticket_is_committed_in_the_documents_code_repo(tmp_path: Path) -
     assert "- [x] LB-1" in (book / ".law" / "PLAN.md").read_text()
     note = tasks.CODE_REPO_NOTE.format(code_dir="~/x")
     assert "its own repo, ~/x" in note and "include=" in note and "just check" in note
+
+
+def test_a_ticket_session_codes_it_all_then_runs_the_whole_gate_into_a_log() -> None:
+    """The owner's cycle (2026-12-03): whole ticket, test everything, fix all, test again. The gate's output goes to a
+    log, not the agent's context (2026-12-04: one full run put 24K characters there and tipped it into compaction)."""
+    from law.handlers.tasks import TICKET_SESSION
+
+    text = TICKET_SESSION.format(ticket="H-12 edit expense", milestone="M2")
+    assert "code all of the ticket" in text and "fix all of them" in text
+    assert "check.sh > $TMPDIR/check.log 2>&1" in text and "tail -n 30" in text
+    assert "do not write scratch" in text

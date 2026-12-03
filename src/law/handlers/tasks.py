@@ -377,12 +377,15 @@ def broken_gate_steps(output: str) -> list[str]:
 # when it passes, LAW commits the work with the ticket's ID, ticks it and records the agent's reply as its progress.
 # The owner's work cycle for a ticket (2026-12-03, watching HabitSpend's H-7 run its UI tests 21 times in 89 min, one
 # test after each edit, with throwaway diagnostic tests): code the whole ticket until complete, test everything, fix
-# every failure, test everything again, and loop.
+# every failure, test everything again, and loop. The run goes to a log (2026-12-04: H-11's first full run put 24K
+# characters of test output into the agent's context, which tipped it into compaction and a re-read of 8 files).
 TEST_CYCLE = ("Work in rounds on the whole ticket, not one piece of it at a time: first code all of the ticket until "
               "it is complete, with its tests; then run everything (.law/check.sh: the build and the full test suite) "
               "in one run, list every failure, fix all of them, and run everything again; repeat until it all "
-              "passes. Do not test after each single edit or run single tests one by one, and do not write scratch "
-              "or diagnostic tests: read the failure messages and the test log instead.")
+              "passes. Run it into a log, never onto the screen: `bash .law/check.sh > $TMPDIR/check.log 2>&1; "
+              "echo rc=$?; tail -n 30 $TMPDIR/check.log`, then search the log for the failures (errors, failed "
+              "tests) instead of reading all of it. Do not test after each single edit or run single tests one by "
+              "one, and do not write scratch or diagnostic tests: read the failure messages and the test log instead.")
 TICKET_SESSION = ("This session: ticket {ticket} (milestone {milestone}). Do only this ticket: its work and tests, "
                   "with .law/check.sh passing. " + TEST_CYCLE + " Then stop and reply in a few lines: what you did, "
                   "any decision or "
