@@ -104,6 +104,22 @@ def _run(cmd: list[str], timeout: int = 30) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
 
 
+REMOTE_CONFIG = Path("/Library/PrivilegedHelperTools/org.chromium.chromoting.json")
+REMOTE_ACCESS = "https://remotedesktop.google.com/access"
+
+
+def remote_link(config: Path = REMOTE_CONFIG) -> str:
+    """The link that opens this Mac in Chrome Remote Desktop: its own session when the host's id can be read (on
+    the Mac, at run time; never stored in the repo), else the list of the owner's computers."""
+    import json
+
+    try:
+        host = str(json.loads(config.read_text()).get("host_id") or "")
+    except (OSError, ValueError):
+        host = ""
+    return f"{REMOTE_ACCESS}/session/{host}" if host else REMOTE_ACCESS
+
+
 def remote_desktop_running() -> bool:
     return _run(["pgrep", "-f", REMOTE_PROCESS]).returncode == 0
 
@@ -165,8 +181,8 @@ def ping_owner(paths: LawPaths, url: str, why: str) -> bool:
     if not due(host):
         return False
     remote = ensure_remote_desktop()
-    tell_owner(paths, f"🖥 {remote}. This is the Mac's screen now; a CAPTCHA window comes next.",
-               screen(paths, "remote-desktop"))
+    tell_owner(paths, f"🖥 {remote}. This is the Mac's screen now; a CAPTCHA window comes next.\n"
+                      f"Open the Mac: {remote_link()}", screen(paths, "remote-desktop"))
     window_to_front()
     time.sleep(1)  # the window redraws in front before the picture
     return tell_owner(paths, (
