@@ -71,7 +71,7 @@ llm_models:
     # many files hit compaction and lost their findings; at 98-103K, prefill buffers briefly touched oMLX's
     # 48 GB ceiling (it recovered each time). 96K keeps headroom (2026-10-20).
     context: 98304
-    roles: [reasoner, writer, analyst, architect, designer, coder, default]
+    roles: [reasoner, writer, analyst, architect, designer, default]  # coder moved to Qwen4 (ADR-0034)
     sampling:  # huggingface.co/Qwen/Qwen3.8-27B (2026-10-26); its benchmark scores use the thinking set
       thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0}
       instruct: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.5}
@@ -80,6 +80,25 @@ llm_models:
     draft: qwen3.8-27b-dflash2
     omlx: {dflash_enabled: true, dflash_block_size: 4, dflash_draft_quant_enabled: true,
            dflash_draft_quant_weight_bits: 4, dflash_draft_quant_group_size: 64}
+  - id: qwen4-35b-a3b-oq4e-mtp
+    repo: mlx-community/Qwen4-35B-A3B-oQ4e-mtp
+    revision: 1818a053e7a73515b84be7661dd628c4db7e375f
+    license: apache-2.0
+    disk_gb: 35.2
+    mem_gb: 40  # 33.0 GB loaded (oMLX, 2026-12-04) plus prefill and KV
+    lane: heavy
+    vision: true
+    # As tested: ticket H-18 replayed at this context (2026-12-04, ADR-0034).
+    context: 98304
+    # ADR-0034 (2026-12-04): the same HabitSpend ticket in 20 min vs 47 on Qwen3.8 medium, both gates green; a blind
+    # Gemma review in both orders scored it 9/9 vs 7/6 and found a period bug only in Qwen3.8's version.
+    roles: [coder]
+    efforts: {medium: high}  # Qwen4's levels: xhigh, high (its default), low, off; high is the one tested
+    sampling:  # huggingface.co/Qwen/Qwen4-35B-A3B (2026-12-04)
+      thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0}
+    # Its tokenizer and chat template ship as code in the repo: byte-identical to Qwen/Qwen4-35B-A3B (SHA-256,
+    # checked 2026-12-04), files made read-only. MTP is its built-in multi-token prediction head.
+    omlx: {trust_remote_code: true, mtp_enabled: true}
   - id: qwen3.8-27b-dflash2
     repo: z-lab/Qwen3.8-27B-DFlash2
     revision: 50307d4c4cde6860d4eee73e2547cd786fe8e8a4
@@ -191,7 +210,8 @@ comfyui:
 # Exact runtime versions (ADR-0001, ADR-0008). The installer repairs a mismatch; `law doctor` fails on one.
 pins:
   opencode: "1.18.7"  # stay on 1.x until the OpenCode 2 gates pass (ADR-0024)
-  omlx: "0.8.4"  # 0.8.4 (2026-11-30, reviewer bake-off); 0.8.3: Inkling 2 Mini support and memory-pressure fixes
+  omlx: "0.8.5"  # 0.8.5 (2026-12-04): Qwen4 support (ADR-0034); 0.8.4: reviewer bake-off; 0.8.3: Inkling 2 Mini
+  omlx_python: ["xgrammar==0.2.9"]  # Qwen4's tokenizer code imports it (ADR-0034)
 
 tools:
   - name: huggingface_hub
