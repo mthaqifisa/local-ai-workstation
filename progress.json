@@ -1,14 +1,13 @@
 {
  "stage": "E-enhance-v6.1",
- "task": "Coder standing prompt carries the work cycle",
+ "task": "Owner decisions: crash notifications, split measurement, Qwen4 wait for oMLX",
  "status": "done",
- "next_step": "Measure H-12/H-13 compactions and test runs vs H-11; thinking A/B (medium vs low) when HabitSpend is idle; fm_eval qwen, doc-reviewer patch, QUICKSTART media steps, docs pass, final email",
- "timestamp": "2026-12-04T00:38:31",
+ "next_step": "HabitSpend H-20..H-28 + milestone QA; measure splits; when idle: brew upgrade omlx 0.8.5, Qwen4-35B-A3B bake-off (writer/coder)",
+ "timestamp": "2026-12-04T12:58:35",
  "files_touched": [
-  "settings/roles.yaml",
-  "tests/unit/test_tickets.py"
+  "PROGRESS.md"
  ],
  "commands": [
-  "law install --only opencode-config"
+  "defaults write com.apple.CrashReporter UseUNC 1"
  ]
 }
