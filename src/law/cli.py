@@ -245,6 +245,34 @@ def search(query: Annotated[list[str], typer.Argument()], quiet: bool = False) -
 
 
 @app.command()
+def browse(url: str, find: Annotated[str, typer.Option(help="words to look for; prints the passages around them")] = ""
+           ) -> None:
+    """Read a page as text; a refused, failing or script-built page is opened in a headless browser."""
+    import asyncio
+
+    from law import web
+
+    out = asyncio.run(web.fetch(url, find))
+    con.print(out, markup=False, highlight=False)
+    if out.startswith("error:"):
+        raise typer.Exit(1)
+
+
+@app.command()
+def crawl(url: str, find: Annotated[str, typer.Option(help="words the page you need contains")],
+          pages: Annotated[int, typer.Option(help="most pages to read")] = 12) -> None:
+    """Follow a site's own links from URL in a headless browser and print the passages that mention FIND."""
+    import asyncio
+
+    from law import browser
+
+    out = asyncio.run(browser.crawl(url, find, pages))
+    con.print(out, markup=False, highlight=False)
+    if out.startswith("error:"):
+        raise typer.Exit(1)
+
+
+@app.command()
 def jobs(limit: int = 20) -> None:
     """Recent jobs."""
     data = httpx.get(f"{_server()}/jobs", params={"limit": limit}, timeout=10).json()

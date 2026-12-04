@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from law import calc, web
+from law import browser, calc, web
 from law.handlers.base import Runtime
 from law.llm import TruncatedError, chat_with_tools, image_part
 from law.paths import LawPaths, display
@@ -286,7 +286,7 @@ STALE_CLAIM = re.compile(
     r"do(?:es)? not exist|doesn'?t exist|don'?t exist|not real\b|"
     r"future (?:version|release|os|date|product|session|year|figure|rate)s?|not (?:yet )?been released|"
     r"has not been released|outdated|out of date|no such (?:version|release|api|product)", re.IGNORECASE)
-WEB_TOOLS = {"web_search", "fetch_page"}
+WEB_TOOLS = {"web_search", "fetch_page", "crawl_site"}
 VERIFY_NUDGE = ("You called something invented, non-existent, a future version or outdated, but you did not check "
                 "the web. Your knowledge ends at your training date and the world has moved on. Search each such "
                 "claim now with web_search (and fetch_page to confirm), keep only what the web supports, and give "
@@ -328,6 +328,11 @@ async def answer(rt: Runtime, role: str, messages: list[dict[str, Any]], ctx: Co
             if ctx is not None:
                 await ctx.progress(f"🌐 {role} reading {url[:120]}")
             return await web.fetch(url, str(args.get("find", "")))
+        if name == "crawl_site":
+            url = str(args.get("url", ""))
+            if ctx is not None:
+                await ctx.progress(f"🌐 {role} crawling {url[:120]}")
+            return await browser.crawl(url, str(args.get("find", "")))
         if name == "run_python" and "python" in r.tools:
             python, code = rt.paths.runtime / "calc" / "bin" / "python", str(args.get("code", ""))
             out = await calc.run_python(python, rt.paths.tmp / "calc", code)

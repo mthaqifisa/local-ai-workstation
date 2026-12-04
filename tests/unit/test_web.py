@@ -22,9 +22,9 @@ async def test_fetch_refuses_a_non_url() -> None:
     assert (await web.fetch("pidm.gov.my")).startswith("error: give a full http(s) URL")
 
 
-def test_every_answer_offers_search_and_fetch() -> None:
+def test_every_answer_offers_search_fetch_and_crawl() -> None:
     names = [t["function"]["name"] for t in web.TOOLS]
-    assert names == ["web_search", "fetch_page"]
+    assert names == ["web_search", "fetch_page", "crawl_site"]
 
 
 REAL_CLIENT = web.httpx.AsyncClient
@@ -43,6 +43,10 @@ async def test_no_results_because_every_engine_failed_is_an_error_not_an_empty_l
     """2026-11-28..12-04: every engine refused or suspended, agents got [] and read it as "does not exist"."""
     import pytest
 
+    async def nothing(query, limit):  # type: ignore[no-untyped-def]
+        return []
+
+    monkeypatch.setattr(web.browser, "search", nothing)
     _searx(monkeypatch, {"results": [], "unresponsive_engines": [["brave", "too many requests"]]})
     with pytest.raises(web.SearchUnavailable, match="not evidence that anything does not exist"):
         await web.search(8888, "iOS 27")
