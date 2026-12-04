@@ -66,6 +66,30 @@ async def test_tool_loop_is_capped():
     assert "Tool budget used up" in llm.bodies[-1]["messages"][-1]["content"]
 
 
+async def test_a_tool_call_written_as_the_final_answer_is_sent_back_once():
+    """2026-12-04: Gemma spent its searches fact-checking a long design, then wrote its next call as plain text
+    (`<|tool_call>call:web_search{...}`) and that text was scored as its verdict (0/5)."""
+    leaked = '<|tool_call>call:web_search{query:<|"|>SwiftData history<|"|>}<tool_call|>'
+    llm = ScriptedLLM([_tool_call("print(1)")] * 2 + [{"message": {"content": leaked}, "finish_reason": "stop"},
+                                                      {"message": {"content": '{"score": 5}'}, "finish_reason": "stop"}])
+
+    async def run_tool(name, args):  # type: ignore[no-untyped-def]
+        return "1"
+
+    out = await chat_with_tools(llm, "m", [{"role": "user", "content": "check"}], [calc.TOOL_SPEC], run_tool,
+                                temperature=0.2, reasoning=None, max_calls=1)
+    assert out == '{"score": 5}'
+    assert "no tools are available now" in llm.bodies[-1]["messages"][-1]["content"]
+
+
+def test_a_normal_answer_is_not_mistaken_for_a_leaked_call() -> None:
+    from law.llm import LEAKED_CALL
+
+    assert LEAKED_CALL.match('{"name": "web_search", "arguments": {"query": "x"}}')
+    assert not LEAKED_CALL.match('{"score": 4, "issues": [], "summary": "ok"}')
+    assert not LEAKED_CALL.match("The tool_call format is described below.")
+
+
 def test_missing_module_names_the_import() -> None:
     from law import calc
 
