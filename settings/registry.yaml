@@ -71,7 +71,7 @@ llm_models:
     # many files hit compaction and lost their findings; at 98-103K, prefill buffers briefly touched oMLX's
     # 48 GB ceiling (it recovered each time). 96K keeps headroom (2026-10-20).
     context: 98304
-    roles: [reasoner, writer, analyst, architect, designer, default]  # coder moved to Qwen4 (ADR-0034)
+    roles: []  # replaced by Qwen4 6-bit (ADR-0035); kept until the switch is proven live
     sampling:  # huggingface.co/Qwen/Qwen3.8-27B (2026-10-26); its benchmark scores use the thinking set
       thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0}
       instruct: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.5}
@@ -90,9 +90,9 @@ llm_models:
     vision: true
     # As tested: ticket H-18 replayed at this context (2026-12-04, ADR-0034).
     context: 98304
-    # ADR-0034 (2026-12-04): the same HabitSpend ticket in 20 min vs 47 on Qwen3.8 medium, both gates green; a blind
-    # Gemma review in both orders scored it 9/9 vs 7/6 and found a period bug only in Qwen3.8's version.
-    roles: [coder]
+    # ADR-0034 (2026-12-04) made it the coder; ADR-0035 (2026-12-05) moved the coder to the 6-bit build, which beat
+    # it in a blind review in both orders.
+    roles: []
     efforts: {medium: high}  # Qwen4's levels: xhigh, high (its default), low, off; high is the one tested
     sampling:  # huggingface.co/Qwen/Qwen4-35B-A3B (2026-12-04)
       thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0}
@@ -108,11 +108,13 @@ llm_models:
     lane: heavy
     vision: true
     context: 98304
-    # On trial (2026-12-04): the higher-quality build, tested against the 4-bit one and Qwen3.8 per role.
-    roles: []
-    efforts: {medium: high}
-    sampling:
+    # ADR-0035 (2026-12-05): every Qwen role, after a per-role bake-off against Qwen3.8, Qwen3.6 and the 4-bit build
+    # (23-case eval 22/23, operator 10/10, and blind Gemma reviews of writer, researcher and coder work).
+    roles: [reasoner, writer, analyst, architect, designer, default, coder, fast, router, operator, summarizer]
+    efforts: {medium: high}  # Qwen4's levels: xhigh, high (its default), low, off; high is the one tested
+    sampling:  # huggingface.co/Qwen/Qwen4-35B-A3B (2026-12-05)
       thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0}
+      instruct: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.5}
     # Same tokenizer code as the 4-bit build (SHA-256 identical, read-only). Its per-layer n-gram embeddings stay
     # on SSD so the 6-bit weights fit the 48 GB model budget.
     omlx: {trust_remote_code: true, mtp_enabled: true, qwen4_ple_ssd_offload: true}
@@ -133,7 +135,7 @@ llm_models:
     lane: heavy
     vision: true
     context: 65536
-    roles: [fast, router, operator, summarizer]
+    roles: []  # replaced by Qwen4 6-bit (ADR-0035); kept until the switch is proven live
     sampling:  # huggingface.co/Qwen/Qwen3.6-35B-A3B (2026-10-26), general tasks
       thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 1.5}
       instruct: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.5}
