@@ -59,46 +59,6 @@ services:
 # Language / vision / embedding models served by oMLX from ~/LAW/models/llm/<id>.
 # lane: heavy = at most one resident; light = may co-reside with a heavy model.
 llm_models:
-  - id: qwen3.8-27b-8bit
-    repo: lmstudio-community/Qwen3.8-27B-MLX-8bit
-    revision: 241ebb5f1d60b122fd653da658836a55feb9e2b0
-    license: apache-2.0
-    disk_gb: 29.5
-    mem_gb: 40
-    lane: heavy
-    vision: true
-    # Hybrid attention (16 of 64 layers keep a KV cache: ~64 KB/token). At 64K, agents that read web pages or
-    # many files hit compaction and lost their findings; at 98-103K, prefill buffers briefly touched oMLX's
-    # 48 GB ceiling (it recovered each time). 96K keeps headroom (2026-10-20).
-    context: 98304
-    roles: []  # replaced by Qwen4 6-bit (ADR-0035); kept until the switch is proven live
-    sampling:  # huggingface.co/Qwen/Qwen3.8-27B (2026-10-26); its benchmark scores use the thinking set
-      thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0}
-      instruct: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.5}
-    # DFlash speculative decoding (ADR-0025, 2026-11-23): 2.6-2.8x decode on code, ~2x on prose, same tool calls,
-    # golden eval 10/10; peak 33.6 GB (was 31.0). The draft runs 4-bit inside oMLX.
-    draft: qwen3.8-27b-dflash2
-    omlx: {dflash_enabled: true, dflash_block_size: 4, dflash_draft_quant_enabled: true,
-           dflash_draft_quant_weight_bits: 4, dflash_draft_quant_group_size: 64}
-  - id: qwen4-35b-a3b-oq4e-mtp
-    repo: mlx-community/Qwen4-35B-A3B-oQ4e-mtp
-    revision: 1818a053e7a73515b84be7661dd628c4db7e375f
-    license: apache-2.0
-    disk_gb: 35.2
-    mem_gb: 40  # 33.0 GB loaded (oMLX, 2026-12-04) plus prefill and KV
-    lane: heavy
-    vision: true
-    # As tested: ticket H-18 replayed at this context (2026-12-04, ADR-0034).
-    context: 98304
-    # ADR-0034 (2026-12-04) made it the coder; ADR-0035 (2026-12-05) moved the coder to the 6-bit build, which beat
-    # it in a blind review in both orders.
-    roles: []
-    efforts: {medium: high}  # Qwen4's levels: xhigh, high (its default), low, off; high is the one tested
-    sampling:  # huggingface.co/Qwen/Qwen4-35B-A3B (2026-12-04)
-      thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0}
-    # Its tokenizer and chat template ship as code in the repo: byte-identical to Qwen/Qwen4-35B-A3B (SHA-256,
-    # checked 2026-12-04), files made read-only. MTP is its built-in multi-token prediction head.
-    omlx: {trust_remote_code: true, mtp_enabled: true}
   - id: qwen4-35b-a3b-oq6e-mtp
     repo: mlx-community/Qwen4-35B-A3B-oQ6e-mtp
     revision: 4d0d781bd280aa98bddad170406e1837d10f01ce
@@ -115,30 +75,9 @@ llm_models:
     sampling:  # huggingface.co/Qwen/Qwen4-35B-A3B (2026-12-05)
       thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0}
       instruct: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.5}
-    # Same tokenizer code as the 4-bit build (SHA-256 identical, read-only). Its per-layer n-gram embeddings stay
+    # Tokenizer code byte-identical to Qwen/Qwen4-35B-A3B (SHA-256 checked 2026-12-04), files read-only. Its per-layer n-gram embeddings stay
     # on SSD so the 6-bit weights fit the 48 GB model budget.
     omlx: {trust_remote_code: true, mtp_enabled: true, qwen4_ple_ssd_offload: true}
-  - id: qwen3.8-27b-dflash2
-    repo: z-lab/Qwen3.8-27B-DFlash2
-    revision: 50307d4c4cde6860d4eee73e2547cd786fe8e8a4
-    license: apache-2.0
-    disk_gb: 3.8
-    mem_gb: 3
-    lane: light
-    roles: []  # not served on its own: drafts tokens for qwen3.8-27b-8bit
-  - id: qwen3.6-35b-a3b-8bit
-    repo: lmstudio-community/Qwen3.6-35B-A3B-MLX-8bit
-    revision: ea4ab1544e989b4fa38711453e0296cd7b03ac43
-    license: apache-2.0
-    disk_gb: 37.7
-    mem_gb: 41
-    lane: heavy
-    vision: true
-    context: 65536
-    roles: []  # replaced by Qwen4 6-bit (ADR-0035); kept until the switch is proven live
-    sampling:  # huggingface.co/Qwen/Qwen3.6-35B-A3B (2026-10-26), general tasks
-      thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 1.5}
-      instruct: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.5}
   - id: gemma-4-31b-8bit
     repo: lmstudio-community/gemma-4-31B-it-MLX-8bit
     revision: 9b06d48739ea5f39e5b66880a6e90405a2cb1751

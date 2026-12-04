@@ -362,9 +362,9 @@ In Continue's config (`~/.continue/config.yaml`):
 
 ```yaml
 models:
-  - name: LAW Qwen3.8 (home server)
+  - name: LAW Qwen4 (home server)
     provider: openai
-    model: qwen3.8-27b-8bit
+    model: qwen4-35b-a3b-oq6e-mtp
     apiBase: http://<mac-name>.local:8000/v1
     apiKey: local
     roles: [chat, edit, apply]
@@ -377,8 +377,8 @@ Claude Code can also use this Mac's Anthropic-compatible endpoint. Install and s
 ```bash
 export ANTHROPIC_BASE_URL=http://<mac-name>.local:8000
 export ANTHROPIC_AUTH_TOKEN=local
-export ANTHROPIC_MODEL=qwen3.8-27b-8bit
-export ANTHROPIC_SMALL_FAST_MODEL=qwen3.8-27b-8bit
+export ANTHROPIC_MODEL=qwen4-35b-a3b-oq6e-mtp
+export ANTHROPIC_SMALL_FAST_MODEL=qwen4-35b-a3b-oq6e-mtp
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 claude
 ```
