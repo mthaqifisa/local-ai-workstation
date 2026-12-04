@@ -8,7 +8,10 @@ from pathlib import Path
 
 GENERATED = ("LAW_SERVICE_KEY", "WEBUI_SECRET_KEY", "SEARXNG_SECRET", "PORTAINER_ADMIN_PASSWORD")
 # LAW_REPORT_EMAIL is personal rather than secret, but it must stay out of the public repo too.
-USER_PROVIDED = ("LAW_TELEGRAM_TOKEN", "LAW_TELEGRAM_USER_IDS", "HF_TOKEN", "LAW_REPORT_EMAIL")
+# LAW_REMOTE_DESKTOP_PIN: Chrome Remote Desktop's PIN, sent to the owner with the link when an agent needs them at the
+# Mac (owner 2026-12-04). The host keeps only its hash, so LAW cannot read it from there.
+USER_PROVIDED = ("LAW_TELEGRAM_TOKEN", "LAW_TELEGRAM_USER_IDS", "HF_TOKEN", "LAW_REPORT_EMAIL",
+                 "LAW_REMOTE_DESKTOP_PIN")
 
 
 def read(path: Path) -> dict[str, str]:

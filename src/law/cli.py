@@ -578,9 +578,13 @@ def uninstall(system: Annotated[bool, typer.Option("--system", help="also remove
 
 
 @secrets_cli.command("set")
-def secrets_set_cmd(key: str, value: str) -> None:
-    """Set LAW_TELEGRAM_TOKEN, LAW_TELEGRAM_USER_IDS or HF_TOKEN, then run `law install` to apply."""
+def secrets_set_cmd(key: str, value: Annotated[str | None, typer.Argument()] = None) -> None:
+    """Set a user-provided secret (LAW_TELEGRAM_TOKEN, LAW_TELEGRAM_USER_IDS, HF_TOKEN, LAW_REPORT_EMAIL,
+    LAW_REMOTE_DESKTOP_PIN), then run `law install` to apply. Without VALUE it is asked for, hidden, so it stays out
+    of the shell history."""
     from law.ops import secrets_set
+    if value is None:
+        value = str(typer.prompt(key, hide_input=True))
     try:
         secrets_set(_paths(), key, value)
     except ValueError as exc:
