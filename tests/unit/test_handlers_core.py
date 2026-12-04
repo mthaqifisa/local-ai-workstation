@@ -790,7 +790,7 @@ async def test_answers_use_the_model_cards_sampling_not_the_roles_temperature(se
     assert expected is not None and bodies[-1]["temperature"] == expected.temperature
     assert {k: bodies[-1][k] for k in ("top_p", "top_k", "presence_penalty")} == {
         "top_p": expected.top_p, "top_k": expected.top_k, "presence_penalty": expected.presence_penalty}
-    assert rt.reg.model("qwen3.8-27b-8bit").sampling_for("off").presence_penalty == 1.5  # type: ignore[union-attr]
+    assert rt.reg.model("qwen4-35b-a3b-oq6e-mtp").sampling_for("off").presence_penalty == 1.5  # type: ignore[union-attr]
 
 
 def test_projects_card_lists_each_project_fresh(sandbox):

@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
     b.add_argument("--eval", type=Path, required=True)
-    b.add_argument("--model", default="qwen3.8-27b-8bit")
+    b.add_argument("--model", default="qwen4-35b-a3b-oq6e-mtp")
     r = sub.add_parser("run")
     r.add_argument("--judge", required=True)
     r.add_argument("--repeats", type=int, default=3)

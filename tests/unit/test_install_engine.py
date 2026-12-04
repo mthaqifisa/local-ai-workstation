@@ -140,7 +140,7 @@ def test_opencode_config_uses_registry_models(ctx: Ctx):
     engine.run(ctx.paths, file_steps(ctx), dry_run=False)
     cfg = json.loads((ctx.paths.config / "opencode.json").read_text())
     assert cfg["model"] == "law/qwen4-35b-a3b-oq6e-mtp"
-    assert set(cfg["provider"]["law"]["models"]) >= {"qwen3.8-27b-8bit", "gemma-4-31b-8bit"}
+    assert set(cfg["provider"]["law"]["models"]) >= {"qwen4-35b-a3b-oq6e-mtp", "gemma-4-31b-8bit"}
 
 
 def test_role_configs_carry_the_roles_reasoning_effort(ctx: Ctx):
@@ -693,8 +693,7 @@ def test_qwen4_runs_its_own_tokenizer_code_only_with_the_settings_oMLX_needs(ctx
     from law.install.steps import OmlxSettings
 
     want = OmlxSettings(ctx)._want_models()
-    assert want["qwen4-35b-a3b-oq4e-mtp"] == {"trust_remote_code": True, "mtp_enabled": True}
     assert want["qwen4-35b-a3b-oq6e-mtp"] == {"trust_remote_code": True, "mtp_enabled": True,
                                                "qwen4_ple_ssd_offload": True}  # 6-bit: n-gram tables on SSD
     assert sorted(m for m, keys in want.items() if keys.get("trust_remote_code")) == [
-        "qwen4-35b-a3b-oq4e-mtp", "qwen4-35b-a3b-oq6e-mtp"]
+        "qwen4-35b-a3b-oq6e-mtp"]

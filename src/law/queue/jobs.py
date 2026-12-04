@@ -46,7 +46,7 @@ class Job(BaseModel):
     priority: Priority = Priority.INTERACTIVE
     source: str = "api"
     # Resource the job needs; the scheduler uses these for affinity and memory admission.
-    resource: str = ""          # e.g. "llm:qwen3.8-27b-8bit", "mflux:qwen-image", "" (no model)
+    resource: str = ""          # e.g. "llm:qwen4-35b-a3b-oq6e-mtp", "mflux:qwen-image", "" (no model)
     lane: Lane = "none"
     mem_gb: float = 0.0
     status: Status = Status.QUEUED

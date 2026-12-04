@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Benchmark a model configuration on oMLX and write docs/BENCHMARKS.md from the raw results (never hand-edited).
 
-    bench_models.py run --label baseline --model qwen3.8-27b-8bit [--contexts 4096,32768] [--repeats 3]
+    bench_models.py run --label baseline --model qwen4-35b-a3b-oq6e-mtp [--contexts 4096,32768] [--repeats 3]
     bench_models.py report
 
 Workloads: code (~500 tokens), prose (~600 tokens) and a recorded OpenCode tool-call turn, each with the prompt padded

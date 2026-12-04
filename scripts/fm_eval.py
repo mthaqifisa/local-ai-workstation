@@ -2,7 +2,7 @@
 """Apple Foundation Models vs LAW's fast model on small tasks (ADR-0017 left it open as a helper for tiny jobs).
 
     fm_eval.py run --model fm                  # Apple's on-device model, through /usr/bin/fm
-    fm_eval.py run --model qwen3.6-35b-a3b-8bit  # a model oMLX serves (run when no agent needs the memory)
+    fm_eval.py run --model qwen4-35b-a3b-oq6e-mtp  # a model oMLX serves (run when no agent needs the memory)
     fm_eval.py report                          # table from every run in ~/LAW/outputs/fm-eval/
 
 Two kinds of task, each checked deterministically (no judge):

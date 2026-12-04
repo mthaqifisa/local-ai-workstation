@@ -134,7 +134,7 @@ def test_reclaim_removes_stale_partial_downloads_only(paths: LawPaths):
 def test_reclaim_removes_retired_llm_folders_only_when_complete(paths: LawPaths):
     retired = paths.llm_models / "old-model-6bit"
     downloading = paths.llm_models / "brand-new-model"
-    current = paths.llm_models / "qwen3.8-27b-8bit"
+    current = paths.llm_models / "qwen4-35b-a3b-oq6e-mtp"
     for d in (retired, downloading, current):
         _blob(d)
     (retired / ".law-complete").write_text("rev\n")

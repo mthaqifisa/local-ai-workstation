@@ -1,34 +1,29 @@
 {
  "stage": "E-enhance-v6.1",
- "task": "Qwen4 bake-off per role; three-step web access (search > headless > owner Chrome)",
- "status": "in_progress",
- "next_step": "bake chain3 (writer, researcher, operator, H-18 on Qwen4 6-bit): blind Gemma review vs Qwen3.8 baselines; decide per role; ADR; resume HabitSpend via Tony",
- "timestamp": "2026-12-04T23:11:34",
+ "task": "Qwen4 6-bit for every Qwen role (ADR-0035)",
+ "status": "done",
+ "next_step": "Resume HabitSpend via Tony: retry project_step 4880d842c033 (H-22). Then, on the owner's go, the reviewer bake-off (Gemma 4 26B-A4B, Nemotron 3.5 Lightning).",
+ "timestamp": "2026-12-05T01:37:41",
  "files_touched": [
+  "settings/registry.yaml",
+  "docs/adr/0035-qwen4-6bit-for-every-qwen-role.md",
+  "tests/unit/test_install_engine.py",
+  "tests/unit/test_handlers_core.py",
+  "tests/unit/test_tony_chat.py",
+  "tests/unit/test_console.py",
+  "tests/integration/test_stack.py",
   "PROGRESS.md",
   "compose.yaml",
-  "settings/registry.yaml",
-  "settings/searxng/settings.yml",
-  "src/law/browser.py",
-  "src/law/cli.py",
-  "src/law/handlers/core.py",
-  "src/law/handlers/tasks.py",
-  "src/law/llm.py",
-  "src/law/owner_chrome.py",
-  "src/law/roles.py",
-  "src/law/web.py",
-  "tests/conftest.py",
-  "tests/unit/test_browser.py",
-  "tests/unit/test_calc.py",
-  "tests/unit/test_handlers_core.py",
-  "tests/unit/test_install_engine.py",
-  "tests/unit/test_roles_search.py",
-  "tests/unit/test_web.py"
+  "README.md",
+  "docs/index.html",
+  "scripts/bench_models.py",
+  "scripts/judge_calibration.py",
+  "scripts/fm_eval.py",
+  "src/law/queue/jobs.py",
+  "tests/unit/test_ops.py"
  ],
  "commands": [
   "law install",
-  "law services restart api/worker",
-  "docker restart law6-searxng-1",
-  "bake chain.sh / chain2.sh / rejudge.py"
+  "pytest -q (934 passed)"
  ]
 }

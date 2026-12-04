@@ -43,13 +43,14 @@ gate. It was the simulator, not the code.
   template's `enable_thinking: false`, which the model card says equals `reasoning_effort: off`.
 - Thinking-off calls use the card's non-thinking sampling (temperature 0.7, top_p 0.8, top_k 20, presence penalty
   1.5), as Qwen3.6 did.
-- Qwen3.8, its DFlash draft, Qwen3.6 and the 4-bit Qwen4 keep their registry entries with no roles until the switch
-  is proven end to end through Tony; then they are removed and `law reclaim` deletes their weights (~106 GB).
+- Qwen3.8, its DFlash draft, Qwen3.6 and the 4-bit Qwen4 are retired. After the end-to-end test through Tony
+  (2026-12-05: a current-rate question answered by Qwen4 6-bit, reviewed by Gemma, revised with official sources)
+  their registry entries and weights were removed (~100 GB). Open WebUI's default model is the 6-bit too.
 - The reviewer stays Gemma: a different family from the author (ADR-0007, ADR-0033).
 
 ## Consequences
 
-- If tickets get slower or fail more, or reviews find more defects, a role goes back with one line in
-  `settings/registry.yaml` while the old weights are still on disk.
+- If tickets get slower or fail more, or reviews find more defects, the old model comes back by restoring its
+  registry entry from git; `law install` downloads it again at the pinned revision.
 - Speed: router and summarizer calls were already on a 3B-active model, so they get a bit faster; writer, reasoner
   and researcher work runs 2-7x faster than on Qwen3.8.

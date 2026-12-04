@@ -16,7 +16,7 @@ services:
       ENABLE_OLLAMA_API: "False"
       OPENAI_API_BASE_URL: http://host.lima.internal:${LLM_PORT:-8000}/v1
       OPENAI_API_KEY: local
-      DEFAULT_MODELS: qwen3.8-27b-8bit
+      DEFAULT_MODELS: qwen4-35b-a3b-oq6e-mtp
       ENABLE_WEB_SEARCH: "True"
       WEB_SEARCH_ENGINE: searxng
       SEARXNG_QUERY_URL: http://searxng:8080/search?q=<query>
