@@ -476,3 +476,11 @@ def test_new_document_with_code_creates_the_repo_and_names_it_in_the_book(tmp_pa
     line = next(ln for ln in (rt.paths.rnd / "ledger-book" / "book.md").read_text().splitlines()
                 if ln.startswith("code-repo:"))
     assert line.endswith("SourceCode/ledger-book")
+
+
+def test_nogo_stop_parks_the_project_instead_of_revising_it():
+    """2026-12-04: `/nogo carfueltracker stop` started a plan v2 with "stop" as the requested change."""
+    p = _project(state="awaiting_go")
+    assert projects.decide(p, "nogo", " Stop ") == "" and p.state == "parked" and p.version == 1
+    p.state = "awaiting_go"
+    assert projects.decide(p, "nogo", "stop using SQLite") == "proposal" and p.feedback == "stop using SQLite"

@@ -321,7 +321,9 @@ def decide(project: Project, action: str, note: str = "") -> str:
     if action == "push":
         return "push"
     if action in {"nogo", "changes", "resume"}:
-        if not note.strip():  # a no go without notes parks the project
+        # a no go without notes parks the project; so does `/nogo <project> stop`, as Tony's help says (2026-12-04:
+        # it started a plan v2 with "stop" as the requested change)
+        if not note.strip() or (action == "nogo" and note.strip().lower() == "stop"):
             project.state = "parked"
             return ""
         # every revision is a new proposal version (v2, v3, …) with a "what changed" section
