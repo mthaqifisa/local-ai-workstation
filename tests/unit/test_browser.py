@@ -159,7 +159,7 @@ def owner_tab(monkeypatch: pytest.MonkeyPatch, tab: OwnerTab, pings: list[str]) 
     async def fake(paths):  # type: ignore[no-untyped-def]
         yield tab
 
-    def ping(paths, url, why, shot):  # type: ignore[no-untyped-def]
+    def ping(paths, url, why):  # type: ignore[no-untyped-def]
         pings.append(url)
         return True
 
@@ -202,18 +202,79 @@ async def test_the_headless_browser_hands_a_captcha_page_to_the_owners_chrome(mo
     assert pings == ["https://a.example/"]
 
 
-def test_the_owner_is_pinged_once_per_site_however_many_agents_wait(monkeypatch: pytest.MonkeyPatch,
-                                                                    sandbox) -> None:  # type: ignore[no-untyped-def]
-    from law import deliver, owner_chrome
+class Mac:
+    """The commands the hand-off runs, recorded; Chrome Remote Desktop's host up or down."""
+
+    def __init__(self, remote_up: bool, starts: bool = True) -> None:
+        self.remote_up, self.starts, self.cmds = remote_up, starts, []  # type: ignore[var-annotated]
+
+    def __call__(self, cmd, timeout=30):  # type: ignore[no-untyped-def]
+        import subprocess
+
+        self.cmds.append(cmd[0] if cmd[0] != "launchctl" else " ".join(cmd[:2]))
+        if cmd[0] == "pgrep" and "remoting" in cmd[-1]:
+            return subprocess.CompletedProcess(cmd, 0 if self.remote_up else 1, "", "")
+        if cmd[0] == "launchctl":
+            self.remote_up = self.starts
+        if cmd[0] == "screencapture":
+            Path(cmd[-1]).write_bytes(b"png")
+        return subprocess.CompletedProcess(cmd, 0, "4242\n" if cmd[0] == "pgrep" else "", "")
+
+
+def handoff(monkeypatch, mac: Mac) -> list[tuple[str, bool]]:  # type: ignore[no-untyped-def]
+    from law import owner_chrome
+
+    sent: list[tuple[str, bool]] = []
+    monkeypatch.setattr(owner_chrome, "_run", mac)
+    monkeypatch.setattr(owner_chrome, "_pinged", {})
+    monkeypatch.setattr(owner_chrome.time, "sleep", lambda s: None)
+    monkeypatch.setattr(owner_chrome.Path, "exists", lambda self: True)
+    monkeypatch.setattr(owner_chrome, "tell_owner", lambda paths, text, shot: sent.append((text, shot is not None)) or True)
+    return sent
+
+
+def test_remote_desktop_already_running_is_not_started_again_and_the_owner_sees_both_screens(
+        monkeypatch: pytest.MonkeyPatch, sandbox) -> None:  # type: ignore[no-untyped-def]
+    """Owner 2026-12-04: check Chrome Remote Desktop first, start it only if needed, screenshot to Telegram that it
+    runs, then bring the CAPTCHA window to the front and screenshot that."""
+    from law import owner_chrome
     from law.paths import LawPaths
 
-    sent: list[str] = []
-    monkeypatch.setattr(deliver, "to_telegram", lambda env, files, text: sent.append(text) or 1)
-    monkeypatch.setattr(owner_chrome, "_pinged", {})
+    mac = Mac(remote_up=True)
+    sent = handoff(monkeypatch, mac)
+    assert owner_chrome.ping_owner(LawPaths.from_env(), "https://www.google.com/search?q=a", "searching")
+    assert "launchctl kickstart" not in mac.cmds
+    assert [t.split(":")[0] for t, _ in sent] == ["🖥 Chrome Remote Desktop is already running. This is the Mac's "
+                                                  "screen now; a CAPTCHA window comes next.", "🧩 An agent needs you"]
+    assert all(shot for _, shot in sent)
+    assert mac.cmds.index("osascript") < len(mac.cmds) - 1 and mac.cmds[-1] == "screencapture"  # front, then picture
+
+
+def test_remote_desktop_not_running_is_started_before_the_owner_is_asked(monkeypatch: pytest.MonkeyPatch,
+                                                                         sandbox) -> None:  # type: ignore[no-untyped-def]
+    from law import owner_chrome
+    from law.paths import LawPaths
+
+    mac = Mac(remote_up=False)
+    sent = handoff(monkeypatch, mac)
+    owner_chrome.ping_owner(LawPaths.from_env(), "https://www.google.com/search?q=a", "searching")
+    assert "launchctl kickstart" in mac.cmds and sent[0][0].startswith("🖥 Chrome Remote Desktop was not running: I started")
+
+    mac, sent = Mac(remote_up=False, starts=False), handoff(monkeypatch, Mac(remote_up=False, starts=False))
+    owner_chrome.ping_owner(LawPaths.from_env(), "https://www.google.com/search?q=a", "searching")
+    assert "did not start" in sent[0][0] and sent[1][0].startswith("🧩")  # the CAPTCHA still goes to the owner
+
+
+def test_the_owner_is_pinged_once_per_site_however_many_agents_wait(monkeypatch: pytest.MonkeyPatch,
+                                                                    sandbox) -> None:  # type: ignore[no-untyped-def]
+    from law import owner_chrome
+    from law.paths import LawPaths
+
+    sent = handoff(monkeypatch, Mac(remote_up=True))
     paths = LawPaths.from_env()
-    assert owner_chrome.ping_owner(paths, "https://www.google.com/search?q=a", "searching", None)
-    assert not owner_chrome.ping_owner(paths, "https://www.google.com/search?q=b", "searching", None)
-    assert len(sent) == 1 and "LAW Chrome window" in sent[0] and "www.google.com" in sent[0]
+    assert owner_chrome.ping_owner(paths, "https://www.google.com/search?q=a", "searching")
+    assert not owner_chrome.ping_owner(paths, "https://www.google.com/search?q=b", "searching")
+    assert len(sent) == 2 and "www.google.com" in sent[1][0] and "Chrome Remote Desktop" in sent[1][0]
 
 
 def test_google_result_redirects_are_unwrapped() -> None:
