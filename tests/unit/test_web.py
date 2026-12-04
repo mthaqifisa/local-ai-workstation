@@ -25,3 +25,32 @@ async def test_fetch_refuses_a_non_url() -> None:
 def test_every_answer_offers_search_and_fetch() -> None:
     names = [t["function"]["name"] for t in web.TOOLS]
     assert names == ["web_search", "fetch_page"]
+
+
+REAL_CLIENT = web.httpx.AsyncClient
+
+
+def _searx(monkeypatch, body):  # type: ignore[no-untyped-def]
+    import httpx
+
+    def client(**kw):  # type: ignore[no-untyped-def]
+        return REAL_CLIENT(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=body)), **kw)
+
+    monkeypatch.setattr(web.httpx, "AsyncClient", client)
+
+
+async def test_no_results_because_every_engine_failed_is_an_error_not_an_empty_list(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """2026-11-28..12-04: every engine refused or suspended, agents got [] and read it as "does not exist"."""
+    import pytest
+
+    _searx(monkeypatch, {"results": [], "unresponsive_engines": [["brave", "too many requests"]]})
+    with pytest.raises(web.SearchUnavailable, match="not evidence that anything does not exist"):
+        await web.search(8888, "iOS 27")
+
+
+async def test_a_search_that_simply_finds_nothing_is_an_empty_list(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _searx(monkeypatch, {"results": [], "unresponsive_engines": []})
+    assert await web.search(8888, "zzqx nonsense") == []
+    _searx(monkeypatch, {"results": [{"title": "iOS 27", "url": "https://apple.com", "content": "x"}],
+                         "unresponsive_engines": [["google cse", "too many requests"]]})
+    assert (await web.search(8888, "iOS 27"))[0]["url"] == "https://apple.com"

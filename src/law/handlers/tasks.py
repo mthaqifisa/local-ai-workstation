@@ -1254,6 +1254,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             if 400 <= exc.response.status_code < 500:  # the search engine refused the query: a retry repeats it
                 raise Fatal(f"the search engine refused this query ({exc.response.status_code})") from exc
             raise
+        except web.SearchUnavailable as exc:  # an agent's shell sees the reason, not an empty list
+            raise Fatal(str(exc)) from exc
         return Done({"results": hits})
 
     async def model_generating() -> bool:

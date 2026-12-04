@@ -46,11 +46,24 @@ FETCH_TOOL: dict[str, Any] = {
 TOOLS = [SEARCH_TOOL, FETCH_TOOL]
 
 
+class SearchUnavailable(RuntimeError):
+    """Every search engine failed: no results says nothing about whether a thing exists."""
+
+
 async def search(port: int, query: str, limit: int = 8) -> list[dict[str, Any]]:
+    """SearXNG's results. With none and engines that failed, raise SearchUnavailable: from 2026-11-28 to 12-04 every
+    engine was refused or suspended, the empty lists looked like "nothing found", and a reviewer failed correct
+    iOS 26 facts as invented."""
     async with httpx.AsyncClient(timeout=30) as client:
         r = await client.get(f"http://127.0.0.1:{port}/search", params={"q": query, "format": "json"})
         r.raise_for_status()
-        results = r.json().get("results", [])[:limit]
+        body = r.json()
+    results = body.get("results", [])[:limit]
+    failed = [str(e[0]) for e in body.get("unresponsive_engines") or [] if e]
+    if not results and failed:
+        raise SearchUnavailable(f"web search is unavailable right now (engines failed: {', '.join(failed)}). "
+                                "This is not evidence that anything does not exist: treat the facts as unchecked, "
+                                "try fetch_page on an official site you know, or say they could not be verified.")
     return [{"title": x.get("title", ""), "url": x.get("url", ""), "snippet": x.get("content", "")}
             for x in results]
 

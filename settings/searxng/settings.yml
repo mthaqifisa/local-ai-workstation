@@ -6,6 +6,32 @@ server:
   limiter: false
   image_proxy: true
   # secret_key comes from the SEARXNG_SECRET environment variable (machine-local, never committed)
+outgoing:
+  # Slower engines (Yandex, Mwmbl) need more than the default 3 s from here.
+  request_timeout: 8.0
+  max_request_timeout: 15.0
 search:
   safe_search: 0
   formats: [html, json]
+# Engines that answer from this Mac (tested 2026-12-04 on 2026.12.3): Brave, Mwmbl (an open index) and Yandex
+# gave relevant results. Off: DuckDuckGo (unreachable from this network), Google CSE (refuses as "unusual
+# traffic"), Wikipedia and Wikidata (need a personal contact address in the User-Agent; Brave returns Wikipedia
+# pages), Bing (results unrelated to the query), Startpage and Mojeek (proof-of-work CAPTCHA against automated use).
+# Before this, every engine failed and agents read "no results" as "does not exist".
+engines:
+  - name: brave
+    disabled: false
+  - name: mwmbl
+    disabled: false
+  - name: yandex
+    disabled: false
+  - name: duckduckgo
+    disabled: true
+  - name: google cse
+    disabled: true
+  - name: wikipedia
+    disabled: true
+  - name: wikidata
+    disabled: true
+  - name: bing
+    disabled: true
