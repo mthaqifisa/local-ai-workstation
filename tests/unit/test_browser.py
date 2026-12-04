@@ -223,12 +223,16 @@ class Mac:
 
 def handoff(monkeypatch, mac: Mac) -> list[tuple[str, bool]]:  # type: ignore[no-untyped-def]
     from law import owner_chrome
+    from law.paths import LawPaths
 
     sent: list[tuple[str, bool]] = []
     monkeypatch.setattr(owner_chrome, "_run", mac)
     monkeypatch.setattr(owner_chrome, "_pinged", {})
     monkeypatch.setattr(owner_chrome.time, "sleep", lambda s: None)
-    monkeypatch.setattr(owner_chrome.Path, "exists", lambda self: True)
+    plist = LawPaths.from_env().tmp / "chromoting.plist"
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    plist.write_text("installed")
+    monkeypatch.setattr(owner_chrome, "REMOTE_PLIST", plist)
     monkeypatch.setattr(owner_chrome, "tell_owner", lambda paths, text, shot: sent.append((text, shot is not None)) or True)
     return sent
 
@@ -290,3 +294,14 @@ def test_the_remote_desktop_message_links_straight_to_this_mac(tmp_path: Path) -
     config.write_text('{"host_id": "abc-123", "private_key": "never shown"}')
     assert owner_chrome.remote_link(config) == "https://remotedesktop.google.com/access/session/abc-123"
     assert owner_chrome.remote_link(tmp_path / "missing.json") == "https://remotedesktop.google.com/access"
+
+
+def test_the_remote_desktop_pin_goes_with_the_link_only_when_the_owner_saved_it(sandbox) -> None:  # type: ignore[no-untyped-def]
+    """Owner 2026-12-04: send the PIN with the link. It lives only in ~/LAW/state/.env (the host keeps its hash)."""
+    from law import owner_chrome, secrets
+    from law.paths import LawPaths
+
+    paths = LawPaths.from_env()
+    assert "PIN: not saved in LAW" in owner_chrome.remote_access_text(paths)
+    secrets.ensure(paths.env_file, imported={"LAW_REMOTE_DESKTOP_PIN": "123456"})
+    assert "PIN: 123456" in owner_chrome.remote_access_text(paths)
