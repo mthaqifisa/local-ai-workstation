@@ -91,7 +91,7 @@ async def test_judge_uses_a_different_model_family_than_the_generator(setup):
 async def test_resolver_sets_resources_from_registry(setup):
     rt, _, _ = setup
     j = resolver(rt)(Job(kind="task", payload={"role": "coder"}))
-    assert j.resource == "llm:qwen4-35b-a3b-oq4e-mtp" and j.lane == "heavy" and j.mem_gb == 40
+    assert j.resource == "llm:qwen4-35b-a3b-oq6e-mtp" and j.lane == "heavy" and j.mem_gb == 40
     s = resolver(rt)(Job(kind="search", payload={}))
     assert s.lane == "none"
 
@@ -464,14 +464,13 @@ async def test_new_project_without_folder_is_told_to_create_its_memory(setup, sa
     assert not (rt.paths.projects / ".law").exists()
 
 
-async def test_translator_stays_on_the_default_model_while_the_coder_runs_on_qwen4(setup):
-    """ADR-0034: only the coder moved to Qwen4 (the one role it was tested for); the translator briefs one-off /code
-    requests (not project tickets) and stays on the default model, at the cost of one model swap there."""
+async def test_translator_and_coder_share_one_model(setup):
+    """ADR-0035: every Qwen role runs on Qwen4 6-bit, so briefing a /code request and doing it need no model swap
+    (under ADR-0034 the translator stayed on Qwen3.8 and cost one)."""
     rt, _, _ = setup
     translate = resolver(rt)(Job(kind="task_translate", payload={"role": "coder"}))
     work = resolver(rt)(Job(kind="task_work", payload={"role": "coder"}))
-    assert translate.resource == "llm:qwen3.8-27b-8bit"
-    assert work.resource == "llm:qwen4-35b-a3b-oq4e-mtp"
+    assert translate.resource == work.resource == "llm:qwen4-35b-a3b-oq6e-mtp"
 
 
 @pytest.mark.parametrize("line,expected", [

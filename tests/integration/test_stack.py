@@ -38,7 +38,7 @@ def test_health() -> None:
 @needs_stack
 def test_llm_endpoint_lists_all_models() -> None:
     ids = {m["id"] for m in httpx.get(f"{LLM}/models", timeout=10).json()["data"]}
-    assert {"qwen3.8-27b-8bit", "gemma-4-31b-8bit", "qwen4-35b-a3b-oq4e-mtp"} <= ids
+    assert {"qwen4-35b-a3b-oq6e-mtp", "gemma-4-31b-8bit"} <= ids
 
 
 @needs_stack

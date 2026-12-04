@@ -75,7 +75,7 @@ async def test_a_short_reply_comes_straight_back_from_the_fast_model(setup):
     done = await chat(rt, store, w, "hey bro", ["Hey! What can I do for you?"])
     assert done.status == Status.DONE and done.result["answer"] == "Hey! What can I do for you?"
     assert done.result["review"] == "skipped: short reply"
-    assert [b["model"] for b in rt.llm.bodies] == ["qwen3.6-35b-a3b-8bit"]  # one call, no judge, no swap
+    assert [b["model"] for b in rt.llm.bodies] == ["qwen4-35b-a3b-oq6e-mtp"]  # one call, no judge, no swap
 
 
 async def test_a_long_answer_is_still_reviewed_by_another_model_family(setup):
@@ -83,7 +83,7 @@ async def test_a_long_answer_is_still_reviewed_by_another_model_family(setup):
     long = ("A detailed recommendation. " * 60).strip()
     done = await chat(rt, store, w, "Lease or buy laptops?", [long], score=5)
     assert done.result["answer"] == long and done.result["verdict"]["score"] == 5
-    assert [b["model"] for b in rt.llm.bodies] == ["qwen3.6-35b-a3b-8bit", "gemma-4-31b-8bit"]
+    assert [b["model"] for b in rt.llm.bodies] == ["qwen4-35b-a3b-oq6e-mtp", "gemma-4-31b-8bit"]
 
 
 async def test_the_conversation_reaches_the_model_and_the_judge(setup):

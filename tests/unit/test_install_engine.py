@@ -139,7 +139,7 @@ def test_opencode_config_uses_registry_models(ctx: Ctx):
 
     engine.run(ctx.paths, file_steps(ctx), dry_run=False)
     cfg = json.loads((ctx.paths.config / "opencode.json").read_text())
-    assert cfg["model"] == "law/qwen4-35b-a3b-oq4e-mtp"
+    assert cfg["model"] == "law/qwen4-35b-a3b-oq6e-mtp"
     assert set(cfg["provider"]["law"]["models"]) >= {"qwen3.8-27b-8bit", "gemma-4-31b-8bit"}
 
 
@@ -377,19 +377,20 @@ def test_each_role_config_uses_one_model_only(ctx: Ctx):
 
     files = OpenCodeConfig(ctx).files()
     coder = json.loads(files[ctx.paths.config / "opencode-coder.json"])
-    assert coder["model"] == coder["small_model"] == "law/qwen4-35b-a3b-oq4e-mtp"
+    assert coder["model"] == coder["small_model"] == "law/qwen4-35b-a3b-oq6e-mtp"
     operator = json.loads(files[ctx.paths.config / "opencode-operator.json"])
     assert operator["model"] == operator["small_model"]
     roles = len(json.loads(files[ctx.paths.config / "opencode.json"])["agent"])
     assert len(files) == 1 + roles * 5  # the role's default plus one file per thinking level (off..xhigh)
     high = json.loads(files[ctx.paths.config / "opencode-coder-xhigh.json"])
-    assert high["provider"]["law"]["models"]["qwen4-35b-a3b-oq4e-mtp"]["options"]["reasoningEffort"] == "xhigh"
+    assert high["provider"]["law"]["models"]["qwen4-35b-a3b-oq6e-mtp"]["options"]["reasoningEffort"] == "xhigh"
     assert high["model"] == high["small_model"] == coder["model"]
-    # Qwen4 has no "medium": a project at medium thinking gets its "high", the level it was tested at (ADR-0034)
-    medium = json.loads(files[ctx.paths.config / "opencode-coder-medium.json"])
-    assert medium["provider"]["law"]["models"]["qwen4-35b-a3b-oq4e-mtp"]["options"]["reasoningEffort"] == "high"
-    writer = json.loads(files[ctx.paths.config / "opencode-writer-medium.json"])
-    assert writer["provider"]["law"]["models"]["qwen3.8-27b-8bit"]["options"]["reasoningEffort"] == "medium"
+    # Qwen4 has no "medium": every role at medium thinking gets its "high", the level tested (ADR-0034, ADR-0035)
+    for role in ("coder", "writer"):
+        medium = json.loads(files[ctx.paths.config / f"opencode-{role}-medium.json"])
+        assert medium["provider"]["law"]["models"]["qwen4-35b-a3b-oq6e-mtp"]["options"]["reasoningEffort"] == "high"
+    low = json.loads(files[ctx.paths.config / "opencode-writer-low.json"])
+    assert low["provider"]["law"]["models"]["qwen4-35b-a3b-oq6e-mtp"]["options"]["reasoningEffort"] == "low"
 
 
 def test_code_change_changes_service_stamp(ctx: Ctx, tmp_path: Path):
@@ -546,7 +547,7 @@ def test_thinking_off_turns_the_chat_template_switch(ctx: Ctx):
     assert model_options("off") == {"chat_template_kwargs": {"enable_thinking": False}}
     assert model_options("low") == {"reasoningEffort": "low"}
     off = json.loads(OpenCodeConfig(ctx).files()[ctx.paths.config / "opencode-writer-off.json"])
-    assert off["provider"]["law"]["models"]["qwen3.8-27b-8bit"]["options"] == {
+    assert off["provider"]["law"]["models"]["qwen4-35b-a3b-oq6e-mtp"]["options"] == {
         "chat_template_kwargs": {"enable_thinking": False},
         "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5}  # the card's instruct-mode sampling
     assert off["agent"]["writer"]["temperature"] == 0.7

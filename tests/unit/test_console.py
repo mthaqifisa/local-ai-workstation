@@ -95,7 +95,7 @@ def test_client_config_uses_the_address_the_client_used(setup):
     client, _, _ = setup
     cfg = client.get("/client/opencode.json", headers={"host": "my-mac.local:8100"}).json()
     assert cfg["provider"]["law"]["options"]["baseURL"] == "http://my-mac.local:8000/v1"
-    assert cfg["model"] == cfg["small_model"] == "law/qwen4-35b-a3b-oq4e-mtp"
+    assert cfg["model"] == cfg["small_model"] == "law/qwen4-35b-a3b-oq6e-mtp"
     assert "mcp" not in cfg  # Mac-only tools are not offered to other machines
 
 
