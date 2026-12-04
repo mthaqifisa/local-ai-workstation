@@ -139,7 +139,7 @@ def test_opencode_config_uses_registry_models(ctx: Ctx):
 
     engine.run(ctx.paths, file_steps(ctx), dry_run=False)
     cfg = json.loads((ctx.paths.config / "opencode.json").read_text())
-    assert cfg["model"] == "law/qwen3.8-27b-8bit"
+    assert cfg["model"] == "law/qwen4-35b-a3b-oq4e-mtp"
     assert set(cfg["provider"]["law"]["models"]) >= {"qwen3.8-27b-8bit", "gemma-4-31b-8bit"}
 
 
@@ -377,14 +377,19 @@ def test_each_role_config_uses_one_model_only(ctx: Ctx):
 
     files = OpenCodeConfig(ctx).files()
     coder = json.loads(files[ctx.paths.config / "opencode-coder.json"])
-    assert coder["model"] == coder["small_model"] == "law/qwen3.8-27b-8bit"
+    assert coder["model"] == coder["small_model"] == "law/qwen4-35b-a3b-oq4e-mtp"
     operator = json.loads(files[ctx.paths.config / "opencode-operator.json"])
     assert operator["model"] == operator["small_model"]
     roles = len(json.loads(files[ctx.paths.config / "opencode.json"])["agent"])
     assert len(files) == 1 + roles * 5  # the role's default plus one file per thinking level (off..xhigh)
     high = json.loads(files[ctx.paths.config / "opencode-coder-xhigh.json"])
-    assert high["provider"]["law"]["models"]["qwen3.8-27b-8bit"]["options"]["reasoningEffort"] == "xhigh"
+    assert high["provider"]["law"]["models"]["qwen4-35b-a3b-oq4e-mtp"]["options"]["reasoningEffort"] == "xhigh"
     assert high["model"] == high["small_model"] == coder["model"]
+    # Qwen4 has no "medium": a project at medium thinking gets its "high", the level it was tested at (ADR-0034)
+    medium = json.loads(files[ctx.paths.config / "opencode-coder-medium.json"])
+    assert medium["provider"]["law"]["models"]["qwen4-35b-a3b-oq4e-mtp"]["options"]["reasoningEffort"] == "high"
+    writer = json.loads(files[ctx.paths.config / "opencode-writer-medium.json"])
+    assert writer["provider"]["law"]["models"]["qwen3.8-27b-8bit"]["options"]["reasoningEffort"] == "medium"
 
 
 def test_code_change_changes_service_stamp(ctx: Ctx, tmp_path: Path):
@@ -648,3 +653,44 @@ def test_colima_starts_past_a_stale_pid_file_and_leaves_a_live_one(ctx: Ctx, tmp
     finally:
         live.kill()
         live.wait()
+
+
+def test_omlx_python_puts_back_the_tokenizer_packages_a_brew_upgrade_dropped(ctx: Ctx, tmp_path: Path):
+    """Qwen4's tokenizer imports xgrammar from oMLX's own Python; `brew upgrade omlx` replaces that Python, so the
+    installer checks the pinned version and installs it again when it is missing (ADR-0034)."""
+    from law.install.steps import OmlxPython
+
+    prefix = tmp_path / "omlx"
+    (prefix / "libexec" / "bin").mkdir(parents=True)
+    (prefix / "libexec" / "bin" / "pip").write_text("")
+    installed: dict[str, str] = {}
+
+    class Omlx(FakeSys):
+        def run(self, cmd, *, env=None, timeout=1800, cwd=None):  # type: ignore[no-untyped-def,override]
+            self.calls.append(cmd)
+            if cmd[:2] == ["brew", "--prefix"]:
+                return Result(0, f"{prefix}\n")
+            if cmd[1:3] == ["show", "xgrammar"]:
+                v = installed.get("xgrammar")
+                return Result(0, f"Name: xgrammar\nVersion: {v}\n") if v else Result(1, "not found")
+            if cmd[1] == "install":
+                installed.update(s.split("==") for s in cmd[3:])  # type: ignore[arg-type]
+            return Result(0, "")
+
+    c = Ctx(ctx.paths, ctx.reg, Omlx())
+    step = OmlxPython(c)
+    assert ctx.reg.pins.omlx_python == ["xgrammar==0.2.9"]
+    assert step.plan() == ["pip install xgrammar==0.2.9 into oMLX"]
+    step.apply()
+    assert installed == {"xgrammar": "0.2.9"} and step.verify() == []
+    installed["xgrammar"] = "0.2.8"  # a different version is repaired too
+    assert step.plan() == ["pip install xgrammar==0.2.9 into oMLX"]
+
+
+def test_qwen4_runs_its_own_tokenizer_code_only_with_the_settings_oMLX_needs(ctx: Ctx):
+    """Trust Remote Code is set for Qwen4 alone (its tokenizer ships as code), never for every model."""
+    from law.install.steps import OmlxSettings
+
+    want = OmlxSettings(ctx)._want_models()
+    assert want["qwen4-35b-a3b-oq4e-mtp"] == {"trust_remote_code": True, "mtp_enabled": True}
+    assert [m for m, keys in want.items() if keys.get("trust_remote_code")] == ["qwen4-35b-a3b-oq4e-mtp"]

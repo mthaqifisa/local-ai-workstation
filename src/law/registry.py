@@ -98,6 +98,13 @@ class LlmModel(_Strict):
     draft: str | None = None
     # per-model oMLX settings (keys of its model_settings.json, e.g. dflash_enabled), applied by `law install`
     omlx: dict[str, bool | int | float | str] = Field(default_factory=dict)
+    # LAW thinking level -> the level this model knows, for a model without one of LAW's levels (Qwen4 has xhigh,
+    # high, low and off, no medium). A level not listed goes through unchanged.
+    efforts: dict[str, str] = Field(default_factory=dict)
+
+    def effort(self, level: str) -> str:
+        """The reasoning effort to send this model for a LAW thinking level."""
+        return self.efforts.get(level, level)
 
     def sampling_for(self, effort: str | None) -> Sampling | None:
         """The recommended sampling at a thinking level ("off" is the instruct mode)."""
@@ -160,6 +167,9 @@ class Pins(_Strict):
     """Exact versions of the agent and model runtimes: one source of truth for the installer and `law doctor`."""
     opencode: str  # npm opencode-ai, installed into ~/LAW/runtime/opencode and linked into ~/LAW/runtime/bin
     omlx: str      # Homebrew jundot/omlx/omlx (Brewfile keeps with-custom-kernel)
+    # Python packages installed into oMLX's own Python (Homebrew libexec) that a model's tokenizer imports;
+    # `brew upgrade omlx` drops them, `law install` puts them back. Exact versions ("name==x.y.z").
+    omlx_python: list[str] = Field(default_factory=list)
 
 
 class ComfyUI(_Strict):

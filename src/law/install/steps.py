@@ -719,7 +719,8 @@ class OpenCodeConfig:
                                    ("medium", "-medium"), ("xhigh", "-xhigh")):
                 provider = json.loads(json.dumps(doc["provider"]))
                 sampling = self.c.reg.model(model_id).sampling_for(effort)
-                provider["law"]["models"][model_id]["options"] = model_options(effort, sampling)
+                provider["law"]["models"][model_id]["options"] = model_options(
+                    self.c.reg.model(model_id).effort(effort), sampling)
                 level_agents = doc["agent"]
                 if sampling:  # thinking on and off have different recommended temperatures
                     level_agents = {**doc["agent"], name: {**agent, "temperature": sampling.temperature}}
@@ -1309,9 +1310,51 @@ class GitHooks:
         return self.plan()
 
 
+class OmlxPython:
+    """Packages a model's tokenizer imports, installed into oMLX's own Python (Homebrew's libexec). Qwen4 ships its
+    tokenizer as code that imports xgrammar; without it the model fails to load ("requires ... xgrammar", seen
+    2026-12-04). `brew upgrade omlx` replaces libexec, so the installer checks the versions on every run."""
+
+    name = "omlx-python"
+
+    def __init__(self, c: Ctx) -> None:
+        self.c = c
+
+    def _pip(self) -> Path | None:
+        res = self.c.sys.run(["brew", "--prefix", "jundot/omlx/omlx"])
+        pip = Path(res.out.strip()) / "libexec" / "bin" / "pip" if res.ok else None
+        return pip if pip and pip.exists() else None
+
+    def missing(self) -> list[str]:
+        pip = self._pip()
+        if pip is None:
+            return []  # oMLX not installed yet: the Brew step installs it and the next run adds the packages
+        out = []
+        for spec in (self.c.reg.pins.omlx_python if self.c.reg.pins else []):
+            name, _, version = spec.partition("==")
+            res = self.c.sys.run([str(pip), "show", name])
+            have = next((ln.split(":", 1)[1].strip() for ln in res.out.splitlines() if ln.startswith("Version:")), "")
+            if not res.ok or have != version:
+                out.append(spec)
+        return out
+
+    def plan(self) -> list[str]:
+        return [f"pip install {spec} into oMLX" for spec in self.missing()]
+
+    def apply(self) -> None:
+        if not (todo := self.missing()) or (pip := self._pip()) is None:
+            return
+        res = self.c.sys.run([str(pip), "install", "-q", *todo], timeout=1200)
+        if not res.ok:
+            raise RuntimeError(f"pip install into oMLX failed: {res.out[-1500:]}")
+
+    def verify(self) -> list[str]:
+        return self.plan()
+
+
 def default_steps(c: Ctx) -> list[Step]:
     return [
-        Skeleton(c), EnvProfile(c), Secrets(c), Brew(c), OpenCodePin(c), GitHooks(c), LawVenv(c), CalcEnv(c),
-        DocTools(c), ApiTools(c), MediaTools(c), Models(c), MediaModels(c), OpenCodeConfig(c), Services(c),
+        Skeleton(c), EnvProfile(c), Secrets(c), Brew(c), OmlxPython(c), OpenCodePin(c), GitHooks(c), LawVenv(c),
+        CalcEnv(c), DocTools(c), ApiTools(c), MediaTools(c), Models(c), MediaModels(c), OpenCodeConfig(c), Services(c),
         OmlxSettings(c), ComfyUIStep(c), Colima(c), Compose(c), OpenWebUIState(c),
     ]
