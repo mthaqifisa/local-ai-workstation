@@ -1,13 +1,25 @@
 {
  "stage": "E-enhance-v6.1",
- "task": "Owner decisions: crash notifications, split measurement, Qwen4 wait for oMLX",
+ "task": "oMLX 0.8.5 + Qwen4 coder bake-off and upgrade (ADR-0034)",
  "status": "done",
- "next_step": "HabitSpend H-20..H-28 + milestone QA; measure splits; when idle: brew upgrade omlx 0.8.5, Qwen4-35B-A3B bake-off (writer/coder)",
- "timestamp": "2026-12-04T12:58:35",
+ "next_step": "Resume HabitSpend via Tony (/retry); measure Qwen4 tickets with ticket_stats.py vs Qwen3.8; roll back coder if slower or worse",
+ "timestamp": "2026-12-04T17:12:34",
  "files_touched": [
+  "settings/registry.yaml",
+  "src/law/registry.py",
+  "src/law/install/steps.py",
+  "tests/unit/test_install_engine.py",
+  "tests/unit/test_handlers_core.py",
+  "tests/unit/test_console.py",
+  "docs/adr/0034-qwen4-coder.md",
   "PROGRESS.md"
  ],
  "commands": [
-  "defaults write com.apple.CrashReporter UseUNC 1"
+  "brew upgrade omlx",
+  "law services restart omlx",
+  "pip install xgrammar==0.2.9 (oMLX python)",
+  "brew upgrade node",
+  "replay.sh qwen4/base",
+  "law install"
  ]
 }
