@@ -244,8 +244,9 @@ def test_remote_desktop_already_running_is_not_started_again_and_the_owner_sees_
     sent = handoff(monkeypatch, mac)
     assert owner_chrome.ping_owner(LawPaths.from_env(), "https://www.google.com/search?q=a", "searching")
     assert "launchctl kickstart" not in mac.cmds
-    assert [t.split(":")[0] for t, _ in sent] == ["🖥 Chrome Remote Desktop is already running. This is the Mac's "
-                                                  "screen now; a CAPTCHA window comes next.", "🧩 An agent needs you"]
+    assert sent[0][0].startswith("🖥 Chrome Remote Desktop is already running. This is the Mac's screen now")
+    assert "Open the Mac: https://remotedesktop.google.com/access" in sent[0][0]
+    assert sent[1][0].startswith("🧩 An agent needs you")
     assert all(shot for _, shot in sent)
     assert mac.cmds.index("osascript") < len(mac.cmds) - 1 and mac.cmds[-1] == "screencapture"  # front, then picture
 
@@ -280,3 +281,12 @@ def test_the_owner_is_pinged_once_per_site_however_many_agents_wait(monkeypatch:
 def test_google_result_redirects_are_unwrapped() -> None:
     links = [["https://www.google.com/url?sa=t&q=https%3A%2F%2Fwww.apple.com%2Fios%2F&ved=x", "iOS 27 - Apple official"]]
     assert browser.result_links(links, ("google.com",), 8)[0]["url"] == "https://www.apple.com/ios/"
+
+
+def test_the_remote_desktop_message_links_straight_to_this_mac(tmp_path: Path) -> None:
+    from law import owner_chrome
+
+    config = tmp_path / "host.json"
+    config.write_text('{"host_id": "abc-123", "private_key": "never shown"}')
+    assert owner_chrome.remote_link(config) == "https://remotedesktop.google.com/access/session/abc-123"
+    assert owner_chrome.remote_link(tmp_path / "missing.json") == "https://remotedesktop.google.com/access"
