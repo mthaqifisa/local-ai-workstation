@@ -32,7 +32,7 @@ services:
     depends_on: [searxng]
 
   searxng:
-    image: searxng/searxng:2026.10.17-1c10abe2d
+    image: searxng/searxng:2026.12.3-44427d4a8  # 2026.10.17's engines were refused by every site (2026-12-04)
     restart: unless-stopped
     ports: ["0.0.0.0:${SEARXNG_PORT:-8888}:8080"]
     volumes: ["${LAW_REPO}/settings/searxng:/etc/searxng:ro"]
