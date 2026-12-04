@@ -99,6 +99,23 @@ llm_models:
     # Its tokenizer and chat template ship as code in the repo: byte-identical to Qwen/Qwen4-35B-A3B (SHA-256,
     # checked 2026-12-04), files made read-only. MTP is its built-in multi-token prediction head.
     omlx: {trust_remote_code: true, mtp_enabled: true}
+  - id: qwen4-35b-a3b-oq6e-mtp
+    repo: mlx-community/Qwen4-35B-A3B-oQ6e-mtp
+    revision: 4d0d781bd280aa98bddad170406e1837d10f01ce
+    license: apache-2.0
+    disk_gb: 48.7
+    mem_gb: 40  # 30.8 GB resident with the n-gram tables on SSD (model card); measured in the bake-off
+    lane: heavy
+    vision: true
+    context: 98304
+    # On trial (2026-12-04): the higher-quality build, tested against the 4-bit one and Qwen3.8 per role.
+    roles: []
+    efforts: {medium: high}
+    sampling:
+      thinking: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0}
+    # Same tokenizer code as the 4-bit build (SHA-256 identical, read-only). Its per-layer n-gram embeddings stay
+    # on SSD so the 6-bit weights fit the 48 GB model budget.
+    omlx: {trust_remote_code: true, mtp_enabled: true, qwen4_ple_ssd_offload: true}
   - id: qwen3.8-27b-dflash2
     repo: z-lab/Qwen3.8-27B-DFlash2
     revision: 50307d4c4cde6860d4eee73e2547cd786fe8e8a4
