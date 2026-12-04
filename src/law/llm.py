@@ -194,9 +194,16 @@ class OmlxModelControl:
 ToolRunner = Callable[[str, dict[str, Any]], Awaitable[str]]
 
 
+# Gemma's own call syntax (`<|tool_call>call:web_search{...}`) or a JSON call written as the answer: what a model
+# emits when it still wants a tool after the budget is spent (2026-12-04, a reviewer fact-checking a long design).
+LEAKED_CALL = re.compile(r"^\s*(?:<\|?tool_call\|?>|\{\s*\"name\"\s*:\s*\"\w+\"\s*,\s*\"(?:arguments|parameters)\")")
+FINAL_ONLY = ("Tool budget used up: no more tool calls are possible. Write your final answer now from what you have, "
+              "in the format the request asks for.")
+
+
 async def chat_with_tools(llm: LLM, model: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                           run_tool: ToolRunner, *, temperature: float, reasoning: str | None,
-                          max_calls: int = 6, on_thought: Thought | None = None,
+                          max_calls: int = 10, on_thought: Thought | None = None,
                           extra: dict[str, Any] | None = None) -> str:
     """Chat loop that executes the model's tool calls (capped) and returns its final text answer."""
     history = list(messages)
@@ -224,6 +231,12 @@ async def chat_with_tools(llm: LLM, model: str, messages: list[dict[str, Any]], 
             except Exception as exc:  # the model sees the error and can correct itself
                 result = f"error: {type(exc).__name__}: {exc}"
             history.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": result[:6000]})
-    history.append({"role": "user", "content": "Tool budget used up. Give your final answer now from what you have."})
-    return await llm.chat(model, history, temperature=temperature, reasoning=reasoning, on_thought=on_thought,
+    history.append({"role": "user", "content": FINAL_ONLY})
+    text = await llm.chat(model, history, temperature=temperature, reasoning=reasoning, on_thought=on_thought,
                           extra=extra)
+    if LEAKED_CALL.match(text):  # it asked for another tool instead of answering: say so once more
+        history += [{"role": "assistant", "content": text},
+                    {"role": "user", "content": "That was a tool call, and no tools are available now. " + FINAL_ONLY}]
+        text = await llm.chat(model, history, temperature=temperature, reasoning=reasoning, on_thought=on_thought,
+                              extra=extra)
+    return text
