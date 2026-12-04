@@ -312,3 +312,22 @@ async def test_a_new_app_starts_as_a_project_that_waits_for_the_go(setup):
         "name": "start_project", "args": {"name": "pantry-ios", "summary": "Native\npantry", "details": "SwiftUI app"}})
     assert project.kind == "project_new" and project.payload["mode"] == "code" and project.payload["chat"] == 42
     assert project.payload["fields"]["repo"] == "pantry-ios" and project.payload["fields"]["summary"] == "Native pantry"
+
+
+async def test_an_evaluation_scores_the_hand_off_but_never_starts_a_real_project(setup):
+    """2026-12-04: the asst-handoff eval case made a real project (CarFuelTracker) waiting for the owner's Go."""
+    rt, store, w = setup
+    rt.llm.replies = [{"name": "start_project", "args": {"name": "carfueltracker", "summary": "s", "details": "d"}},
+                      "On it."]
+    job = await store.submit(resolver(rt)(Job(kind="ask", payload={"prompt": "Build me a fuel app", "role": "assistant"},
+                                              source="eval")))
+    for _ in range(100):
+        if (await store.require(job.id)).status == Status.DONE:
+            break
+        await w.schedule_once()
+        for t in list(w.tasks.values()):
+            await t
+    done = await store.require(job.id)
+    assert done.status == Status.DONE and done.result["agent_job"] == "dry-run start_project"
+    assert [j.kind for j in await store.history(50)] == ["ask"]  # nothing else was queued
+    assert not Projects(rt.paths).all()

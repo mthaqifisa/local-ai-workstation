@@ -433,6 +433,16 @@ async def _agent_in(store: JobStore, folder: Path) -> str | None:
     return None
 
 
+def dry_run_starter(started: list[str]) -> AgentStarter:
+    """start_agent / start_project / revise_project for an evaluation: the call is recorded and answered as if
+    queued, but nothing is created. 2026-12-04: an eval case asking for an app made a real project (CarFuelTracker)
+    whose plan then waited for the owner's Go."""
+    async def start(args: dict[str, Any]) -> str:
+        started.append(f"dry-run {args.get('_tool', 'start_agent')}")
+        return "queued (evaluation run: recorded, nothing was started)"
+    return start
+
+
 def make_handlers(rt: Runtime) -> dict[str, Any]:
     def agent_starter(ctx: Context, started: list[str]) -> AgentStarter:
         """`start_agent` for this chat message: queues one agent task that reports to the same chat."""
@@ -550,6 +560,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         root = ctx.job.parent is None
         started: list[str] = []
         agents = agent_starter(ctx, started) if root and "agents" in rt.roles.get(role).tools else None
+        if agents is not None and ctx.job.source == "eval":  # scored, not acted on (an eval made a real project)
+            agents = dry_run_starter(started)
         await ctx.progress(f"{role} is answering")
         # Tony: which projects exist and where each stands, fresh for every message
         facts = projects_card(rt.paths) if agents is not None else ""
