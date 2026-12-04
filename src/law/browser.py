@@ -7,7 +7,8 @@ they encounter error to get data from the internet, ask each agent to use headle
 - `render`: a page that refuses a plain request, or builds its text with JavaScript, read as a browser sees it.
 - `crawl`: follow a site's own links from a start page to the pages that mention the words looked for.
 
-A CAPTCHA or "unusual traffic" page is reported and left alone: getting around bot checks is not allowed.
+Last step (owner's request): LAW's visible Chrome window (law.owner_chrome). On a CAPTCHA there, Tony asks the owner
+to solve it and the agent waits; LAW itself never tries to get around a bot check.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import quote_plus, unquote, urldefrag, urlparse
 
+from law import owner_chrome
 from law.paths import LawPaths
 
 USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -28,6 +30,7 @@ CAPTCHA = re.compile(r"captcha|unusual traffic|are you a robot|not a robot|verif
 LINKS_JS = ("() => [...document.querySelectorAll('a[href]')].map(a => [a.href, (a.innerText || '').trim()])"
             ".filter(l => l[0].startsWith('http'))")  # a.href is absolute, so a site's relative links count too
 YAHOO_TARGET = re.compile(r"/RU=([^/]+)/R[KS]=")
+GOOGLE_TARGET = re.compile(r"^https://www\.google\.[a-z.]+/url\?(?:.*&)?q=([^&]+)")
 SEARCH_PAGES = [  # (name, url template, hosts whose links are the engine's own)
     ("yahoo", "https://search.yahoo.com/search?p={q}", ("yahoo.com", "yahoo.net", "bing.com")),
     ("mwmbl", "https://mwmbl.org/?q={q}", ("mwmbl.org",)),
@@ -76,7 +79,7 @@ def result_links(links: list[list[str]], own: tuple[str, ...], limit: int) -> li
     seen: set[str] = set()
     out: list[dict[str, Any]] = []
     for href, text in links:
-        m = YAHOO_TARGET.search(href)
+        m = YAHOO_TARGET.search(href) or GOOGLE_TARGET.search(href)
         url = unquote(m.group(1)) if m else href
         host = urlparse(url).hostname or ""
         label = " ".join(text.split())
@@ -101,14 +104,31 @@ async def search(query: str, limit: int = 8) -> list[dict[str, Any]]:
             hits = result_links(links, own, limit)
             if hits:
                 return hits
-    return []
+    return await _in_owner_chrome(owner_chrome.search, query, limit) or []
 
 
 async def render(url: str) -> str:
-    """The page's visible text as a browser shows it. Raises Blocked on a CAPTCHA page."""
-    async with _page() as page:
-        _, text, _ = await _open(page, url)
-    return text
+    """The page's visible text as a browser shows it. A headless failure or CAPTCHA goes to LAW's Chrome window,
+    where the owner is asked to clear the CAPTCHA. Raises Blocked when that does not work either."""
+    try:
+        async with _page() as page:
+            _, text, _ = await _open(page, url)
+        return text
+    except Exception as exc:
+        log.info("headless browser could not read %s: %s", url, exc)
+    text = await _in_owner_chrome(owner_chrome.render, url, "reading a page")
+    if text is None:
+        raise Blocked(url)
+    return str(text)
+
+
+async def _in_owner_chrome(step: Any, *args: Any) -> Any:
+    """The owner's-Chrome step; None when Chrome is unavailable or the CAPTCHA was not cleared in time."""
+    try:
+        return await step(*args)
+    except Exception as exc:
+        log.info("owner's Chrome step failed: %s", exc)
+        return None
 
 
 def same_site(start: str, url: str) -> bool:

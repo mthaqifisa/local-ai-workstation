@@ -31,4 +31,11 @@ def sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fix
         return REAL_RUN(cmd, *args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", guarded)
+
+    from law import owner_chrome
+
+    async def no_chrome(*a, **k):  # type: ignore[no-untyped-def]  # never open the owner's Chrome or ping Telegram
+        raise owner_chrome.OwnerChromeUnavailable("tests never open the owner's Chrome")
+
+    monkeypatch.setattr(owner_chrome, "ensure", no_chrome)
     return home

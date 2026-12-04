@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -125,3 +126,96 @@ def test_every_role_is_told_to_switch_to_the_browser_and_crawler_when_the_web_fa
         prompt = r.system_prompt(name)
         assert "law browse" in prompt and "law crawl" in prompt and "never try to get around it" in prompt, name
     assert any(t["function"]["name"] == "crawl_site" for t in web.TOOLS)
+
+
+class OwnerTab(FakePage):
+    """A tab in the owner's Chrome: CAPTCHA until `solved_after` checks, then the page."""
+
+    def __init__(self, solved_after: int) -> None:
+        super().__init__({})
+        self.checks, self.solved_after, self.front = 0, solved_after, False
+
+    async def goto(self, url: str, **_: Any) -> None:
+        self.url = url
+
+    async def title(self) -> str:
+        self.checks += 1
+        return "Captcha" if self.checks <= self.solved_after else "Results"
+
+    async def inner_text(self, _: str) -> str:
+        return "I'm not a robot" if self.checks <= self.solved_after else "The rate is 3.50 percent."
+
+    async def bring_to_front(self) -> None:
+        self.front = True
+
+    async def screenshot(self, path: str) -> None:
+        Path(path).write_bytes(b"png")  # noqa: ASYNC240
+
+
+def owner_tab(monkeypatch: pytest.MonkeyPatch, tab: OwnerTab, pings: list[str]) -> None:
+    from law import owner_chrome
+
+    @asynccontextmanager
+    async def fake(paths):  # type: ignore[no-untyped-def]
+        yield tab
+
+    def ping(paths, url, why, shot):  # type: ignore[no-untyped-def]
+        pings.append(url)
+        return True
+
+    async def no_wait(_: float) -> None:
+        return None
+
+    monkeypatch.setattr(owner_chrome, "_tab", fake)
+    monkeypatch.setattr(owner_chrome, "ping_owner", ping)
+    monkeypatch.setattr(owner_chrome.asyncio, "sleep", no_wait)
+
+
+async def test_a_captcha_in_the_owners_chrome_pings_the_owner_and_waits_for_them_to_solve_it(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Owner 2026-12-04: normal search > headless > their Chrome, with a Telegram ping via Tony for a CAPTCHA."""
+    from law import owner_chrome
+
+    tab, pings = OwnerTab(solved_after=3), []  # type: ignore[var-annotated]
+    owner_tab(monkeypatch, tab, pings)
+    assert await owner_chrome.render("https://th.example/agihan") == "The rate is 3.50 percent."
+    assert pings == ["https://th.example/agihan"] and tab.front
+
+
+async def test_an_unsolved_captcha_gives_up_after_the_wait_and_the_agent_moves_on(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    from law import owner_chrome
+
+    tab, pings = OwnerTab(solved_after=10**6), []  # type: ignore[var-annotated]
+    owner_tab(monkeypatch, tab, pings)
+    clock = iter(range(0, 10**6, 60))
+    monkeypatch.setattr(owner_chrome.time, "monotonic", lambda: next(clock))
+    with pytest.raises(owner_chrome.OwnerChromeUnavailable, match="not solved"):
+        await owner_chrome.render("https://th.example/agihan")
+
+
+async def test_the_headless_browser_hands_a_captcha_page_to_the_owners_chrome(monkeypatch: pytest.MonkeyPatch) -> None:
+    use(monkeypatch, {"https://a.example/": ("Captcha", "unusual traffic from your network", [])})
+    tab, pings = OwnerTab(solved_after=1), []  # type: ignore[var-annotated]
+    owner_tab(monkeypatch, tab, pings)
+    assert await browser.render("https://a.example/") == "The rate is 3.50 percent."
+    assert pings == ["https://a.example/"]
+
+
+def test_the_owner_is_pinged_once_per_site_however_many_agents_wait(monkeypatch: pytest.MonkeyPatch,
+                                                                    sandbox) -> None:  # type: ignore[no-untyped-def]
+    from law import deliver, owner_chrome
+    from law.paths import LawPaths
+
+    sent: list[str] = []
+    monkeypatch.setattr(deliver, "to_telegram", lambda env, files, text: sent.append(text) or 1)
+    monkeypatch.setattr(owner_chrome, "_pinged", {})
+    paths = LawPaths.from_env()
+    assert owner_chrome.ping_owner(paths, "https://www.google.com/search?q=a", "searching", None)
+    assert not owner_chrome.ping_owner(paths, "https://www.google.com/search?q=b", "searching", None)
+    assert len(sent) == 1 and "LAW Chrome window" in sent[0] and "www.google.com" in sent[0]
+
+
+def test_google_result_redirects_are_unwrapped() -> None:
+    links = [["https://www.google.com/url?sa=t&q=https%3A%2F%2Fwww.apple.com%2Fios%2F&ved=x", "iOS 27 - Apple official"]]
+    assert browser.result_links(links, ("google.com",), 8)[0]["url"] == "https://www.apple.com/ios/"
