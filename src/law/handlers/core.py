@@ -8,6 +8,7 @@ import json
 import os
 import re
 from collections.abc import Awaitable, Callable
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -172,6 +173,9 @@ RUBRIC = """Score the RESPONSE to the REQUEST from 1 to 5.
 2 = significant errors or omissions
 1 = wrong or unusable
 Check correctness, whether it answers the request, structure, clarity and invented facts.
+Your own knowledge is older than today: a release, version, event, price or source you do not recognise may be real.
+Check it with web_search and fetch_page before you call it invented or outdated; mark a fact wrong only when the web
+contradicts it or no trustworthy source supports it, and name what you checked in the issue.
 Recompute every number, rate and total with the run_python tool before scoring; a wrong figure caps the score at 2.
 Run self-contained code in the RESPONSE with run_python, with its tests and the edge cases the request implies; code
 that fails, or run output and test results the response shows that your run does not reproduce, cap the score at 2.
@@ -218,7 +222,7 @@ def build_messages(rt: Runtime, role: str, prompt: str, history: list[dict[str, 
     content: str | list[dict[str, Any]] = prompt
     if images:
         content = [{"type": "text", "text": prompt}, *(image_part(Path(i)) for i in images)]
-    return [{"role": "system", "content": rt.roles.system_prompt(role)}, *(history or []),
+    return [{"role": "system", "content": rt.roles.system_prompt(role, date.today())}, *(history or []),
             {"role": "user", "content": content}]
 
 
