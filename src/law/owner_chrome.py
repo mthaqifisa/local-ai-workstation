@@ -98,7 +98,6 @@ async def _captcha(page: Any) -> bool:
 REMOTE_LABEL = "org.chromium.chromoting"  # Chrome Remote Desktop's host, a launchd agent in the owner's session
 REMOTE_PROCESS = "remoting_me2me_host --host-config"
 REMOTE_START_WAIT_S = 20
-REMOTE_PLIST = Path("/Library/LaunchAgents", f"{REMOTE_LABEL}.plist")
 
 
 def _run(cmd: list[str], timeout: int = 30) -> subprocess.CompletedProcess[str]:
@@ -121,15 +120,6 @@ def remote_link(config: Path = REMOTE_CONFIG) -> str:
     return f"{REMOTE_ACCESS}/session/{host}" if host else REMOTE_ACCESS
 
 
-def remote_access_text(paths: LawPaths) -> str:
-    """The link and, when the owner saved it (law secrets set LAW_REMOTE_DESKTOP_PIN), the PIN."""
-    from law import secrets
-
-    pin = secrets.read(paths.env_file).get("LAW_REMOTE_DESKTOP_PIN", "")
-    return (f"Open the Mac: {remote_link()}\n"
-            + (f"PIN: {pin}" if pin else "PIN: not saved in LAW (law secrets set LAW_REMOTE_DESKTOP_PIN)"))
-
-
 def remote_desktop_running() -> bool:
     return _run(["pgrep", "-f", REMOTE_PROCESS]).returncode == 0
 
@@ -139,7 +129,7 @@ def ensure_remote_desktop() -> str:
     started only when it is not (owner 2026-12-04). Returns what happened, in words for the owner."""
     if remote_desktop_running():
         return "Chrome Remote Desktop is already running"
-    if not REMOTE_PLIST.exists():
+    if not Path("/Library/LaunchAgents", f"{REMOTE_LABEL}.plist").exists():
         return "Chrome Remote Desktop is not installed on the Mac (remotedesktop.google.com/access sets it up)"
     _run(["launchctl", "kickstart", f"gui/{os.getuid()}/{REMOTE_LABEL}"])
     for _ in range(REMOTE_START_WAIT_S):
@@ -192,7 +182,7 @@ def ping_owner(paths: LawPaths, url: str, why: str) -> bool:
         return False
     remote = ensure_remote_desktop()
     tell_owner(paths, f"🖥 {remote}. This is the Mac's screen now; a CAPTCHA window comes next.\n"
-                      f"{remote_access_text(paths)}", screen(paths, "remote-desktop"))
+                      f"Open the Mac: {remote_link()}", screen(paths, "remote-desktop"))
     window_to_front()
     time.sleep(1)  # the window redraws in front before the picture
     return tell_owner(paths, (
