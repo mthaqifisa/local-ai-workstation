@@ -282,8 +282,9 @@ AgentStarter = Callable[[dict[str, Any]], Awaitable[str]]
 # ("hallucinated future versions") with the web tools offered and the rubric telling it to search first (2026-12-04):
 # a rule in the prompt is not enough, so a claim of invention or staleness made without a web lookup is sent back.
 STALE_CLAIM = re.compile(
-    r"hallucinat|fabricat|invent(?:ed|s)\b|made[- ]up|fictional|fictitious|non-?existent|do(?:es)? not exist|"
-    r"doesn'?t exist|don'?t exist|future (?:version|release|os|date|product|session)|not (?:yet )?been released|"
+    r"hallucinat|fabricat|\binvent(?:ed|s|ing)\b|\bfake\b|made[- ]up|fictional|fictitious|non-?existent|"
+    r"do(?:es)? not exist|doesn'?t exist|don'?t exist|not real\b|"
+    r"future (?:version|release|os|date|product|session|year|figure|rate)s?|not (?:yet )?been released|"
     r"has not been released|outdated|out of date|no such (?:version|release|api|product)", re.IGNORECASE)
 WEB_TOOLS = {"web_search", "fetch_page"}
 VERIFY_NUDGE = ("You called something invented, non-existent, a future version or outdated, but you did not check "
