@@ -693,4 +693,7 @@ def test_qwen4_runs_its_own_tokenizer_code_only_with_the_settings_oMLX_needs(ctx
 
     want = OmlxSettings(ctx)._want_models()
     assert want["qwen4-35b-a3b-oq4e-mtp"] == {"trust_remote_code": True, "mtp_enabled": True}
-    assert [m for m, keys in want.items() if keys.get("trust_remote_code")] == ["qwen4-35b-a3b-oq4e-mtp"]
+    assert want["qwen4-35b-a3b-oq6e-mtp"] == {"trust_remote_code": True, "mtp_enabled": True,
+                                               "qwen4_ple_ssd_offload": True}  # 6-bit: n-gram tables on SSD
+    assert sorted(m for m, keys in want.items() if keys.get("trust_remote_code")) == [
+        "qwen4-35b-a3b-oq4e-mtp", "qwen4-35b-a3b-oq6e-mtp"]
