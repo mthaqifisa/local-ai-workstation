@@ -1,29 +1,15 @@
 {
  "stage": "E-enhance-v6.1",
- "task": "Qwen4 6-bit for every Qwen role (ADR-0035)",
- "status": "done",
- "next_step": "Resume HabitSpend via Tony: retry project_step 4880d842c033 (H-22). Then, on the owner's go, the reviewer bake-off (Gemma 4 26B-A4B, Nemotron 3.5 Lightning).",
- "timestamp": "2026-12-05T01:37:41",
+ "task": "HabitSpend resumed on Qwen4 6-bit",
+ "status": "in_progress",
+ "next_step": "Watch HabitSpend H-22 via Tony (gate on the erased simulator; ticket time vs Qwen3.8 with ticket_stats.py). Reviewer bake-off (Gemma 4 26B-A4B, Nemotron 3.5 Lightning) awaits the owner's go.",
+ "timestamp": "2026-12-05T04:39:11",
  "files_touched": [
-  "settings/registry.yaml",
-  "docs/adr/0035-qwen4-6bit-for-every-qwen-role.md",
-  "tests/unit/test_install_engine.py",
-  "tests/unit/test_handlers_core.py",
-  "tests/unit/test_tony_chat.py",
-  "tests/unit/test_console.py",
-  "tests/integration/test_stack.py",
   "PROGRESS.md",
-  "compose.yaml",
-  "README.md",
-  "docs/index.html",
-  "scripts/bench_models.py",
-  "scripts/judge_calibration.py",
-  "scripts/fm_eval.py",
-  "src/law/queue/jobs.py",
-  "tests/unit/test_ops.py"
+  "progress.json"
  ],
  "commands": [
-  "law install",
-  "pytest -q (934 passed)"
+  "xcrun simctl erase <iPhone 17 iOS 27.2>",
+  "/retry 4880d842c033 via Tony"
  ]
 }
