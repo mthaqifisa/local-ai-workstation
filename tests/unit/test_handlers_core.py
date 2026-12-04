@@ -917,5 +917,7 @@ def test_only_claims_of_invention_or_staleness_trigger_the_check() -> None:
 
     assert unchecked_staleness("References iOS 27, which does not exist.", set())
     assert unchecked_staleness("These are fabricated WWDC sessions.", set())
+    # 2026-12-04: correct ASB 2025 and Tabung Haji 2025 rates, scored 1/5 in these words with no search
+    assert unchecked_staleness("fails by inventing fake dividend rates and zakat figures for future/recent years", set())
     assert not unchecked_staleness("These are fabricated WWDC sessions.", {"web_search"})
     assert not unchecked_staleness('{"score": 5, "issues": [], "summary": "correct and complete"}', set())
