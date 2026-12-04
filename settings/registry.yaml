@@ -107,18 +107,6 @@ llm_models:
     mem_gb: 3
     lane: light
     roles: []  # not served on its own: drafts tokens for qwen3.8-27b-8bit
-  - id: qwen3-coder-next-4bit
-    repo: lmstudio-community/Qwen3-Coder-Next-MLX-4bit
-    revision: 03cba26036330b7553d252c1f3fb899f16cc5ea5
-    license: apache-2.0
-    disk_gb: 44.9
-    mem_gb: 47
-    lane: heavy
-    vision: false
-    context: 32768
-    # Fast but memory-bound: 41 GB weights + ~6 GB prefill at 38k tokens hits the 48 GB guard (measured
-    # 2026-10-20), so long agent sessions use Qwen3.8-27B; this one serves short coding tasks.
-    roles: [coder_fast]
   - id: qwen3.6-35b-a3b-8bit
     repo: lmstudio-community/Qwen3.6-35B-A3B-MLX-8bit
     revision: ea4ab1544e989b4fa38711453e0296cd7b03ac43
