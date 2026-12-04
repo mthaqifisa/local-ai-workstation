@@ -3,8 +3,9 @@ if failed too or requires captcha > use my chrome and ping me on telegram via to
 
 Agents use a visible Chrome window on the Mac with LAW's own profile (~/LAW/state/chrome-law), driven over the
 DevTools protocol on loopback. Chrome refuses remote debugging on the everyday profile, so this one is separate;
-sign-ins and solved CAPTCHAs stay in it. When a page shows a CAPTCHA the tab comes to the front, Tony sends the owner
-a screenshot, and the agent waits for the page to pass: the owner solves it, the agent never does.
+sign-ins and solved CAPTCHAs stay in it. When a page shows a CAPTCHA, Chrome Remote Desktop is checked (started only
+if it is not running) and Tony shows the owner the screen; then the CAPTCHA window comes to the front and Tony shows
+that. The agent waits for the page to pass: the owner solves it, the agent never does.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
+import subprocess
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -92,23 +95,85 @@ async def _captcha(page: Any) -> bool:
     return bool(CAPTCHA.search(await page.title()) or (len(text) < 3000 and CAPTCHA.search(text)))
 
 
-def ping_owner(paths: LawPaths, url: str, why: str, shot: Path | None) -> bool:
-    """Tony asks the owner to solve the CAPTCHA; at most one ping per site per PING_EVERY_S."""
-    from law import deliver
+REMOTE_LABEL = "org.chromium.chromoting"  # Chrome Remote Desktop's host, a launchd agent in the owner's session
+REMOTE_PROCESS = "remoting_me2me_host --host-config"
+REMOTE_START_WAIT_S = 20
 
-    host = urlparse(url).hostname or url
+
+def _run(cmd: list[str], timeout: int = 30) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+
+
+def remote_desktop_running() -> bool:
+    return _run(["pgrep", "-f", REMOTE_PROCESS]).returncode == 0
+
+
+def ensure_remote_desktop() -> str:
+    """Chrome Remote Desktop's host is running, so the owner can reach the Mac from their phone. Checked first and
+    started only when it is not (owner 2026-12-04). Returns what happened, in words for the owner."""
+    if remote_desktop_running():
+        return "Chrome Remote Desktop is already running"
+    if not Path("/Library/LaunchAgents", f"{REMOTE_LABEL}.plist").exists():
+        return "Chrome Remote Desktop is not installed on the Mac (remotedesktop.google.com/access sets it up)"
+    _run(["launchctl", "kickstart", f"gui/{os.getuid()}/{REMOTE_LABEL}"])
+    for _ in range(REMOTE_START_WAIT_S):
+        if remote_desktop_running():
+            return "Chrome Remote Desktop was not running: I started it"
+        time.sleep(1)
+    return "Chrome Remote Desktop was not running and did not start: please check it on the Mac"
+
+
+def screen(paths: LawPaths, name: str) -> Path | None:
+    """The Mac's whole screen, as the owner will see it over Chrome Remote Desktop."""
+    shot = paths.tmp / f"{name}-{int(time.time())}.png"
+    shot.parent.mkdir(parents=True, exist_ok=True)
+    ok = _run(["screencapture", "-x", str(shot)]).returncode == 0 and shot.exists()
+    return shot if ok else None
+
+
+def window_to_front() -> None:
+    """LAW's Chrome window in front of every other app (the owner's own Chrome included)."""
+    pid = _run(["pgrep", "-f", f"remote-debugging-port={CDP_PORT}"]).stdout.split()
+    if pid:
+        _run(["osascript", "-e", 'tell application "System Events" to set frontmost of '
+              f"(first process whose unix id is {pid[0]}) to true"])
+
+
+def due(host: str) -> bool:
+    """At most one hand-off per site per PING_EVERY_S, however many agents wait on it."""
     if time.monotonic() - _pinged.get(host, -PING_EVERY_S) < PING_EVERY_S:
         return False
     _pinged[host] = time.monotonic()
-    text = (f"🧩 An agent needs you: {host} shows a CAPTCHA{f' while {why}' if why else ''}.\n"
-            f"Please solve it in the LAW Chrome window on the Mac. The agent continues by itself once the page "
-            f"passes (it waits {WAIT_FOR_OWNER_S // 60} min, then uses other sources).\n{url}")
+    return True
+
+
+def tell_owner(paths: LawPaths, text: str, shot: Path | None) -> bool:
+    from law import deliver
+
     try:
         deliver.to_telegram(paths.env_file, [shot] if shot else [], text)
     except deliver.DeliveryError as exc:
-        log.warning("could not ping the owner about a CAPTCHA: %s", exc)
+        log.warning("could not message the owner: %s", exc)
         return False
     return True
+
+
+def ping_owner(paths: LawPaths, url: str, why: str) -> bool:
+    """Owner 2026-12-04: make sure Chrome Remote Desktop runs and show it, then bring the CAPTCHA window to the
+    front and show that: two Telegram messages from Tony, each with a screenshot of the Mac's screen."""
+    host = urlparse(url).hostname or url
+    if not due(host):
+        return False
+    remote = ensure_remote_desktop()
+    tell_owner(paths, f"🖥 {remote}. This is the Mac's screen now; a CAPTCHA window comes next.",
+               screen(paths, "remote-desktop"))
+    window_to_front()
+    time.sleep(1)  # the window redraws in front before the picture
+    return tell_owner(paths, (
+        f"🧩 An agent needs you: {host} shows a CAPTCHA{f' while {why}' if why else ''}.\n"
+        f"The LAW Chrome window with it is now in front on the Mac (screenshot). Solve it there, at the Mac or over "
+        f"Chrome Remote Desktop. The agent continues by itself once the page passes (it waits "
+        f"{WAIT_FOR_OWNER_S // 60} min, then uses other sources).\n{url}"), screen(paths, "captcha"))
 
 
 async def _open(paths: LawPaths, page: Any, url: str, why: str) -> None:
@@ -119,14 +184,8 @@ async def _open(paths: LawPaths, page: Any, url: str, why: str) -> None:
     await page.wait_for_timeout(SETTLE_MS)
     if not await _captcha(page):
         return
-    await page.bring_to_front()
-    shot = paths.tmp / f"captcha-{int(time.time())}.png"
-    shot.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        await page.screenshot(path=str(shot))
-    except Exception:  # the ping still goes out, without the picture
-        shot = None  # type: ignore[assignment]
-    await asyncio.to_thread(ping_owner, paths, url, why, shot)
+    await page.bring_to_front()  # the CAPTCHA tab in front within LAW's window
+    await asyncio.to_thread(ping_owner, paths, url, why)
     deadline = time.monotonic() + WAIT_FOR_OWNER_S
     while time.monotonic() < deadline:
         await asyncio.sleep(POLL_S)
