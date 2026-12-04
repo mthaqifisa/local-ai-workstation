@@ -15,6 +15,8 @@ from typing import Any
 
 import httpx
 
+from law import browser
+
 PAGE_CHARS = 12000  # of a page's text into the prompt: enough for the passage, not a whole site
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36"
 DROP = re.compile(r"(?is)<(script|style|noscript|svg|nav|footer|header)\b.*?</\1>")
@@ -43,7 +45,20 @@ FETCH_TOOL: dict[str, Any] = {
         }, "required": ["url"]},
     },
 }
-TOOLS = [SEARCH_TOOL, FETCH_TOOL]
+CRAWL_TOOL: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "crawl_site",
+        "description": ("Follow a website's own links from a start page (in a headless browser) and return the "
+                        "passages that mention `find`. Use it when the fact is on an official site but search does "
+                        "not find the page, or fetch_page shows only the start page."),
+        "parameters": {"type": "object", "properties": {
+            "url": {"type": "string", "description": "Start page, e.g. the official site's home or news page"},
+            "find": {"type": "string", "description": "Words the page you need contains"},
+        }, "required": ["url", "find"]},
+    },
+}
+TOOLS = [SEARCH_TOOL, FETCH_TOOL, CRAWL_TOOL]
 
 
 class SearchUnavailable(RuntimeError):
@@ -54,18 +69,30 @@ async def search(port: int, query: str, limit: int = 8) -> list[dict[str, Any]]:
     """SearXNG's results. With none and engines that failed, raise SearchUnavailable: from 2026-11-28 to 12-04 every
     engine was refused or suspended, the empty lists looked like "nothing found", and a reviewer failed correct
     iOS 26 facts as invented."""
-    async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.get(f"http://127.0.0.1:{port}/search", params={"q": query, "format": "json"})
-        r.raise_for_status()
-        body = r.json()
-    results = body.get("results", [])[:limit]
-    failed = [str(e[0]) for e in body.get("unresponsive_engines") or [] if e]
-    if not results and failed:
-        raise SearchUnavailable(f"web search is unavailable right now (engines failed: {', '.join(failed)}). "
-                                "This is not evidence that anything does not exist: treat the facts as unchecked, "
-                                "try fetch_page on an official site you know, or say they could not be verified.")
-    return [{"title": x.get("title", ""), "url": x.get("url", ""), "snippet": x.get("content", "")}
-            for x in results]
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            r = await client.get(f"http://127.0.0.1:{port}/search", params={"q": query, "format": "json"})
+            r.raise_for_status()
+            body = r.json()
+        failed = [str(e[0]) for e in body.get("unresponsive_engines") or [] if e]
+        reason = f"engines failed: {', '.join(failed)}"
+        results = body.get("results", [])[:limit]
+    except httpx.HTTPError as exc:  # LAW's SearXNG itself is down
+        failed, reason, results = ["searxng"], f"LAW's search service: {type(exc).__name__}", []
+    if results or not failed:
+        return [{"title": x.get("title", ""), "url": x.get("url", ""), "snippet": x.get("content", "")}
+                for x in results]
+    try:  # every engine failed: the same query on public search pages in a headless browser
+        hits = await browser.search(query, limit)
+    except Exception as exc:
+        reason += f"; headless browser: {type(exc).__name__}"
+        hits = []
+    if hits:
+        return hits
+    raise SearchUnavailable(f"web search is unavailable right now ({reason}; the headless browser found nothing "
+                            "either). This is not evidence that anything does not exist: treat the facts as "
+                            "unchecked, open an official site you know with fetch_page or crawl_site, or say they "
+                            "could not be verified.")
 
 
 def html_text(page: str) -> str:
@@ -104,23 +131,39 @@ async def pdf_text(data: bytes) -> str:
     return out.decode(errors="replace")
 
 
+THIN_PAGE = 300  # characters of text: a page this short is a script shell or a block page, not the article
+
+
 async def fetch(url: str, find: str = "") -> str:
+    """A page or PDF as text. A refused or failed request, or an HTML page with almost no text (built by
+    JavaScript), is read again in the headless browser."""
     if not re.match(r"https?://", url):
         return "error: give a full http(s) URL"
+    problem, where, text = "", url, ""
     try:
         async with httpx.AsyncClient(timeout=45, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
             r = await client.get(url)
+        where = str(r.url)
+        kind = r.headers.get("content-type", "")
+        if r.status_code >= 400:
+            problem = f"HTTP {r.status_code}"
+        elif "pdf" in kind or r.content[:5] == b"%PDF-":
+            text = await pdf_text(r.content)
+        elif "html" in kind or "xml" in kind or not kind:
+            text = html_text(r.text)
+            problem = "almost no text" if len(text) < THIN_PAGE else ""
+        else:
+            text = r.text
     except httpx.HTTPError as exc:
-        return f"error: could not open {url}: {exc}"
-    if r.status_code >= 400:
-        return f"error: {url} answered HTTP {r.status_code}"
-    kind = r.headers.get("content-type", "")
-    if "pdf" in kind or r.content[:5] == b"%PDF-":
-        text = await pdf_text(r.content)
-    elif "html" in kind or "xml" in kind or not kind:
-        text = html_text(r.text)
-    else:
-        text = r.text
+        problem = f"{type(exc).__name__}: {exc}"
+    if problem:
+        try:
+            text = await browser.render(url)
+        except browser.Blocked:
+            return browser.captcha_note(url)
+        except Exception as exc:
+            if not text:
+                return f"error: could not open {url} ({problem}; headless browser: {type(exc).__name__})"
     body = passages(text, find) if find else text[:PAGE_CHARS]
     more = "" if len(text) <= PAGE_CHARS or find else f"\n… ({len(text) - PAGE_CHARS} more characters: use find)"
-    return f"{r.url}\n\n{body}{more}"
+    return f"{where}\n\n{body}{more}"
