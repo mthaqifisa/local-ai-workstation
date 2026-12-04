@@ -278,6 +278,24 @@ LOWER = {"xhigh": "medium", "medium": "low", "low": "low", "off": "off"}
 
 AgentStarter = Callable[[dict[str, Any]], Awaitable[str]]
 
+# A model's memory ends at its training date. Gemma scored a correct design 1/5 for citing iOS 26 and WWDC26
+# ("hallucinated future versions") with the web tools offered and the rubric telling it to search first (2026-12-04):
+# a rule in the prompt is not enough, so a claim of invention or staleness made without a web lookup is sent back.
+STALE_CLAIM = re.compile(
+    r"hallucinat|fabricat|invent(?:ed|s)\b|made[- ]up|fictional|fictitious|non-?existent|do(?:es)? not exist|"
+    r"doesn'?t exist|don'?t exist|future (?:version|release|os|date|product|session)|not (?:yet )?been released|"
+    r"has not been released|outdated|out of date|no such (?:version|release|api|product)", re.IGNORECASE)
+WEB_TOOLS = {"web_search", "fetch_page"}
+VERIFY_NUDGE = ("You called something invented, non-existent, a future version or outdated, but you did not check "
+                "the web. Your knowledge ends at your training date and the world has moved on. Search each such "
+                "claim now with web_search (and fetch_page to confirm), keep only what the web supports, and give "
+                "your complete answer again in the same format.")
+
+
+def unchecked_staleness(text: str, used: set[str]) -> bool:
+    """The answer calls a fact invented or outdated and no web lookup backed that judgement."""
+    return not (used & WEB_TOOLS) and bool(STALE_CLAIM.search(text))
+
 
 async def answer(rt: Runtime, role: str, messages: list[dict[str, Any]], ctx: Context | None = None, *,
                  model: str | None = None, agents: AgentStarter | None = None,
@@ -292,7 +310,10 @@ async def answer(rt: Runtime, role: str, messages: list[dict[str, Any]], ctx: Co
     tools += [AGENT_TOOL, PROJECT_TOOL, REVISE_TOOL] if agents is not None else []
     tools += [SEND_FILE_TOOL, PROPOSE_TOOL] if files is not None else []
 
+    used: set[str] = set()
+
     async def run_tool(name: str, args: dict[str, Any]) -> str:
+        used.add(name)
         if name == "web_search":
             query = str(args.get("query", ""))
             if ctx is not None:
@@ -329,18 +350,26 @@ async def answer(rt: Runtime, role: str, messages: list[dict[str, Any]], ctx: Co
             return await agents({**args, "_tool": name})
         return f"error: unknown tool {name}"
 
-    async def ask_at(effort: str) -> str:
+    async def ask_at(effort: str, msgs: list[dict[str, Any]]) -> str:
         sampling = sampling_body(rt, model_id, effort)
         if tools:
-            return await chat_with_tools(rt.llm, model_id, messages, tools, run_tool, temperature=r.temperature,
+            return await chat_with_tools(rt.llm, model_id, msgs, tools, run_tool, temperature=r.temperature,
                                          reasoning=effort, on_thought=on_thought, extra=sampling)
-        return await rt.llm.chat(model_id, messages, temperature=r.temperature, reasoning=effort,
+        return await rt.llm.chat(model_id, msgs, temperature=r.temperature, reasoning=effort,
                                  on_thought=on_thought, extra=sampling)
 
-    try:
-        return await ask_at(r.reasoning)
-    except TruncatedError:
-        return await ask_at(LOWER[r.reasoning])
+    async def ask(msgs: list[dict[str, Any]]) -> str:
+        try:
+            return await ask_at(r.reasoning, msgs)
+        except TruncatedError:
+            return await ask_at(LOWER[r.reasoning], msgs)
+
+    text = await ask(messages)
+    if unchecked_staleness(text, used):  # called a fact invented from memory alone: check it once, then answer
+        if ctx is not None:
+            await ctx.progress(f"🌐 {role} called something invented or outdated unchecked; verifying on the web")
+        text = await ask([*messages, {"role": "assistant", "content": text}, {"role": "user", "content": VERIFY_NUDGE}])
+    return text
 
 
 def sampling_body(rt: Runtime, model_id: str, effort: str | None) -> dict[str, Any]:

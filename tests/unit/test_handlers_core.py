@@ -855,3 +855,67 @@ async def test_an_answer_beside_an_agent_is_reviewed_later_and_flagged(setup, mo
     late = [j for j in await store.history(20) if j.kind == "judge" and j.payload.get("late")]
     assert len(late) == 1 and late[0].status.terminal and late[0].result["verdict"]["score"] == 2
     assert sent and "scored 2/5" in sent[0] and "missing risk section" in sent[0]
+
+
+VERDICT_STALE = '{"score": 1, "issues": ["iOS 26 and WWDC26 are hallucinated future versions"], "summary": "x"}'
+VERDICT_OK = '{"score": 5, "issues": [], "summary": "iOS 26 is current (apple.com)"}'
+
+
+async def test_a_fact_called_invented_from_memory_is_checked_on_the_web_before_the_answer_counts(setup, monkeypatch):
+    """2026-12-04: Gemma, with the web tools offered and told to search, failed a correct design for citing iOS 26
+    as a 'hallucinated future version'. Such a claim without a lookup is sent back once to be verified."""
+    from law import web
+    from law.handlers.core import answer
+
+    rt, _, _ = setup
+    turns: list[list[dict]] = []
+
+    async def complete(body, on_thought=None):  # type: ignore[no-untyped-def]
+        turns.append(list(body["messages"]))
+        last = body["messages"][-1]
+        if len(turns) == 1:
+            return {"message": {"content": VERDICT_STALE}, "finish_reason": "stop"}
+        if last["role"] == "user":  # the nudge: now it searches
+            return {"message": {"content": "", "tool_calls": [{"id": "1", "function": {
+                "name": "web_search", "arguments": '{"query": "iOS 26 release"}'}}]}, "finish_reason": "tool_calls"}
+        return {"message": {"content": VERDICT_OK}, "finish_reason": "stop"}
+
+    async def search(port, query):  # type: ignore[no-untyped-def]
+        return [{"title": "iOS 26", "url": "https://www.apple.com/ios/", "snippet": "iOS 26 is available"}]
+
+    monkeypatch.setattr(web, "search", search)
+    rt.llm.complete = complete
+    assert await answer(rt, "reviewer", [{"role": "user", "content": "Score the RESPONSE"}]) == VERDICT_OK
+    assert "did not check the web" in turns[1][-1]["content"]
+
+
+async def test_a_staleness_claim_backed_by_a_search_is_not_sent_back(setup, monkeypatch):
+    from law import web
+    from law.handlers.core import answer
+
+    rt, _, _ = setup
+    turns: list[list[dict]] = []
+
+    async def complete(body, on_thought=None):  # type: ignore[no-untyped-def]
+        turns.append(list(body["messages"]))
+        if len(turns) == 1:
+            return {"message": {"content": "", "tool_calls": [{"id": "1", "function": {
+                "name": "web_search", "arguments": '{"query": "Foo 9"}'}}]}, "finish_reason": "tool_calls"}
+        return {"message": {"content": "Foo 9 does not exist: no source mentions it."}, "finish_reason": "stop"}
+
+    async def search(port, query):  # type: ignore[no-untyped-def]
+        return []
+
+    monkeypatch.setattr(web, "search", search)
+    rt.llm.complete = complete
+    assert "does not exist" in await answer(rt, "reviewer", [{"role": "user", "content": "check"}])
+    assert len(turns) == 2
+
+
+def test_only_claims_of_invention_or_staleness_trigger_the_check() -> None:
+    from law.handlers.core import unchecked_staleness
+
+    assert unchecked_staleness("References iOS 27, which does not exist.", set())
+    assert unchecked_staleness("These are fabricated WWDC sessions.", set())
+    assert not unchecked_staleness("These are fabricated WWDC sessions.", {"web_search"})
+    assert not unchecked_staleness('{"score": 5, "issues": [], "summary": "correct and complete"}', set())
