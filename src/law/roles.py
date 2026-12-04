@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Literal
 
@@ -16,7 +17,11 @@ SEARCH_NOTE = ("You have the web. Use it whenever a fact may have changed or you
                "`law search \"<query>\"` (LAW's own SearXNG) prints JSON results with title, url and snippet; without "
                "a shell, use the web_search tool. Prefer the official source (the regulator's, the agency's or the "
                "company's own site), then reputable news, and open the page (webfetch, curl or fetch_page) to confirm "
-               "the fact before you use it.")
+               "the fact before you use it.\n"
+               "Your built-in knowledge stops at your training date and the world has moved on since: newer releases, "
+               "versions, prices, laws and events exist that you have never seen. Treat what you remember as possibly "
+               "outdated. For anything that can change, the web is the source, not your memory. A fact you do not "
+               "recognise is not wrong because it is new to you: search it before you call it invented or outdated.")
 
 
 class Role(BaseModel):
@@ -37,8 +42,12 @@ class Roles(BaseModel):
     house_standard: str
     roles: dict[str, Role]
 
-    def system_prompt(self, name: str) -> str:
-        return f"{self.roles[name].prompt.strip()}\n\n{SEARCH_NOTE}\n\n{self.house_standard.strip()}"
+    def system_prompt(self, name: str, today: date | None = None) -> str:
+        """The role's prompt with the web note. `today` (live requests) states the date; rendered agent configs
+        outlive the day they are written, so they tell the agent to read the clock instead."""
+        when = (f"Today is {today:%A %d %B %Y}." if today else
+                "Run `date` for today's date; never assume the year from your training.")
+        return f"{self.roles[name].prompt.strip()}\n\n{SEARCH_NOTE} {when}\n\n{self.house_standard.strip()}"
 
     def get(self, name: str) -> Role:
         if name not in self.roles:
