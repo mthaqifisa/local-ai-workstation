@@ -124,7 +124,7 @@ def test_every_role_is_told_to_switch_to_the_browser_and_crawler_when_the_web_fa
     r = roles.load(Path(__file__).parents[2] / "settings" / "roles.yaml")
     for name in r.roles:
         prompt = r.system_prompt(name)
-        assert "law browse" in prompt and "law crawl" in prompt and "never try to get around it" in prompt, name
+        assert "law browse" in prompt and "law crawl" in prompt and "Never try to get around a CAPTCHA yourself" in prompt, name
     assert any(t["function"]["name"] == "crawl_site" for t in web.TOOLS)
 
 
