@@ -1,15 +1,17 @@
 {
- "stage": "E-enhance-v6.1",
- "task": "HabitSpend resumed on Qwen4 6-bit",
- "status": "in_progress",
- "next_step": "Watch HabitSpend H-22 via Tony (gate on the erased simulator; ticket time vs Qwen3.8 with ticket_stats.py). Reviewer bake-off (Gemma 4 26B-A4B, Nemotron 3.5 Lightning) awaits the owner's go.",
- "timestamp": "2026-12-05T04:39:11",
- "files_touched": [
-  "PROGRESS.md",
-  "progress.json"
- ],
- "commands": [
-  "xcrun simctl erase <iPhone 17 iOS 27.2>",
-  "/retry 4880d842c033 via Tony"
- ]
+  "stage": "E-enhance-v6.1",
+  "task": "Reviewer bake-off: Gemma 4 26B-A4B 8-bit, Nemotron 3.5 Lightning 30B-A3B 8-bit",
+  "status": "in_progress",
+  "next_step": "After the downloads and H-22's gate: judge_calibration then book_review_calibration for each candidate; compare with Gemma 4 31B under ADR-0033's rule; ADR-0036",
+  "timestamp": "2026-12-05T06:28:22+08:00",
+  "files_touched": [
+    "settings/registry.yaml",
+    "PROGRESS.md",
+    "progress.json"
+  ],
+  "commands": [
+    "law install --only models",
+    "scripts/judge_calibration.py run --judge <id> --repeats 3",
+    "scripts/book_review_calibration.py run --model <id>"
+  ]
 }
