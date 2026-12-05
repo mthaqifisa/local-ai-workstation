@@ -924,7 +924,7 @@ async def test_law_runs_the_gate_once_and_a_cut_short_qa_still_counts(
     done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
     assert gate_runs == 1 and "LAW already ran qa/run_all.sh" in prompts[0]
     assert "it passed" in prompts[0] and "Executed 84 tests" in prompts[0] and "qa/results.md" in prompts[0]
-    assert done.result["review"]["qa"]["tested"] == ["Add a habit and check in: pass"] * 2
+    assert done.result["review"]["qa"]["tested"] == ["Add a habit and check in: pass"]  # taken at once, no rerun
 
 
 def test_qa_results_and_gate_summary() -> None:
@@ -985,3 +985,15 @@ def test_qa_results_read_lines_and_table_rows(tmp_path: Path) -> None:
         "# QA\n\nF-2 Streaks: pass - StreakTests\n\n| Req ID | Feature | Status | Evidence |\n|---|---|---|---|\n"
         "| F-1 | Create a habit | PASS | qa_f1.log |\n| F-4 | Expenses | FAIL | qa_f4.log |\n")
     assert tasks.qa_results(tmp_path) == ["F-2 Streaks: pass", "F-1 Create a habit: pass", "F-4 Expenses: fail"]
+
+
+def test_a_qa_report_in_its_own_shape_takes_the_results_file(tmp_path: Path) -> None:
+    """Seen 2026-12-06: QA tested all 13 requirements, wrote them to qa/results.md, and ended with
+    {"status": "completed", "results": {...}} instead of a `tested` list; LAW threw the round away."""
+    from law.handlers import tasks
+
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "results.md").write_text("| F-1 | Create a habit | PASS | log |\n")
+    reply = 'All verified.\n```json\n{"status": "completed", "results": {"requirements_verified": 1}}\n```'
+    report = tasks.qa_report(reply, tmp_path)
+    assert report["tested"] == ["F-1 Create a habit: pass"] and report["status"] == "completed"
