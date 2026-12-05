@@ -735,6 +735,9 @@ RUN_CHECKS_NUDGE = ("You have changed many files without running the build or te
 CODE_FILE = re.compile(r"\.(?:java|kt|kts|scala|ts|tsx|js|jsx|mjs|cjs|py|go|swift|rb|cs|php|rs|sql|vue|svelte)\b")
 QA_CODE_NUDGE = ("QA tests the product, not the code: do not read or search the source. Use the requirements, the "
                  "README and the running product (browser, HTTP API, commands), and report what a user sees.")
+# QA runs its checks into a log, as the coder does (seen 2026-12-05: HabitSpend's QA ran the full xcodebuild suite onto
+# the screen; each run put 10-18K tokens into the 28K-token QA model, which compacted and ran the suite again, three
+# times in an hour with no bug filed).
 QA_TASK = """Test {name} version {version}, the product in {folder}, as an independent user would.
 
 Requirements: {folder}/.law/PROMPT.md (the brief), {folder}/{spec_file} (its acceptance criteria) and every feature
@@ -757,6 +760,9 @@ The bug list is {folder}/.law/BUGS.md (statuses: open, fixed, verified, reopened
 3. Keep the pack: save every check you ran as a script in {folder}/qa/ (named after the requirement or the bug it
    covers) and keep {folder}/qa/README.md saying how to run them all with one command. Checks drive the running
    product only (browser, HTTP, commands), never the source.
+Run every test command or check into a log, never onto the screen: `<command> > $TMPDIR/qa.log 2>&1; echo rc=$?;
+tail -n 30 $TMPDIR/qa.log`, then search the log (`rg -n "error|fail" $TMPDIR/qa.log | head -40`) instead of reading
+all of it. A full test run's output fills your memory and you lose your place.
 4. Reply with JSON only: {{"tested": ["<requirement>: pass|fail"], "summary": "<one sentence>"}}"""
 
 
