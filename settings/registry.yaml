@@ -113,35 +113,6 @@ llm_models:
     roles: [doc_judge]
     sampling:  # generation_config.json of the release: temperature 1.0, sampling on, no top-p or top-k cut
       thinking: {temperature: 1.0, top_p: 1.0, top_k: 0}
-  - id: gemma-4-26b-a4b-8bit
-    repo: mlx-community/gemma-4-26b-a4b-it-8bit
-    revision: 33c6d23798a0af159529890f79329206dbfbd73c
-    license: apache-2.0
-    disk_gb: 28.0
-    mem_gb: 34
-    lane: heavy
-    vision: false
-    # Candidate reviewer (owner 2026-12-05, after ADR-0035): Gemma 4's 26B-A4B MoE, same family as the reviewer,
-    # 4B active so it should read long chapters faster. No QAT 8-bit MLX build exists (only q4_0), so the plain 8-bit.
-    # No role until scripts/judge_calibration.py and scripts/book_review_calibration.py show it is at least as good.
-    context: 28672
-    roles: []
-    sampling:  # generation_config.json of the release
-      thinking: {temperature: 1.0, top_p: 0.95, top_k: 64}
-  - id: nemotron-3.5-lightning-30b-a3b-8bit
-    repo: mlx-community/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-8bit
-    revision: 881a85f9e84dac5ab1a61d4493739b5ef67efeaa
-    license: openmdw-1.1
-    disk_gb: 33.6
-    mem_gb: 40
-    lane: heavy
-    vision: false
-    # Candidate reviewer (owner 2026-12-05): NVIDIA's hybrid Mamba-MoE, another family than Qwen and Gemma (ADR-0007).
-    # No role until scripts/judge_calibration.py and scripts/book_review_calibration.py show it is at least as good.
-    context: 65536
-    roles: []
-    sampling:  # generation_config.json of the release
-      thinking: {temperature: 1.0, top_p: 0.95, top_k: 0}
   - id: qwen3-embedding-4b
     repo: mlx-community/Qwen3-Embedding-4B-4bit-DWQ
     revision: b5d88f1fe49b50d2ac01b4692ca2d387f14f9c72
