@@ -852,3 +852,33 @@ async def test_a_looping_reviewer_is_told_at_once_and_the_owner_gets_a_lead_note
     [draft] = lead.Leads(rt.paths).all()  # the lead had no better note: LAW's own goes to the owner
     assert draft.ticket == "review (proposal.fixrules)" and draft.note == tasks.LOOP_NOTE
     assert "going round in circles" in draft.diagnosis and "step review (proposal.fixrules)" in lead.message(draft)
+
+
+async def test_qa_searches_a_spec_too_big_for_its_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-12-05: HabitSpend's QA read the 24,755-word proposal.md whole on the 28K-token QA model, compacted
+    and re-read it every 4-5 minutes without testing. A code project's QA gets the same heading map and refusal."""
+    from law.handlers import tasks
+
+    out = tmp_path / "docs" / "proposal"
+    out.mkdir(parents=True)
+    (out / "proposal.md").write_text("# 1. Summary\n\n" + "word " * 9000 + "\n## 1.1 Acceptance\n\nText.\n")
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "README.md").write_text("bash qa/run_all.sh\n")
+    (tmp_path / "qa" / "run_all.sh").write_text("true\n")
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        seen.append((cmd[-1], kw["env"]))
+        return '{"type": "text", "part": {"type": "text", "text": "{\\"tested\\": [\\"home: pass\\"], \\"summary\\": \\"ok\\"}"}}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    rt = _review_rt(tmp_path)
+    rt.reg.model = lambda mid: SimpleNamespace(context=28672)
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "coder", "project": "app", "qa_only": True,
+               "rubric_ref": "project.review", "version": 1, "spec_args": {"name": "App", "version": 1},
+               "_carry": {}}
+    await tasks.make_handlers(rt)["task_review"](_ctx(payload))
+    prompt, env = seen[0]
+    assert "will not open docs/proposal/proposal.md whole" in prompt and "## 1.1 Acceptance" in prompt
+    rule = json.loads(env["OPENCODE_CONFIG_CONTENT"])["agent"]["qa"]["permission"]
+    assert rule["read"]["*docs/proposal/proposal.md"] == "deny"

@@ -1,17 +1,19 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Dashboard finish time during a first QA round",
+  "task": "Code-project QA searches a spec too big for its memory",
   "status": "done",
   "next_step": "Monitor HabitSpend QA round 1 and Tony every 30 min",
-  "timestamp": "2026-12-05T18:32:43+08:00",
+  "timestamp": "2026-12-05T19:01:09+08:00",
   "files_touched": [
-    "src/law/board.py",
-    "tests/unit/test_board.py",
+    "src/law/handlers/tasks.py",
+    "tests/unit/test_qa.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
     "pytest -q tests",
-    "law services restart api"
+    "Tony: /cancel 9592658ba088",
+    "law services restart worker",
+    "Tony: /retry 4880d842c033"
   ]
 }
