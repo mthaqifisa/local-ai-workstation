@@ -1017,6 +1017,19 @@ ESTIMATE_DUE = ("In .law/BUGS.md, end the title line (the line under the heading
                 "in m or h (e.g. [est 15m], [est 1.5h]). Change nothing else in the file, then reply: done.")
 QA_NO_REPORT = ("\n\nAn earlier QA session ended without its report, so nothing was verified. Work through the steps "
                 "above in order, and end with the JSON report.")
+# LAW runs the project's gate once per QA round and hands QA its log (seen 2026-12-05: HabitSpend's QA reran the
+# 10-minute xcodebuild suite 5-8 times a round on the 28K-token QA model, compacted each time and ended two rounds
+# without a report). QA also writes each result to a file as it goes, so a session that ends early still counts.
+QA_GATE = ("\n\nLAW already ran the project's whole gate for this round (.law/check.sh: the build and the full test "
+           "suite): {result}. Its log: {log}. Do not run .law/check.sh or the full test suite again in this round, "
+           "and skip any step of the regression pack that only reruns them: each run takes minutes and fills your "
+           "memory. Search that log (`rg -n \"error|fail\" {log} | head -40`) and run only single tests or your own "
+           "checks for what you test. A gate failure is a bug.")
+QA_RESULTS = "qa/results.md"
+QA_RESULTS_NOTE = ("\n\nAs you finish each requirement, append one line to {folder}/" + QA_RESULTS + ": "
+                   "`<requirement>: pass|fail - <evidence>`. Your memory may be cut short; this file keeps what you "
+                   "verified.")
+RESULT_LINE = re.compile(r"^\s*[-*]?\s*(.+?):\s*(pass|fail)\b", re.IGNORECASE)
 NO_EVIDENCE = ("QA evidence missing: {what}. Nothing here proves the product works; run QA again and read why the "
                "session ended early.")
 DESIGN_TASK = """Check how {name} version {version}, the running product in {folder}, looks against its design: you
@@ -1057,7 +1070,27 @@ def json_report(reply: str) -> dict[str, Any]:
 
 
 def qa_pack_kept(folder: Path) -> bool:
-    return any(f.is_file() and f.name != "README.md" for f in (folder / "qa").rglob("*"))
+    results = folder / QA_RESULTS  # QA's results, written each round, are not a check
+    return any(f.is_file() and f.name != "README.md" and f != results for f in (folder / "qa").rglob("*"))
+
+
+def qa_results(folder: Path) -> list[str]:
+    """The results QA wrote to its file this round (`<requirement>: pass|fail`)."""
+    try:
+        text = (folder / QA_RESULTS).read_text(errors="replace")
+    except OSError:
+        return []
+    return [f"{m.group(1).strip()}: {m.group(2).lower()}" for line in text.splitlines()
+            if (m := RESULT_LINE.match(line))]
+
+
+def gate_summary(output: str, rc: int, limit: int = 30) -> str:
+    """The gate's result for QA: its exit code and the lines that say what failed or how many tests ran."""
+    keep = [line.strip() for line in output.splitlines()
+            if re.search(r"(?i)\b(failed|error:|executed \d+ tests?|tests? (passed|failed)|FAIL|PASS:)", line)
+            and "debugger version" not in line]
+    head = "it passed" if rc == 0 else f"it FAILED (exit {rc})"
+    return head + (": " + " | ".join(keep[-limit:]) if keep else "")
 
 
 def reads_product_code(summary: str, project: Path) -> bool:
@@ -1881,6 +1914,24 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         # Open tickets left: ask the worker for one more build stage if the pipeline has none left (ADR-0021).
         return Done({"answer": text, "dir": str(folder), "_again": next_ticket(folder, version) is not None})
 
+    async def _qa_gate(ctx: Context, folder: Path) -> str:
+        """Run the project's gate once for the QA round into a log; the note that tells QA where it is."""
+        if not (folder / CHECK_SCRIPT).is_file():
+            return ""
+        await ctx.progress(f"🔍 LAW runs {CHECK_SCRIPT} once for QA")
+        log = rt.paths.tmp / f"qa-gate-{folder.name}.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        env = {**agent_env(rt, "qa"), **project_env(folder)}
+        try:
+            output, rc = await run_cmd(ctx, ["bash", CHECK_SCRIPT], cwd=folder, env=env, timeout_s=CHECK_TIMEOUT_S,
+                                       progress_every=10**9), 0
+        except Fatal as exc:
+            output, rc = str(exc), 1
+        except TimeoutError:
+            output, rc = f"{CHECK_SCRIPT} did not finish within {CHECK_TIMEOUT_S // 60} minutes", 1
+        log.write_text(output)
+        return QA_GATE.format(result=gate_summary(output, rc), log=display(log))
+
     async def _qa_round(ctx: Context, p: dict[str, Any]) -> dict[str, Any]:
         """Black-box QA of a project: a fresh session of the QA role (another model than the coder) tests the
         running product against the requirements and keeps .law/BUGS.md; the unresolved bugs go to the fix stage."""
@@ -1904,12 +1955,18 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if big:
             deny, note = big_doc_read(folder, big)
             task += note
+        task += await _qa_gate(ctx, folder) + QA_RESULTS_NOTE.format(folder=folder)
+        (folder / QA_RESULTS).parent.mkdir(parents=True, exist_ok=True)
+        (folder / QA_RESULTS).write_text(f"# QA results, round of {time.strftime('%Y-%m-%d %H:%M')}\n\n")
         reply = await _reviewer(ctx, "qa", task, folder, deny_read=deny)
         report = json_report(reply)
         if not report.get("tested"):  # seen 2026-10-29: a session stopped mid-sentence and counted as "no bugs", 5/5
             await ctx.progress("🧪 QA ended without a report: testing again")
             reply = await _reviewer(ctx, "qa", task + QA_NO_REPORT, folder, deny_read=deny)
             report = json_report(reply)
+        if not report.get("tested") and (written := qa_results(folder)):
+            await ctx.progress(f"🧪 QA's report comes from {QA_RESULTS}: {len(written)} results")
+            report = {**report, "tested": written, "summary": report.get("summary") or f"from {QA_RESULTS}"}
         missing = [] if report.get("tested") else ["no test results"]
         if not qa_pack_kept(folder):
             missing.append("no regression checks in qa/")

@@ -890,3 +890,44 @@ def test_qa_runs_its_checks_into_a_log() -> None:
 
     task = tasks.QA_TASK.format(name="App", version=1, folder="/x", spec_file="docs/proposal/proposal.md", now="t")
     assert "> $TMPDIR/qa.log 2>&1" in task and "never onto the screen" in task
+
+
+async def test_law_runs_the_gate_once_and_a_cut_short_qa_still_counts(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-12-05: HabitSpend's QA reran the 10-minute suite 5-8 times a round, compacted and ended two rounds
+    without a report. LAW now runs the gate once and hands QA the log; results QA wrote to qa/results.md count."""
+    from law.handlers import tasks
+
+    (tmp_path / ".law").mkdir()
+    (tmp_path / ".law" / "check.sh").write_text("true\n")
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "run_all.sh").write_text("true\n")
+    prompts: list[str] = []
+    gate_runs = 0
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        nonlocal gate_runs
+        if cmd[:2] == ["bash", ".law/check.sh"]:
+            gate_runs += 1
+            return "Test Suite 'All tests' passed\nExecuted 84 tests, with 0 failures\n"
+        prompts.append(cmd[-1])
+        with (tmp_path / "qa" / "results.md").open("a") as f:
+            f.write("- Add a habit and check in: pass - UI test log line 40\n")
+        return '{"type": "text", "part": {"type": "text", "text": "still testing the expenses flow"}}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "coder", "project": "app", "qa_only": True,
+               "rubric_ref": "project.review", "version": 1, "spec_args": {"name": "App", "version": 1},
+               "_carry": {}}
+    done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
+    assert gate_runs == 1 and "LAW already ran the project's whole gate" in prompts[0]
+    assert "it passed" in prompts[0] and "Executed 84 tests" in prompts[0] and "qa/results.md" in prompts[0]
+    assert done.result["review"]["qa"]["tested"] == ["Add a habit and check in: pass"] * 2
+
+
+def test_qa_results_and_gate_summary() -> None:
+    from law.handlers import tasks
+
+    out = "noise\nTest Case '-[A testB]' failed (1.0 seconds).\nExecuted 9 tests, with 1 failure\ndebugger version error:"
+    assert tasks.gate_summary(out, 65).startswith("it FAILED (exit 65): Test Case")
+    assert "debugger" not in tasks.gate_summary(out, 65)
