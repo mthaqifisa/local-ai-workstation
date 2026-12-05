@@ -1,9 +1,9 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "QA: a session that stops on its plan goes on in the same session",
-  "status": "in_progress",
-  "next_step": "Watch fix round 2 and QA round 3 (on the new code)",
-  "timestamp": "2026-12-06T01:49:06+08:00",
+  "task": "QA results file: read Markdown tables too",
+  "status": "done",
+  "next_step": "Watch QA round 3 to its report",
+  "timestamp": "2026-12-06T02:48:40+08:00",
   "files_touched": [
     "src/law/handlers/tasks.py",
     "tests/unit/test_qa.py",

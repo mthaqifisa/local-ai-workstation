@@ -974,3 +974,14 @@ async def test_qa_that_stops_on_its_plan_goes_on_in_the_same_session(
     done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
     assert done.result["review"]["qa"]["tested"] == ["F-1: pass"]
     assert calls[1][calls[1].index("--session") + 1] == "ses_qa1" and calls[1][-1] == tasks.QA_CONTINUE
+
+
+def test_qa_results_read_lines_and_table_rows(tmp_path: Path) -> None:
+    """Seen 2026-12-06: QA wrote its results as a Markdown table, not `<requirement>: pass` lines."""
+    from law.handlers import tasks
+
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "results.md").write_text(
+        "# QA\n\nF-2 Streaks: pass - StreakTests\n\n| Req ID | Feature | Status | Evidence |\n|---|---|---|---|\n"
+        "| F-1 | Create a habit | PASS | qa_f1.log |\n| F-4 | Expenses | FAIL | qa_f4.log |\n")
+    assert tasks.qa_results(tmp_path) == ["F-2 Streaks: pass", "F-1 Create a habit: pass", "F-4 Expenses: fail"]
