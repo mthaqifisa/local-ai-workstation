@@ -1,16 +1,12 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "QA report in its own shape: take the results file",
-  "status": "in_progress",
-  "next_step": "When no test run is active: Tony /cancel the QA step, restart worker, /retry 4880d842c033; watch round 3 report",
-  "timestamp": "2026-12-06T03:31:27+08:00",
+  "task": "HabitSpend v2 hand-over delivered",
+  "status": "done",
+  "next_step": "Owner verifies HabitSpend build v2 (go/no go); keep monitoring every 30 min",
+  "timestamp": "2026-12-06T05:17:40+08:00",
   "files_touched": [
-    "src/law/handlers/tasks.py",
-    "tests/unit/test_qa.py",
     "PROGRESS.md",
     "progress.json"
   ],
-  "commands": [
-    "pytest -q tests"
-  ]
+  "commands": []
 }
