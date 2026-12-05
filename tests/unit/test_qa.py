@@ -882,3 +882,11 @@ async def test_qa_searches_a_spec_too_big_for_its_memory(tmp_path: Path, monkeyp
     assert "will not open docs/proposal/proposal.md whole" in prompt and "## 1.1 Acceptance" in prompt
     rule = json.loads(env["OPENCODE_CONFIG_CONTENT"])["agent"]["qa"]["permission"]
     assert rule["read"]["*docs/proposal/proposal.md"] == "deny"
+
+
+def test_qa_runs_its_checks_into_a_log() -> None:
+    """Seen 2026-12-05: QA ran the full test suite onto the screen, filled its 28K context and ran it again."""
+    from law.handlers import tasks
+
+    task = tasks.QA_TASK.format(name="App", version=1, folder="/x", spec_file="docs/proposal/proposal.md", now="t")
+    assert "> $TMPDIR/qa.log 2>&1" in task and "never onto the screen" in task

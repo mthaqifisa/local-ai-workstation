@@ -1,9 +1,9 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Code-project QA searches a spec too big for its memory",
+  "task": "QA runs its checks into a log",
   "status": "done",
   "next_step": "Monitor HabitSpend QA round 1 and Tony every 30 min",
-  "timestamp": "2026-12-05T19:01:09+08:00",
+  "timestamp": "2026-12-05T19:52:49+08:00",
   "files_touched": [
     "src/law/handlers/tasks.py",
     "tests/unit/test_qa.py",
@@ -12,7 +12,7 @@
   ],
   "commands": [
     "pytest -q tests",
-    "Tony: /cancel 9592658ba088",
+    "Tony: /cancel 4c70b371649a",
     "law services restart worker",
     "Tony: /retry 4880d842c033"
   ]
