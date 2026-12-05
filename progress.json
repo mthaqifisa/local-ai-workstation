@@ -1,12 +1,22 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "HabitSpend v2 hand-over delivered",
+  "task": "Kill a stopped command's process group; drop hostless search results",
   "status": "done",
-  "next_step": "Owner verifies HabitSpend build v2 (go/no go); keep monitoring every 30 min",
-  "timestamp": "2026-12-06T05:17:40+08:00",
+  "next_step": "Owner verifies HabitSpend build v2; keep monitoring every 30 min",
+  "timestamp": "2026-12-06T06:58:35+08:00",
   "files_touched": [
+    "src/law/handlers/base.py",
+    "src/law/web.py",
+    "tests/unit/test_run_cmd_group.py",
+    "tests/unit/test_web.py",
     "PROGRESS.md",
     "progress.json"
   ],
-  "commands": []
+  "commands": [
+    "pytest -q tests",
+    "law install",
+    "law services restart worker",
+    "law services restart api",
+    "Tony: /search ..."
+  ]
 }

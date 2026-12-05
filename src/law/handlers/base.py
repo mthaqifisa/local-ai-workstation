@@ -57,6 +57,20 @@ class Steered(Exception):
 MAX_LINE_BYTES = 64 * 1024 * 1024
 
 
+def kill_group(pid: int) -> None:
+    """Kill a process started in its own session and everything in its process group."""
+    import os
+    import signal
+
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    except PermissionError:  # not a group leader we own: the process alone
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL)
+
+
 async def run_cmd(ctx: Context, cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None,
                   timeout_s: float = 3600, progress_every: int = 20,
                   describe: Callable[[str], str | None] | None = None,
@@ -73,9 +87,15 @@ async def run_cmd(ctx: Context, cmd: list[str], *, cwd: Path | None = None, env:
     import os
     import time
 
+    # Its own process group, so stopping it stops what it started too (seen 2026-12-05: a cancelled QA session's
+    # `bash .law/check.sh` and xcodebuild ran on for 10 minutes and crashed the next run on the same simulator).
     proc = await asyncio.create_subprocess_exec(
         *cmd, cwd=cwd, env={**os.environ, **(env or {})},
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, limit=MAX_LINE_BYTES)
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, limit=MAX_LINE_BYTES,
+        start_new_session=True)
+
+    def kill() -> None:
+        kill_group(proc.pid)
     lines: list[str] = []
     last_work = last_any = time.monotonic()
     stalled = False
@@ -97,7 +117,7 @@ async def run_cmd(ctx: Context, cmd: list[str], *, cwd: Path | None = None, env:
                     if steer is not None and steered is None and (message := steer(summary)):
                         steered = message
                         with contextlib.suppress(ProcessLookupError):
-                            proc.kill()
+                            kill()
             else:
                 last_any = time.monotonic()
                 if len(lines) % progress_every == 0:
@@ -106,7 +126,7 @@ async def run_cmd(ctx: Context, cmd: list[str], *, cwd: Path | None = None, env:
     async def watch_cancel() -> None:
         await ctx.cancel_event.wait()
         with contextlib.suppress(ProcessLookupError):
-            proc.kill()
+            kill()
 
     async def watch_stall() -> None:
         nonlocal stalled, last_work
@@ -132,7 +152,7 @@ async def run_cmd(ctx: Context, cmd: list[str], *, cwd: Path | None = None, env:
                     continue
             stalled = True
             with contextlib.suppress(ProcessLookupError):
-                proc.kill()
+                kill()
             return
 
     canceller = asyncio.create_task(watch_cancel())
@@ -145,7 +165,7 @@ async def run_cmd(ctx: Context, cmd: list[str], *, cwd: Path | None = None, env:
             staller.cancel()
         if proc.returncode is None:  # timeout, cancel or a reader error: never leave the child running
             with contextlib.suppress(ProcessLookupError):
-                proc.kill()
+                kill()
             await proc.wait()
     if ctx.cancel_event.is_set():
         raise Cancelled()

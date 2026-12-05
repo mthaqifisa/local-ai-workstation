@@ -58,3 +58,11 @@ async def test_a_search_that_simply_finds_nothing_is_an_empty_list(monkeypatch) 
     _searx(monkeypatch, {"results": [{"title": "iOS 27", "url": "https://apple.com", "content": "x"}],
                          "unresponsive_engines": [["google cse", "too many requests"]]})
     assert (await web.search(8888, "iOS 27"))[0]["url"] == "https://apple.com"
+
+
+async def test_results_without_a_host_are_dropped_before_the_limit(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """2026-12-06: SearXNG's Brave engine returned `http:///go/v1/...` links for half the results."""
+    dead = [{"title": f"dead {n}", "url": f"http:///go/v1/AYE2{n}", "content": ""} for n in range(3)]
+    live = [{"title": f"live {n}", "url": f"https://example.org/{n}", "content": ""} for n in range(3)]
+    _searx(monkeypatch, {"results": [*dead, *live], "unresponsive_engines": []})
+    assert [r["url"] for r in await web.search(8888, "q", limit=2)] == ["https://example.org/0", "https://example.org/1"]
