@@ -1020,12 +1020,19 @@ QA_NO_REPORT = ("\n\nAn earlier QA session ended without its report, so nothing 
 # LAW runs the project's gate once per QA round and hands QA its log (seen 2026-12-05: HabitSpend's QA reran the
 # 10-minute xcodebuild suite 5-8 times a round on the 28K-token QA model, compacted each time and ended two rounds
 # without a report). QA also writes each result to a file as it goes, so a session that ends early still counts.
-QA_GATE = ("\n\nLAW already ran the project's whole gate for this round (.law/check.sh: the build and the full test "
-           "suite): {result}. Its log: {log}. Do not run .law/check.sh or the full test suite again in this round, "
-           "and skip any step of the regression pack that only reruns them: each run takes minutes and fills your "
-           "memory. Search that log (`rg -n \"error|fail\" {log} | head -40`) and run only single tests or your own "
-           "checks for what you test. A gate failure is a bug.")
+QA_GATE = ("\n\nLAW already ran {what} for this round: {result}. Its log: {log}. Step 0 is done: do not run "
+           ".law/check.sh, the regression pack or the full test suite again in this round (each run takes minutes and "
+           "fills your memory; LAW stops such a run). Search that log (`rg -n \"error|fail\" {log} | head -40`) and "
+           "run only single tests (one test class at a time) or your own checks for what you test. A failure in it is "
+           "a bug.")
+# The commands that rerun what LAW ran for the round: the gate, a regression pack, a whole-suite test run.
+QA_RERUN = re.compile(r"^▶ running .*(?:\.law/check\.sh|qa/run_all\.sh|xcodebuild test(?!.*-only-testing))")
+QA_RERUN_NUDGE = ("Stop: LAW already ran the gate and the regression pack for this round, and their log is in your "
+                  "task. Do not run them or the full test suite again. Search that log, run single test classes "
+                  "(-only-testing) or your own checks, write each result to qa/results.md, and finish with the JSON "
+                  "report.")
 QA_RESULTS = "qa/results.md"
+QA_PACK = "qa/run_all.sh"  # the pack's one command, as LAW's QA brief asks for it
 QA_RESULTS_NOTE = ("\n\nAs you finish each requirement, append one line to {folder}/" + QA_RESULTS + ": "
                    "`<requirement>: pass|fail - <evidence>`. Your memory may be cut short; this file keeps what you "
                    "verified.")
@@ -1404,6 +1411,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 return OWNER_NOTE.format(note=note)
             if role == "qa" and reads_product_code(summary, workdir):
                 return QA_CODE_NUDGE
+            if role == "qa" and "LAW already ran" in prompt and QA_RERUN.match(summary):
+                return QA_RERUN_NUDGE
             if not told_law and reads_law_internals(summary, rt.paths.repo, rt.paths.home):
                 told_law = True
                 from law.handlers.project import law_services
@@ -1541,6 +1550,11 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 if exc.message == QA_CODE_NUDGE and sid is not None and qa_reminders < 3:
                     qa_reminders += 1
                     await ctx.progress("⚠️ QA started reading the source: back to testing the product")
+                    cmd = [*base, "--session", sid, exc.message]
+                    continue
+                if exc.message == QA_RERUN_NUDGE and sid is not None and qa_reminders < 3:
+                    qa_reminders += 1
+                    await ctx.progress("⚠️ QA started the whole test run again: LAW ran it for this round")
                     cmd = [*base, "--session", sid, exc.message]
                     continue
                 if exc.message == SHELL_WRITE_NUDGE and sid is not None:  # a reminder of the house standard
@@ -1916,21 +1930,32 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
 
     async def _qa_gate(ctx: Context, folder: Path) -> str:
         """Run the project's gate once for the QA round into a log; the note that tells QA where it is."""
-        if not (folder / CHECK_SCRIPT).is_file():
+        pack = folder / QA_PACK
+        has_gate = (folder / CHECK_SCRIPT).is_file()
+        runs = [[CHECK_SCRIPT]] if has_gate else []
+        if pack.is_file():  # a pack that runs the gate itself replaces it; else both run
+            runs = [[QA_PACK]] if CHECK_SCRIPT in pack.read_text(errors="replace") else [*runs, [QA_PACK]]
+        if not runs:
             return ""
-        await ctx.progress(f"🔍 LAW runs {CHECK_SCRIPT} once for QA")
+        what = " and ".join(f"{r[0]}" for r in runs)
+        await ctx.progress(f"🔍 LAW runs {what} once for QA")
         log = rt.paths.tmp / f"qa-gate-{folder.name}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         env = {**agent_env(rt, "qa"), **project_env(folder)}
-        try:
-            output, rc = await run_cmd(ctx, ["bash", CHECK_SCRIPT], cwd=folder, env=env, timeout_s=CHECK_TIMEOUT_S,
-                                       progress_every=10**9), 0
-        except Fatal as exc:
-            output, rc = str(exc), 1
-        except TimeoutError:
-            output, rc = f"{CHECK_SCRIPT} did not finish within {CHECK_TIMEOUT_S // 60} minutes", 1
+        outputs, rc = [], 0
+        for r in runs:
+            try:
+                outputs.append(await run_cmd(ctx, ["bash", *r], cwd=folder, env=env, timeout_s=CHECK_TIMEOUT_S * 2,
+                                             progress_every=10**9))
+            except Fatal as exc:
+                outputs.append(str(exc))
+                rc = 1
+            except TimeoutError:
+                outputs.append(f"{r[0]} did not finish within {CHECK_TIMEOUT_S * 2 // 60} minutes")
+                rc = 1
+        output = "\n".join(outputs)
         log.write_text(output)
-        return QA_GATE.format(result=gate_summary(output, rc), log=display(log))
+        return QA_GATE.format(what=what, result=gate_summary(output, rc), log=display(log))
 
     async def _qa_round(ctx: Context, p: dict[str, Any]) -> dict[str, Any]:
         """Black-box QA of a project: a fresh session of the QA role (another model than the coder) tests the
