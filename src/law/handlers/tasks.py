@@ -1089,6 +1089,16 @@ def qa_pack_kept(folder: Path) -> bool:
     return any(f.is_file() and f.name != "README.md" and f != results for f in (folder / "qa").rglob("*"))
 
 
+def qa_report(reply: str, folder: Path) -> dict[str, Any]:
+    """QA's JSON report; when it has no `tested` list (seen 2026-12-06: QA ended with its own JSON shape,
+    {"status": "completed", "results": {"requirements_verified": 13, ...}}), the results it wrote to its file."""
+    report = json_report(reply)
+    if not report.get("tested") and (written := qa_results(folder)):
+        summary = report.get("summary") or f"{len(written)} results from {QA_RESULTS}"
+        report = {**report, "tested": written, "summary": summary}
+    return report
+
+
 def qa_results(folder: Path) -> list[str]:
     """The results QA wrote to its file this round (`<requirement>: pass|fail`)."""
     try:
@@ -2002,20 +2012,19 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         (folder / QA_RESULTS).write_text(f"# QA results, round of {time.strftime('%Y-%m-%d %H:%M')}\n\n")
         ran: list[str] = []
         reply = await _reviewer(ctx, "qa", task, folder, deny_read=deny, sessions=ran)
-        report = json_report(reply)
+        report = qa_report(reply, folder)
         for n in range(1, QA_CONTINUES + 1):  # a session that stopped on its plan goes on, with what it knows
             if report.get("tested") or not ran:
                 break
             await ctx.progress(f"🧪 QA stopped before its report: continuing the same session ({n}/{QA_CONTINUES})")
             reply = await _reviewer(ctx, "qa", QA_CONTINUE, folder, deny_read=deny, session=ran[-1], sessions=ran)
-            report = json_report(reply)
+            report = qa_report(reply, folder)
         if not report.get("tested"):  # seen 2026-10-29: a session stopped mid-sentence and counted as "no bugs", 5/5
             await ctx.progress("🧪 QA ended without a report: testing again")
             reply = await _reviewer(ctx, "qa", task + QA_NO_REPORT, folder, deny_read=deny)
-            report = json_report(reply)
-        if not report.get("tested") and (written := qa_results(folder)):
-            await ctx.progress(f"🧪 QA's report comes from {QA_RESULTS}: {len(written)} results")
-            report = {**report, "tested": written, "summary": report.get("summary") or f"from {QA_RESULTS}"}
+            report = qa_report(reply, folder)
+        if report.get("tested") and not json_report(reply).get("tested"):
+            await ctx.progress(f"🧪 QA's results come from {QA_RESULTS}: {len(report['tested'])} requirements")
         missing = [] if report.get("tested") else ["no test results"]
         if not qa_pack_kept(folder):
             missing.append("no regression checks in qa/")
