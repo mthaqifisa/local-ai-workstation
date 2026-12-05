@@ -571,7 +571,7 @@ async def build(paths: LawPaths, store: JobStore, pid: str) -> dict[str, Any]:
     ordered = sorted(tickets.values(), key=lambda k: k.order)
     now = time.time()
     dev = [t for t in ordered if t.kind == "dev"]
-    counted, later = _round_items(project, ordered, now)
+    counted, later = _round_items(paths, project, ordered, now)
     steps, step_notes = _proposal_items(paths, ordered, now)
     later.update(step_notes)
     fc = estimate.forecast([*steps, *(estimate.Item(t.id, t.column, t.est, t.started, t.finished) for t in dev),
@@ -596,16 +596,29 @@ async def build(paths: LawPaths, store: JobStore, pid: str) -> dict[str, Any]:
 UNIT = re.compile(r"\bsection (\d+)/(\d+)\b")  # the editor's progress line as it starts each section
 
 
-def _round_items(project: Project, ordered: list[Ticket], now: float) -> tuple[list[estimate.Item],
-                                                                             dict[str, dict[str, Any]]]:
+def _round_items(paths: LawPaths, project: Project, ordered: list[Ticket], now: float) -> tuple[
+        list[estimate.Item], dict[str, dict[str, Any]]]:
     """Estimates for the QA and fix rounds, which no planner estimates. Returned: the rounds the project's finish
     counts (the running ones, the next fix round and the QA retest after it) as forecast items, and the later,
-    if-needed rounds' figures on their own (a round runs only while bugs are left)."""
+    if-needed rounds' figures on their own (a round runs only while bugs are left).
+
+    A project's first QA round has no round of its own to go by (owner 2026-12-05: the dashboard showed no finish
+    time during HabitSpend's first QA round). It then takes LAW's record of QA rounds in earlier projects (every
+    finished round is added to law.stage_times), else this project's typical ticket, said so on the card."""
     rounds = [t for t in ordered if t.kind in {"qa", "bugfix"} and not PROPOSAL_STEP.match(t.id)]
     took: dict[str, list[float]] = {"qa": [], "bugfix": []}
+    finished_rounds = []
     for t in rounds:
         if t.column == "done" and t.state != "skipped" and t.started and t.finished and t.finished > t.started:
             took[t.kind].append(t.finished - t.started)
+            finished_rounds.append({"job": f"{project.id}:{t.id}:{round(t.started)}", "key": ROUND_KEY[t.kind],
+                                    "seconds": round(t.finished - t.started, 1), "at": round(now)})
+    record = stage_times.StageTimes(paths)
+    record.record(finished_rounds)
+    typical = record.typical()
+    spans = [t.finished - t.started for t in ordered
+             if t.kind == "dev" and t.column == "done" and t.started and t.finished and t.finished > t.started]
+    ticket = statistics.median(spans) if spans else None
     found = bugs.load(Path(project.dir))
     to_fix = [b for b in found if b.status in {"open", "reopened"}]
     fixed = sum(b.status == "fixed" for b in found)
@@ -618,7 +631,7 @@ def _round_items(project: Project, ordered: list[Ticket], now: float) -> tuple[l
             continue
         span, basis = None, ""
         if t.kind == "qa":
-            span, basis = _qa_expect(t, took["qa"], last_qa)
+            span, basis = _qa_expect(t, took["qa"], last_qa, typical.get(ROUND_KEY["qa"]), ticket)
             last_qa = span or last_qa
         elif not fix_seen:  # the next fix round: the bugs open now are its work
             elapsed = now - t.started if t.column == "progress" and t.started else 0.0
@@ -630,6 +643,9 @@ def _round_items(project: Project, ordered: list[Ticket], now: float) -> tuple[l
                      f"{len(to_fix)} open bugs carry no estimate yet")
         elif took["bugfix"]:
             span, basis = statistics.median(took["bugfix"]), "as long as this project's finished fix rounds"
+        elif ROUND_KEY["bugfix"] in typical:
+            span, runs = typical[ROUND_KEY["bugfix"]]
+            basis = f"LAW's record of fix rounds in earlier projects ({runs})"
         contingent = qa_after_fix and t.column == "todo"
         if t.kind == "bugfix":
             fix_seen = True
@@ -718,7 +734,11 @@ def _step_basis(t: Ticket, own: dict[str, list[float]], typical: dict[str, tuple
     return "; ".join(parts)
 
 
-def _qa_expect(t: Ticket, took: list[float], last: float | None) -> tuple[float | None, str]:
+ROUND_KEY = {"qa": "round:qa", "bugfix": "round:bugfix"}  # QA and fix rounds in LAW's record (law.stage_times)
+
+
+def _qa_expect(t: Ticket, took: list[float], last: float | None, record: tuple[float, int] | None = None,
+               ticket: float | None = None) -> tuple[float | None, str]:
     if t.column == "progress" and t.started:
         units = [(e["t"], m) for e in t.logs if e["t"] and e["t"] >= t.started and (m := UNIT.search(e["text"]))]
         if units:
@@ -730,6 +750,10 @@ def _qa_expect(t: Ticket, took: list[float], last: float | None) -> tuple[float 
         return statistics.median(took), "as long as this project's finished QA rounds"
     if last:
         return last, "as long as the QA round before it"
+    if record:
+        return record[0], f"LAW's record of QA rounds in earlier projects ({record[1]})"
+    if ticket:
+        return ticket, "no QA round on record yet: counted as this project's typical ticket"
     return None, ""
 
 
