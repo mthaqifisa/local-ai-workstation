@@ -1031,6 +1031,14 @@ QA_RERUN_NUDGE = ("Stop: LAW already ran the gate and the regression pack for th
                   "task. Do not run them or the full test suite again. Search that log, run single test classes "
                   "(-only-testing) or your own checks, write each result to qa/results.md, and finish with the JSON "
                   "report.")
+# A QA session that ends its turn on a plan ("I will now run the tests for F-1. I will proceed now.") is told to go on
+# in the same session (seen 2026-12-06: HabitSpend's QA round 2 stopped twice that way within minutes, then counted
+# as "no test results"; a fresh session started the reading over and stopped the same way).
+QA_CONTINUES = 4
+QA_CONTINUE = ("Go on now and do the steps you planned yourself; do not stop to announce a plan. LAW already ran the "
+               "regression pack for this round (its log is in your task). One requirement at a time: run its checks "
+               "(single test classes, into a log), append its line to qa/results.md, and file any bug in "
+               ".law/BUGS.md. When every requirement has a line, end with the JSON report.")
 QA_RESULTS = "qa/results.md"
 QA_PACK = "qa/run_all.sh"  # the pack's one command, as LAW's QA brief asks for it
 QA_RESULTS_NOTE = ("\n\nAs you finish each requirement, append one line to {folder}/" + QA_RESULTS + ": "
@@ -1983,8 +1991,15 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         task += await _qa_gate(ctx, folder) + QA_RESULTS_NOTE.format(folder=folder)
         (folder / QA_RESULTS).parent.mkdir(parents=True, exist_ok=True)
         (folder / QA_RESULTS).write_text(f"# QA results, round of {time.strftime('%Y-%m-%d %H:%M')}\n\n")
-        reply = await _reviewer(ctx, "qa", task, folder, deny_read=deny)
+        ran: list[str] = []
+        reply = await _reviewer(ctx, "qa", task, folder, deny_read=deny, sessions=ran)
         report = json_report(reply)
+        for n in range(1, QA_CONTINUES + 1):  # a session that stopped on its plan goes on, with what it knows
+            if report.get("tested") or not ran:
+                break
+            await ctx.progress(f"🧪 QA stopped before its report: continuing the same session ({n}/{QA_CONTINUES})")
+            reply = await _reviewer(ctx, "qa", QA_CONTINUE, folder, deny_read=deny, session=ran[-1], sessions=ran)
+            report = json_report(reply)
         if not report.get("tested"):  # seen 2026-10-29: a session stopped mid-sentence and counted as "no bugs", 5/5
             await ctx.progress("🧪 QA ended without a report: testing again")
             reply = await _reviewer(ctx, "qa", task + QA_NO_REPORT, folder, deny_read=deny)
