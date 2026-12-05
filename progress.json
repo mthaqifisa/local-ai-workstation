@@ -1,9 +1,9 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "QA: LAW runs the regression pack once per round and stops reruns",
+  "task": "QA: a session that stops on its plan goes on in the same session",
   "status": "in_progress",
-  "next_step": "Watch QA round 2: one pack run by LAW, no reruns, results and a report",
-  "timestamp": "2026-12-06T00:53:41+08:00",
+  "next_step": "Watch fix round 2 and QA round 3 (on the new code)",
+  "timestamp": "2026-12-06T01:49:06+08:00",
   "files_touched": [
     "src/law/handlers/tasks.py",
     "tests/unit/test_qa.py",
@@ -12,8 +12,6 @@
   ],
   "commands": [
     "pytest -q tests",
-    "Tony: /cancel dd687ea65bf7",
-    "law services restart worker",
-    "Tony: /retry 4880d842c033"
+    "worker restart flag"
   ]
 }

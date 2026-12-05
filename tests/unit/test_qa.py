@@ -947,3 +947,30 @@ def test_qa_rerunning_the_whole_run_is_caught(summary: str, rerun: bool) -> None
     from law.handlers.tasks import QA_RERUN
 
     assert bool(QA_RERUN.match(summary)) is rerun
+
+
+async def test_qa_that_stops_on_its_plan_goes_on_in_the_same_session(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-12-06: HabitSpend's QA ended two sessions on "I will proceed now" with nothing tested."""
+    from law.handlers import tasks
+
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "check_home.sh").write_text("true\n")
+    calls: list[list[str]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        calls.append(cmd)
+        if len(calls) == 1:
+            text = "I will now run the tests for F-1. I will proceed now."
+        else:
+            text = '{"tested": ["F-1: pass"], "summary": "ok"}'
+        return ('{"type": "text", "sessionID": "ses_qa1", "part": {"type": "text", "text": '
+                + json.dumps(text) + "}}")
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "coder", "project": "app", "qa_only": True,
+               "rubric_ref": "project.review", "version": 1, "spec_args": {"name": "App", "version": 1},
+               "_carry": {}}
+    done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
+    assert done.result["review"]["qa"]["tested"] == ["F-1: pass"]
+    assert calls[1][calls[1].index("--session") + 1] == "ses_qa1" and calls[1][-1] == tasks.QA_CONTINUE
