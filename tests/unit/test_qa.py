@@ -868,6 +868,8 @@ async def test_qa_searches_a_spec_too_big_for_its_memory(tmp_path: Path, monkeyp
     seen: list[tuple[str, dict[str, str]]] = []
 
     async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        if cmd[0] == "bash":  # LAW's own run of the regression pack
+            return "ok"
         seen.append((cmd[-1], kw["env"]))
         return '{"type": "text", "part": {"type": "text", "text": "{\\"tested\\": [\\"home: pass\\"], \\"summary\\": \\"ok\\"}"}}'
 
@@ -901,13 +903,13 @@ async def test_law_runs_the_gate_once_and_a_cut_short_qa_still_counts(
     (tmp_path / ".law").mkdir()
     (tmp_path / ".law" / "check.sh").write_text("true\n")
     (tmp_path / "qa").mkdir()
-    (tmp_path / "qa" / "run_all.sh").write_text("true\n")
+    (tmp_path / "qa" / "run_all.sh").write_text("bash .law/check.sh\nxcodebuild test\n")  # the pack runs the gate
     prompts: list[str] = []
     gate_runs = 0
 
     async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
         nonlocal gate_runs
-        if cmd[:2] == ["bash", ".law/check.sh"]:
+        if cmd[0] == "bash" and cmd[1] in (".law/check.sh", "qa/run_all.sh"):
             gate_runs += 1
             return "Test Suite 'All tests' passed\nExecuted 84 tests, with 0 failures\n"
         prompts.append(cmd[-1])
@@ -920,7 +922,7 @@ async def test_law_runs_the_gate_once_and_a_cut_short_qa_still_counts(
                "rubric_ref": "project.review", "version": 1, "spec_args": {"name": "App", "version": 1},
                "_carry": {}}
     done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
-    assert gate_runs == 1 and "LAW already ran the project's whole gate" in prompts[0]
+    assert gate_runs == 1 and "LAW already ran qa/run_all.sh" in prompts[0]
     assert "it passed" in prompts[0] and "Executed 84 tests" in prompts[0] and "qa/results.md" in prompts[0]
     assert done.result["review"]["qa"]["tested"] == ["Add a habit and check in: pass"] * 2
 
@@ -931,3 +933,17 @@ def test_qa_results_and_gate_summary() -> None:
     out = "noise\nTest Case '-[A testB]' failed (1.0 seconds).\nExecuted 9 tests, with 1 failure\ndebugger version error:"
     assert tasks.gate_summary(out, 65).startswith("it FAILED (exit 65): Test Case")
     assert "debugger" not in tasks.gate_summary(out, 65)
+
+
+@pytest.mark.parametrize(("summary", "rerun"), [
+    ("▶ running bash .law/check.sh > $TMPDIR/qa.log 2>&1", True),
+    ("▶ running bash qa/run_all.sh", True),
+    ('▶ running xcodebuild test -project A.xcodeproj -scheme A -destination "$X"', True),
+    ('▶ running xcodebuild test -scheme A -only-testing:ATests/BudgetTests > $TMPDIR/t.log', False),
+    ("▶ running rg -n fail ~/LAW/cache/tmp/qa-gate-app.log", False),
+])
+def test_qa_rerunning_the_whole_run_is_caught(summary: str, rerun: bool) -> None:
+    """Seen 2026-12-06: told LAW had run the gate, HabitSpend's QA still started it and the suite six times in 40 min."""
+    from law.handlers.tasks import QA_RERUN
+
+    assert bool(QA_RERUN.match(summary)) is rerun

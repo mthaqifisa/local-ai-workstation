@@ -1,9 +1,9 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "QA: gate once per round, results kept in a file",
+  "task": "QA: LAW runs the regression pack once per round and stops reruns",
   "status": "in_progress",
-  "next_step": "Watch QA round 2 on the new code: one gate run, results in qa/results.md, a report at the end",
-  "timestamp": "2026-12-05T23:20:18+08:00",
+  "next_step": "Watch QA round 2: one pack run by LAW, no reruns, results and a report",
+  "timestamp": "2026-12-06T00:53:41+08:00",
   "files_touched": [
     "src/law/handlers/tasks.py",
     "tests/unit/test_qa.py",
@@ -12,7 +12,7 @@
   ],
   "commands": [
     "pytest -q tests",
-    "Tony: /cancel 2ee08053b1e2",
+    "Tony: /cancel dd687ea65bf7",
     "law services restart worker",
     "Tony: /retry 4880d842c033"
   ]
