@@ -1,18 +1,17 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Reviewer bake-off (ADR-0036)",
+  "task": "Dashboard finish time during a first QA round",
   "status": "done",
-  "next_step": "Monitor HabitSpend (H-23 on) and Tony every 30 min; law install when the coder is idle so oMLX drops the removed ids",
-  "timestamp": "2026-12-05T11:45:20+08:00",
+  "next_step": "Monitor HabitSpend QA round 1 and Tony every 30 min",
+  "timestamp": "2026-12-05T18:32:43+08:00",
   "files_touched": [
-    "settings/registry.yaml",
-    "docs/adr/0036-reviewer-bake-off-moe.md",
-    "docs/index.html",
+    "src/law/board.py",
+    "tests/unit/test_board.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "scripts/judge_calibration.py run --judge <id> --repeats 3",
-    "scripts/book_review_calibration.py run --model <id>"
+    "pytest -q tests",
+    "law services restart api"
   ]
 }

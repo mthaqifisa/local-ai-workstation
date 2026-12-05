@@ -255,7 +255,7 @@ def test_qa_and_fix_rounds_and_bugs_get_estimates(tmp_path: Path) -> None:
     rounds = [qa1, *(board.Ticket(i, i, k, "Build v1", n) for n, (i, k) in enumerate(
         [("fix-v1-1", "bugfix"), ("qa-v1-2", "qa"), ("fix-v1-2", "bugfix"), ("qa-v1-3", "qa")], start=2))]
     bug_cards = [board.Ticket(b, b, "bug", "Bugs", 10 + n) for n, b in enumerate(["BUG-1", "BUG-2", "BUG-3"])]
-    counted, later = board._round_items(project, [*rounds, *bug_cards], now)
+    counted, later = board._round_items(LawPaths(repo=tmp_path / "repo", home=tmp_path / "LAW", user_home=tmp_path), project, [*rounds, *bug_cards], now)
     by_id = {i.id: i for i in counted}
     assert list(by_id) == ["qa-v1-1", "fix-v1-1", "qa-v1-2"]  # the running round, the next fix and its retest
     assert by_id["qa-v1-1"].expect == 4800 and "2 of 4 units" in by_id["qa-v1-1"].basis
@@ -264,6 +264,37 @@ def test_qa_and_fix_rounds_and_bugs_get_estimates(tmp_path: Path) -> None:
     assert later["qa-v1-3"]["if_needed"] and "fix-v1-2" not in later  # no finished fix round to go by yet
     assert later["BUG-1"]["expect"] == 2400 and "BUG-3" not in later
     assert bug_cards[0].title == "Long sentences in 7.1" and bug_cards[0].est == 2400
+
+
+def test_a_first_qa_round_is_timed_by_the_record_else_the_typical_ticket(tmp_path: Path) -> None:
+    """Seen 2026-12-05: HabitSpend's first QA round (a code project: no section units) had no time, so the dashboard
+    showed no finish for the project."""
+    paths = LawPaths(repo=tmp_path / "repo", home=tmp_path / "LAW", user_home=tmp_path)
+    folder = tmp_path / "app"
+    (folder / ".law").mkdir(parents=True)
+    project = Project(id="app", name="App", dir=str(folder), summary="s", details="d")
+    now = 1_800_000_000.0
+    dev = []
+    for n, minutes in enumerate([30, 50, 40]):
+        t = board.Ticket(f"H-{n}", f"H-{n}", "dev", "Build v1", n)
+        t.column, t.started, t.finished = "done", now - 10_000, now - 10_000 + minutes * 60
+        dev.append(t)
+    qa1 = board.Ticket("qa-v1-1", "QA review round 1", "qa", "Build v1", 10)
+    qa1.column, qa1.started = "progress", now - 600
+    fix1 = board.Ticket("fix-v1-1", "fix", "bugfix", "Build v1", 11)
+    counted, _ = board._round_items(paths, project, [*dev, qa1, fix1], now)
+    first = {i.id: i for i in counted}["qa-v1-1"]
+    assert first.expect == 2400 and "typical ticket" in first.basis  # the median ticket: 40 min
+
+    # A finished round goes into LAW's record; the next project's first round takes it from there.
+    done = board.Ticket("qa-v1-1", "QA review round 1", "qa", "Build v1", 10)
+    done.column, done.started, done.finished = "done", now - 5400, now - 1800
+    board._round_items(paths, project, [*dev, done], now)
+    other = Project(id="other", name="Other", dir=str(folder), summary="s", details="d")
+    qa2 = board.Ticket("qa-v1-1", "QA review round 1", "qa", "Build v1", 10)
+    qa2.column, qa2.started = "progress", now - 60
+    counted, _ = board._round_items(paths, other, [qa2], now)
+    assert counted[0].expect == 3600 and "earlier projects (1)" in counted[0].basis
 
 
 async def test_a_retried_stage_starts_at_its_first_attempt(sandbox: Path, tmp_path: Path):
