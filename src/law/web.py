@@ -12,6 +12,7 @@ import asyncio
 import html
 import re
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -65,6 +66,11 @@ class SearchUnavailable(RuntimeError):
     """Every search engine failed: no results says nothing about whether a thing exists."""
 
 
+def usable_url(url: str) -> bool:
+    parts = urlparse(url)
+    return parts.scheme in {"http", "https"} and bool(parts.hostname)
+
+
 async def search(port: int, query: str, limit: int = 8) -> list[dict[str, Any]]:
     """SearXNG's results. With none and engines that failed, raise SearchUnavailable: from 2026-11-28 to 12-04 every
     engine was refused or suspended, the empty lists looked like "nothing found", and a reviewer failed correct
@@ -76,7 +82,9 @@ async def search(port: int, query: str, limit: int = 8) -> list[dict[str, Any]]:
             body = r.json()
         failed = [str(e[0]) for e in body.get("unresponsive_engines") or [] if e]
         reason = f"engines failed: {', '.join(failed)}"
-        results = body.get("results", [])[:limit]
+        # A result with no host is a dead link (seen 2026-12-06: SearXNG's Brave engine returned Brave's own
+        # redirect paths, `http:///go/v1/...`, for half the results; agents could open none of them).
+        results = [x for x in body.get("results", []) if usable_url(str(x.get("url", "")))][:limit]
     except httpx.HTTPError as exc:  # LAW's SearXNG itself is down
         failed, reason, results = ["searxng"], f"LAW's search service: {type(exc).__name__}", []
     if results or not failed:
