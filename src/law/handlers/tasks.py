@@ -1887,11 +1887,22 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         await ctx.progress("🧪 QA: testing the product as a user (black box)")
         task = QA_TASK.format(name=a.get("name", folder.name), version=p.get("version", 1), folder=folder,
                               spec_file=spec_file, now=time.strftime("%Y-%m-%d %H:%M"))
-        reply = await _reviewer(ctx, "qa", task, folder)
+        # The spec too big for QA's memory is searched, as a document's reviewer does (seen 2026-12-05: HabitSpend's
+        # 24,755-word proposal.md read whole on the 28K-token QA model; it compacted and re-read it every 4-5 min).
+        try:
+            context = rt.reg.model(rt.model_id("qa")).context or 32768
+        except (AttributeError, KeyError):
+            context = 32768
+        deny: tuple[str, ...] = ()
+        big = big_docs(folder, str(Path(spec_file).parent), context)
+        if big:
+            deny, note = big_doc_read(folder, big)
+            task += note
+        reply = await _reviewer(ctx, "qa", task, folder, deny_read=deny)
         report = json_report(reply)
         if not report.get("tested"):  # seen 2026-10-29: a session stopped mid-sentence and counted as "no bugs", 5/5
             await ctx.progress("🧪 QA ended without a report: testing again")
-            reply = await _reviewer(ctx, "qa", task + QA_NO_REPORT, folder)
+            reply = await _reviewer(ctx, "qa", task + QA_NO_REPORT, folder, deny_read=deny)
             report = json_report(reply)
         missing = [] if report.get("tested") else ["no test results"]
         if not qa_pack_kept(folder):
