@@ -1,17 +1,15 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Fix stage: one bug at a time; big spec searched",
+  "task": "Restart resilience verified",
   "status": "done",
-  "next_step": "Owner's scope for BUG-3..16 (all / major / none); then Tony /bugfix habit-spend (or /handover habit-spend)",
-  "timestamp": "2026-12-06T11:50:12+08:00",
+  "next_step": "Watch HabitSpend fix round (all 14 design bugs, owner's Retry 13:27); then QA, then /handover habit-spend",
+  "timestamp": "2026-12-06T13:40:20+08:00",
   "files_touched": [
-    "src/law/handlers/tasks.py",
-    "tests/unit/test_qa.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "pytest -q tests",
-    "law services restart worker"
+    "launchctl kill SIGKILL gui/<uid>/com.law6.worker",
+    "launchctl kill SIGKILL gui/<uid>/com.law6.valkey"
   ]
 }
