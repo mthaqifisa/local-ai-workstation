@@ -1019,3 +1019,37 @@ def test_the_design_review_judges_polish_on_every_platform() -> None:
 
     task = tasks.DESIGN_TASK.format(name="App", version=1, folder="/x", design="d", now="t")
     assert "xcrun simctl io booted screenshot" in task and "unpolished" in task and "weekday picker" in task
+
+
+async def test_many_bugs_are_fixed_one_at_a_time_and_a_big_spec_is_searched(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-12-06: 14 design bugs at once; the coder read 20 files and the 25K-word proposal without saving,
+    and LAW stopped it as researching without code."""
+    from law import bugs as bug_list
+    from law.handlers import tasks
+
+    out = tmp_path / "docs" / "proposal"
+    out.mkdir(parents=True)
+    (out / "proposal.md").write_text("# Design brief\n\n" + "word " * 9000 + "\n## S-5 Habit detail\n")
+    (tmp_path / ".law").mkdir()
+    ids = [bug_list.add(tmp_path, f"design gap {n}").id for n in range(4)]
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        seen.append((cmd[-1], kw["env"]))
+        for b in ids:
+            text = (tmp_path / ".law" / "BUGS.md").read_text().replace(f"## {b} · open", f"## {b} · fixed")
+            (tmp_path / ".law" / "BUGS.md").write_text(text)
+        return '{"type": "text", "part": {"type": "text", "text": "fixed"}}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    rt = _review_rt(tmp_path)
+    rt.reg.model = lambda mid: SimpleNamespace(context=28672)
+    issues = [f"{b} design gap" for b in ids]
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "coder", "spec_args": {"out": "docs/proposal"},
+               "issues": issues, "_carry": {}}
+    await tasks.make_handlers(rt)["task_fix"](_ctx(payload))
+    prompt, env = seen[0]
+    assert "Work one bug at a time" in prompt and "will not open docs/proposal/proposal.md whole" in prompt
+    rule = json.loads(env["OPENCODE_CONFIG_CONTENT"])["agent"]["coder"]["permission"]["read"]
+    assert rule["*docs/proposal/proposal.md"] == "deny"

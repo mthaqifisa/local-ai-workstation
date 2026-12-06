@@ -1,22 +1,17 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Hand-over refreshed and resent after a bugfix; /handover command",
+  "task": "Fix stage: one bug at a time; big spec searched",
   "status": "done",
-  "next_step": "When HabitSpend's bugfix (5aae91a17b92) ends: Tony /handover habit-spend; check the new day-picker screenshot in the PDF",
-  "timestamp": "2026-12-06T08:30:51+08:00",
+  "next_step": "Owner's scope for BUG-3..16 (all / major / none); then Tony /bugfix habit-spend (or /handover habit-spend)",
+  "timestamp": "2026-12-06T11:50:12+08:00",
   "files_touched": [
-    "src/law/handlers/project.py",
-    "src/law/app.py",
-    "src/law/telegram_bot.py",
-    "tests/unit/test_projects.py",
-    "tests/unit/test_telegram_commands.py",
-    "docs/index.html",
+    "src/law/handlers/tasks.py",
+    "tests/unit/test_qa.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
     "pytest -q tests",
-    "law services restart api",
-    "law services restart telegram"
+    "law services restart worker"
   ]
 }

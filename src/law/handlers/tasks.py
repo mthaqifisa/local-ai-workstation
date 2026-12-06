@@ -907,6 +907,12 @@ EDITOR_DENY_READ = ("*chapters/*", "*.law/RESEARCH.md", "*sources/*")
 # ended on "needs your call before I go further"; no one answers inside a pipeline, so QA round 3 spent 5 h retesting
 # untouched bugs). The same session is told to decide and go on, while it keeps fixing some and time is left.
 FIX_CONTINUES = 3
+# Many bugs at once are fixed one at a time (seen 2026-12-06: given 14 design bugs across HabitSpend's screens, the
+# coder read 20 files and the proposal without saving anything, and LAW stopped it as researching without code).
+ONE_AT_A_TIME_FROM = 3
+ONE_AT_A_TIME = ("\n\nWork one bug at a time, in the order listed: read only the files that bug needs, fix it, run "
+                 "its test, set it to fixed in .law/BUGS.md, commit, then start the next. Do not read for all of "
+                 "them first.")
 FIX_CONTINUE = ("No one answers questions during this stage: decide for yourself and go on. Still not fixed: {left}. "
                 "Fix every one of them, minor ones included, rerun the checks, and set each heading to fixed with its "
                 "Fix line. A finding you are sure is wrong: set it to fixed and give the evidence in the Fix line "
@@ -2315,6 +2321,18 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if memory is not None:
             prompt = f"{memory.instructions()}\n\n{prompt}"
         to_fix = {i.split(" ", 1)[0] for i in listed if i.startswith("BUG-")}
+        if len(to_fix) > ONE_AT_A_TIME_FROM:
+            prompt += ONE_AT_A_TIME
+        deny: tuple[str, ...] = ()
+        out = str((p.get("spec_args") or {}).get("out") or "")
+        if out:  # the spec too big for the coder's memory is searched (the reviewer and QA do the same)
+            try:
+                context = rt.reg.model(rt.model_id(str(p["role"]))).context or 32768
+            except (AttributeError, KeyError):
+                context = 32768
+            if big := big_docs(folder, out, context):
+                deny, note = big_doc_read(folder, big)
+                prompt += note
 
         def still_open() -> list[str]:
             ids = {b.id for b in bugs.load(folder) if b.status in {"open", "reopened"}} if to_fix else set()
@@ -2324,7 +2342,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         try:
             ran: list[str] = []
             text = await _agent(ctx, p["role"], prompt, _workdir(p), memory=memory, sessions=ran,
-                                timeout_s=deadline - time.monotonic())
+                                timeout_s=deadline - time.monotonic(), deny_read=deny)
             unfixed = still_open()
             for _ in range(FIX_CONTINUES):
                 if not unfixed or not ran or deadline - time.monotonic() < 60:
@@ -2333,7 +2351,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                                    "telling it to decide and go on")
                 text = await _agent(ctx, p["role"], FIX_CONTINUE.format(left=", ".join(unfixed)), _workdir(p),
                                     memory=memory, session=ran[-1], sessions=ran,
-                                    timeout_s=deadline - time.monotonic())
+                                    timeout_s=deadline - time.monotonic(), deny_read=deny)
                 before, unfixed = unfixed, still_open()
                 if len(unfixed) >= len(before):  # it fixed nothing more: QA retests what it has
                     break
