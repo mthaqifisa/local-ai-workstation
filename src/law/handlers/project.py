@@ -194,6 +194,20 @@ Include a section "Check on your phone" (or the device the product targets): the
 real device can do, taken from the requirements (e.g. trust the certificate, the camera scan, a notification
 arriving), each with what should happen. QA tested everything else in a browser; say so."""
 
+# After a /bugfix the hand-over is brought up to date and sent again (owner 2026-12-06: the fixed HabitSpend weekday
+# picker must show in the hand-over PDF too, resent to them).
+HANDOVER_UPDATE_SPEC = """{name} version {version} was fixed after its hand-over: the bugs {bugs} in .law/BUGS.md.
+Bring the existing SYSTEM HANDOVER DOCUMENT {hout}/handover.md up to date with the fixes. Change no application code
+in this stage.
+
+1. For every screen or step the fixes changed, take a new real screenshot the same way the existing ones were taken
+   (iOS: build for the simulator, install, launch, `xcrun simctl io booted screenshot <file>`; web: a headless
+   browser), and save it over the old file in {hout}/assets/ (same name), or as a new file if the screen is new.
+2. Update the text of the sections those screens are in, and the Testing section's latest results (run the tests
+   to get them). Keep everything else as it is.
+3. Every command and path you touch must work as written: run them to check. Stop everything you started when done.
+Reply in a few lines: which screenshots and sections you changed."""
+
 DOC_PLAN = """Plan this document (a book, report or research paper) for the owner to approve in a chat message.
 Plain Markdown, at most about 450 words, no preamble, with exactly these parts:
 **What I'll write**: the document, its readers and its formats in two or three sentences.
@@ -406,6 +420,12 @@ def fix_spec(a: dict[str, Any]) -> str:
 @specs.register("project.handover")
 def handover_spec(a: dict[str, Any]) -> str:
     return HANDOVER_SPEC.format(name=a["name"], version=a["version"], hout=HANDOVER_OUT)
+
+
+@specs.register("project.handover_update")
+def handover_update_spec(a: dict[str, Any]) -> str:
+    return HANDOVER_UPDATE_SPEC.format(name=a["name"], version=a["version"], hout=HANDOVER_OUT,
+                                       bugs=a.get("bugs") or "listed there as fixed")
 
 
 @specs.register("project.review")
@@ -645,7 +665,33 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             stages += [{"kind": "task_review", "payload": review}, {"kind": "task_fix", "payload": review}]
         stages += [{"kind": "task_review", "payload": review},
                    {"kind": "project_bug_report", "payload": {"project": project.id, "bugs": names}}]
-        await ctx.progress(f"🐞 fixing {names}; QA retests after each fix")
+        stages += _handover_refresh(project, names)
+        await ctx.progress(f"🐞 fixing {names}; QA retests after each fix"
+                           + ("; then the hand-over is updated and emailed again" if stages[-1]["kind"] ==
+                              "proposal_mail" else ""))
+        return Stages(stages)
+
+    def _handover_refresh(project: Project, names: str) -> list[dict[str, Any]]:
+        """A project that has a hand-over gets it updated after a bugfix: new screenshots, PDF, email."""
+        if not (Path(project.dir) / HANDOVER_OUT / "handover.md").is_file():
+            return []
+        base = _base(project)
+        base["spec_args"] = {**base["spec_args"], "bugs": names}
+        doc = {"dir": project.dir, "out": HANDOVER_OUT, "doc": "handover", "version": project.version,
+               "prompt": project.request()}
+        return [{"kind": "task_work", "payload": {**base, "spec_ref": "project.handover_update", "stall_min": 45}},
+                {"kind": "proposal_render", "payload": doc}, {"kind": "proposal_mail", "payload": doc}]
+
+    async def project_handover(ctx: Context) -> Outcome:
+        """`/handover`: bring a project's hand-over up to date (new screenshots of what the fixes changed), rebuild the
+        PDF and email it again."""
+        project = store.get(str(ctx.job.payload["project"]))
+        done = ", ".join(b.id for b in bugs.load(Path(project.dir)) if b.status in {"fixed", "verified"})
+        stages = _handover_refresh(project, done or "none recorded")
+        if not stages:
+            return Done({"answer": f"**{project.name}** has no hand-over document yet: it is written at the end of "
+                                   "a build."})
+        await ctx.progress(f"📘 updating {project.name}'s hand-over, then emailing it")
         return Stages(stages)
 
     async def project_qa(ctx: Context) -> Outcome:
@@ -731,4 +777,4 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
     return {"project_new": project_new, "project_step": project_step, "project_gate": project_gate,
             "code_plan": code_plan, "project_tickets": project_tickets, "project_bugfix": project_bugfix,
             "project_bug_report": project_bug_report,
-            "project_qa": project_qa}
+            "project_qa": project_qa, "project_handover": project_handover}
