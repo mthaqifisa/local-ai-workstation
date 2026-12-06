@@ -1,18 +1,17 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "PDF: phone screenshots at phone height",
+  "task": "TEST-REPORT regenerated",
   "status": "done",
-  "next_step": "Backlog: fm_eval, QUICKSTART media steps, docs, P7/P8, final email; Digital Bank on hold",
-  "timestamp": "2026-12-06T08:14:24+08:00",
+  "next_step": "Owner-triggered items: No go+stop/resume, Restart, Needs changes -> v(n+1), capability proof, final email; Digital Bank on hold",
+  "timestamp": "2026-12-06T08:19:15+08:00",
   "files_touched": [
-    "src/law/handlers/proposal.py",
-    "tests/unit/test_proposal.py",
+    "docs/TEST-REPORT.md",
+    "scripts/test_report.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "pytest -q tests",
-    "pandoc ... --pdf-engine=typst (HabitSpend hand-over rebuild check)",
-    "law services restart worker"
+    "scripts/test_report.py",
+    "law install"
   ]
 }

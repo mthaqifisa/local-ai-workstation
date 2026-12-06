@@ -76,7 +76,9 @@ def main() -> int:
     rows.append(pytest_layer("e2e (browser: Console, Open WebUI, Homepage)", ["-m", "e2e", "tests/integration"]))
     if "--heavy" in sys.argv:  # image, edit, music, vocals, video: about an hour
         rows.append(pytest_layer("integration-heavy (media)", ["-m", "integration and heavy", "tests/integration"]))
-    code, out, secs = run([str(LAW_HOME / "runtime" / "bin" / "law"), "install"])
+    law = str(LAW_HOME / "runtime" / "bin" / "law")
+    run([law, "install"])  # brings the Mac up to the code under test (seen 2026-12-06: new commits made a first run
+    code, out, secs = run([law, "install"])  # change 4 launchd items); the second run is the idempotence check
     rows.append({"layer": "installer re-run (expect 0 changes)", "ok": code == 0 and "changed 0 item(s)" in out,
                  "seconds": secs, "detail": out.splitlines()[-1:]})
 
