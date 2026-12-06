@@ -1065,3 +1065,39 @@ def test_qa_results_read_rows_without_outer_pipes_once_each(tmp_path: Path) -> N
         "# QA results\n\nF-1 | Habits: create | PASSED | HabitFormUITests\nF-2 | Streaks | FAILED | StreakTests\n"
         "F-1 | Habit creation | PASSED | again\n")
     assert tasks.qa_results(tmp_path) == ["F-1 Habit creation: pass", "F-2 Streaks: fail"]
+
+
+def test_qa_gets_the_requirement_list_and_must_cover_it(tmp_path: Path) -> None:
+    """Seen 2026-12-06: QA guessed requirement names and a round covering 2 of 13 counted as tested."""
+    from law.handlers import tasks
+
+    (tmp_path / "docs" / "proposal").mkdir(parents=True)
+    (tmp_path / "docs" / "proposal" / "proposal.md").write_text(
+        "# Product requirements\n\n## F-1 Create and manage a habit — Must\n\ntext\n\n## F-2 Streak calculation — "
+        "Must\n\n## F-12 Accessibility — Must\n\n### F-1 mentioned again\n")
+    reqs = tasks.requirements(tmp_path, "docs/proposal/proposal.md")
+    assert reqs == [("F-1", "Create and manage a habit"), ("F-2", "Streak calculation"), ("F-12", "Accessibility")]
+    assert tasks.untested(reqs, ["F-1 Habits: pass", "F-12 Accessibility: pass"]) == ["F-2"]
+    assert tasks.untested(reqs, ["F-12 Accessibility: pass", "F-2 Streaks: fail"]) == ["F-1"]  # F-12 is not F-1
+
+
+async def test_a_qa_round_missing_requirements_is_not_complete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from law.handlers import tasks
+
+    (tmp_path / "docs" / "proposal").mkdir(parents=True)
+    (tmp_path / "docs" / "proposal" / "proposal.md").write_text("## F-1 Habits — Must\n\n## F-2 Streaks — Must\n")
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "check.sh").write_text("true\n")
+    prompts: list[str] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        prompts.append(cmd[-1])
+        return '{"type": "text", "part": {"type": "text", "text": "{\\"tested\\": [\\"F-1 Habits: pass\\"], \\"summary\\": \\"ok\\"}"}}'
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "coder", "project": "app", "qa_only": True,
+               "rubric_ref": "project.review", "version": 1, "spec_args": {"name": "App", "version": 1},
+               "_carry": {}}
+    done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
+    assert "- F-2: Streaks" in prompts[0]
+    assert any("no result for F-2" in i for i in done.result["review"]["issues"])

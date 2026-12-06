@@ -1,14 +1,17 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "HabitSpend hand-over updated and resent",
+  "task": "QA covers the spec's requirement list",
   "status": "done",
-  "next_step": "LAW: give QA the spec's requirement list (F-n headings) and require coverage of every one for a passing round",
-  "timestamp": "2026-12-07T01:17:51+08:00",
+  "next_step": "Owner-triggered: HabitSpend open design bugs (/bugfix); E2E checklist items; Digital Bank on hold",
+  "timestamp": "2026-12-07T01:49:42+08:00",
   "files_touched": [
+    "src/law/handlers/tasks.py",
+    "tests/unit/test_qa.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "Tony: /handover habit-spend"
+    "pytest -q tests",
+    "law services restart worker"
   ]
 }
