@@ -484,3 +484,37 @@ def test_nogo_stop_parks_the_project_instead_of_revising_it():
     assert projects.decide(p, "nogo", " Stop ") == "" and p.state == "parked" and p.version == 1
     p.state = "awaiting_go"
     assert projects.decide(p, "nogo", "stop using SQLite") == "proposal" and p.feedback == "stop using SQLite"
+
+
+def test_a_bugfix_updates_and_resends_an_existing_handover(tmp_path: Path):
+    """Owner 2026-12-06: the fixed weekday picker must show in the hand-over PDF too, resent to them."""
+    from law import bugs
+
+    rt = _rt(tmp_path)
+    store = projects.Projects(rt.paths)
+    p = store.create(projects.parse_template(FILLED), chat=7)
+    store.save(p)
+    folder = Path(p.dir)
+    (folder / ".law").mkdir(parents=True, exist_ok=True)
+    bugs.add(folder, "Day picker looks poor")
+    kinds = [s["kind"] for s in _run(rt, "project_bugfix", {"project": p.id}).specs]
+    assert kinds[-1] == "project_bug_report"  # no hand-over yet: nothing to refresh
+    (folder / "docs" / "handover").mkdir(parents=True)
+    (folder / "docs" / "handover" / "handover.md").write_text("# Overview\n")
+    stages = _run(rt, "project_bugfix", {"project": p.id}).specs
+    assert [s["kind"] for s in stages[-4:]] == ["project_bug_report", "task_work", "proposal_render", "proposal_mail"]
+    update = specs.resolve(stages[-3]["payload"])
+    assert "BUG-1" in update and "new real screenshot" in update and "Change no application code" in update
+    assert stages[-1]["payload"]["doc"] == "handover"
+
+
+def test_handover_command_refreshes_an_existing_handover_only(tmp_path: Path):
+    rt = _rt(tmp_path)
+    store = projects.Projects(rt.paths)
+    p = store.create(projects.parse_template(FILLED), chat=7)
+    store.save(p)
+    assert "no hand-over document yet" in _run(rt, "project_handover", {"project": p.id}).result["answer"]
+    (Path(p.dir) / "docs" / "handover").mkdir(parents=True)
+    (Path(p.dir) / "docs" / "handover" / "handover.md").write_text("# Overview\n")
+    kinds = [s["kind"] for s in _run(rt, "project_handover", {"project": p.id}).specs]
+    assert kinds == ["task_work", "proposal_render", "proposal_mail"]

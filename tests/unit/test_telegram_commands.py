@@ -502,3 +502,17 @@ async def test_hard_reset_asks_first(tony: Any) -> None:
     assert ("POST", "http://api/reset", None) in api.requests
     assert "Hard reset done" in session.texts()[-1] and "40 deleted" in session.texts()[-1]
     assert "3.0 GB freed" in session.texts()[-1]
+
+
+async def test_handover_updates_and_resends_unless_the_project_is_busy(tony: Any) -> None:
+    """Owner 2026-12-06: after a fix the hand-over's screenshots must be updated and the PDF sent again."""
+    b, session, api = tony
+    p = _make_project()
+    await _say(b, _message("/handover"))
+    assert "Usage" in session.texts()[-1]
+    await _say(b, _message(f"/handover {p.id}"))
+    assert api.submitted()[-1] == {"kind": "project_handover", "payload": {"project": p.id}} or \
+        api.submitted()[-1]["kind"] == "project_handover"
+    api.jobs = [{"id": "r", "parent": None, "status": "running", "payload": {"project": p.id}}]
+    await _say(b, _message(f"/handover {p.id}"))
+    assert "busy" in session.texts()[-1] and len(api.submitted()) == 1

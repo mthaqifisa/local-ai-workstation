@@ -148,6 +148,25 @@ class LawBot:
                                               "retests the product after the fix.")
             await self._submit(message.chat.id, "project_bugfix", {"project": project.id})
 
+        @dp.message(Command("handover"))
+        async def handover(message: Message, command: CommandObject) -> None:
+            if not self._ok(message):
+                return
+            pid = (command.args or "").strip()
+            if not pid:
+                await self._send(message.chat.id, "Usage: `/handover <project>`: update its hand-over (new "
+                                                  "screenshots) and email it again")
+                return
+            try:
+                project = projects.Projects(LawPaths.from_env()).get(pid)
+            except KeyError as exc:
+                await self._send(message.chat.id, str(exc))
+                return
+            if await self._project_busy(project.id):
+                await self._send(message.chat.id, f"⏳ **{project.name}** is busy; send /handover when it is done.")
+                return
+            await self._submit(message.chat.id, "project_handover", {"project": project.id})
+
         @dp.message(Command("qa"))
         async def qa(message: Message, command: CommandObject) -> None:
             if not self._ok(message):
@@ -1093,6 +1112,8 @@ COMMANDS: list[tuple[str, str, str]] = [
     ("note", "Tell a project's agent something; name a finished ticket to get a follow-up ticket for it",
      "/note digital-bank DB-1 the ledger diagram should show the hold account"),
     ("qa", "QA tests a project's running product now and reports bugs", "/qa office-chat"),
+    ("handover", "Update a project's hand-over (new screenshots after fixes) and email it again",
+     "/handover office-chat"),
     ("bugfix", "Report a bug: the agent fixes it and QA retests the product",
      "/bugfix office-chat the send button does nothing"),
     ("proposal", "Consultant-grade proposal: research, full document (design, architecture, flows, "
