@@ -311,6 +311,14 @@ def decide(project: Project, action: str, note: str = "") -> str:
         raise ValueError(f"{project.name} has no repo_url to push to")
     if action in {"changes", "resume"} and not note.strip():
         raise ValueError("say what should change")
+    if action == "allgood":
+        from law import bugs
+
+        left = bugs.unresolved(Path(project.dir))
+        if left:  # owner 2026-12-07: a project with open tickets is not done
+            names = ", ".join(f"{b.id} ({b.status})" for b in left[:8]) + (" …" if len(left) > 8 else "")
+            raise ValueError(f"{project.name} still has {len(left)} open ticket(s): {names}. Send /bugfix "
+                             f"{project.id} to fix and verify them first")
     project.log(action, note)
     if action == "go":
         project.state = "developing"

@@ -2101,8 +2101,10 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if new_blockers:
             await _alert_owner(a.get("name", folder.name), new_blockers)
         evidence = [NO_EVIDENCE.format(what=", ".join(missing))] if missing else []
-        return {"open": [*evidence, *bugs.as_issues(blocking)],
-                "minor": bugs.as_issues([b for b in open_bugs if b not in blocking]),
+        # every open ticket, minor included, keeps the round from passing and goes to the fix stage (owner
+        # 2026-12-07: "it can't be marked as done if they still have open tickets")
+        return {"open": [*evidence, *bugs.as_issues([*blocking, *(b for b in open_bugs if b not in blocking)])],
+                "minor": [],
                 "tested": [str(t) for t in report.get("tested", [])][:40], "summary": summary}
 
     async def _reviewer(ctx: Context, role: str, prompt: str, folder: Path, *, deny_read: tuple[str, ...] = (),
@@ -2171,8 +2173,10 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if new_blockers:
             await _alert_owner(a.get("name", folder.name), new_blockers)
         evidence = [NO_EVIDENCE.format(what=", ".join(missing))] if missing else []
-        return {"open": [*evidence, *bugs.as_issues(blocking)],
-                "minor": bugs.as_issues([b for b in open_bugs if b not in blocking]),
+        # every open ticket, minor included, keeps the round from passing and goes to the fix stage (owner
+        # 2026-12-07: "it can't be marked as done if they still have open tickets")
+        return {"open": [*evidence, *bugs.as_issues([*blocking, *(b for b in open_bugs if b not in blocking)])],
+                "minor": [],
                 "tested": [str(t) for t in report.get("tested", [])][:40], "summary": summary}
 
     def _round_over(ctx: Context, p: dict[str, Any]) -> None:

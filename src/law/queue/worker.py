@@ -380,12 +380,15 @@ class Worker:
             return
         result = dict(result)
         again = result.pop("_again", False)
+        more = result.pop("_more", None) or []  # stage specs a stage adds right after itself (a further round)
         carry = {**root.payload.get("_carry", {}), **result}
         stages = list(root.payload["_stages"])
         nxt = stage.stage + 1
         here = stages[stage.stage]
         if again and (nxt >= len(stages) or stages[nxt] != here) and len(stages) < MAX_STAGES:
             stages.insert(nxt, copy.deepcopy(here))  # the stage has work left and no repeat follows: add one
+        if more and len(stages) + len(more) <= MAX_STAGES:
+            stages[nxt:nxt] = [copy.deepcopy(m) for m in more]
         root.payload = {**root.payload, "_carry": carry, "_stages": stages}
         await self.store.save(root)
         if nxt < len(stages):

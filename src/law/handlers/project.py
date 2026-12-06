@@ -33,7 +33,8 @@ OUT = "docs/proposal"
 HANDOVER_OUT = "docs/handover"
 MILESTONE_STAGES = 12  # unused stages finish at once when every milestone is ticked
 REVIEW_ROUNDS = 3
-BUGFIX_ROUNDS = 3  # /bugfix: fix -> QA retest, at most this many times
+BUGFIX_ROUNDS = 6  # /bugfix: fix -> QA retest rounds until every ticket is verified, at most this many (then the
+# owner is asked: owner 2026-12-07, "why did they stop? why don't they close the ticket?")
 
 # What each stack needs on this Mac and how it is built, tested and shown (ADR-0016). Shared by the stages below.
 ENV_PLATFORMS = """Per platform (only what the project's stack needs):
@@ -659,17 +660,23 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if not found:
             return Done({"answer": f"✅ **{project.name}**: no open bugs in `.law/BUGS.md`."})
         names = ", ".join(b.id for b in found)
+        if project.state in {"done", "awaiting_verification"}:  # open tickets: not done until they are closed
+            project.state = "developing"
+            project.log("bugfix", names)
+            store.save(project)
         review = {**_base(project), "spec_ref": "project.fix", "rubric_ref": "project.review", "bugs": names}
-        stages: list[dict[str, Any]] = [{"kind": "task_fix", "payload": {**review, "issues": bugs.as_issues(found)}}]
-        for _ in range(BUGFIX_ROUNDS - 1):
-            stages += [{"kind": "task_review", "payload": review}, {"kind": "task_fix", "payload": review}]
-        stages += [{"kind": "task_review", "payload": review},
-                   {"kind": "project_bug_report", "payload": {"project": project.id, "bugs": names}}]
-        stages += _handover_refresh(project, names)
-        await ctx.progress(f"🐞 fixing {names}; QA retests after each fix"
-                           + ("; then the hand-over is updated and emailed again" if stages[-1]["kind"] ==
-                              "proposal_mail" else ""))
+        stages: list[dict[str, Any]] = [
+            {"kind": "task_fix", "payload": {**review, "issues": bugs.as_issues(found)}},
+            {"kind": "task_review", "payload": review},
+            {"kind": "project_bug_report", "payload": {"project": project.id, "bugs": names, "round": 1}}]
+        await ctx.progress(f"🐞 fixing {names}; QA retests after each fix, round by round until every ticket is "
+                           "verified")
         return Stages(stages)
+
+    def _bugfix_round(project: Project, names: str, n: int) -> list[dict[str, Any]]:
+        review = {**_base(project), "spec_ref": "project.fix", "rubric_ref": "project.review", "bugs": names}
+        return [{"kind": "task_fix", "payload": review}, {"kind": "task_review", "payload": review},
+                {"kind": "project_bug_report", "payload": {"project": project.id, "bugs": names, "round": n}}]
 
     def _handover_refresh(project: Project, names: str) -> list[dict[str, Any]]:
         """A project that has a hand-over gets it updated after a bugfix: new screenshots, PDF, email."""
@@ -716,11 +723,29 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                     f"{listing}\n\nSend `/bugfix {project.id}` to fix them all.")
             return Done({"answer": text})
         named = {x.strip() for x in str(ctx.job.payload.get("bugs", "")).split(",") if x.strip()}
+        n = int(ctx.job.payload.get("round") or BUGFIX_ROUNDS)
+        left = bugs.unresolved(Path(project.dir))
+        if left and n < BUGFIX_ROUNDS:  # tickets still open or not yet verified: one more fix and retest round
+            ids = ", ".join(b.id for b in left)
+            await ctx.progress(f"🐞 round {n}: {len(left)} ticket(s) not closed yet ({ids}): fix and retest again")
+            return Done({"answer": "", "_more": _bugfix_round(project, ids, n + 1)})
         mine = [b for b in bugs.load(Path(project.dir)) if b.id in named or b.reporter.lower() == "qa"]
         lines = [f"- {b.id} {b.status}: {b.title}" for b in mine if b.id in named or b.status in bugs.UNRESOLVED]
-        open_count = sum(1 for b in mine if b.status in bugs.UNRESOLVED)
-        head = "✅ fixed and verified by QA" if open_count == 0 else f"⚠️ {open_count} still open"
-        return Done({"answer": f"🐞 **{project.name}** bug fix: {head}.\n" + "\n".join(lines)})
+        project = store.get(project.id)
+        project.state = "awaiting_verification"
+        store.save(project)
+        if left:  # the round limit: the owner decides (the project is not done with open tickets)
+            listing = "\n".join(f"- {b.id} {b.severity}, {b.status}: {b.title}" for b in left)
+            return Done({"answer": f"⚠️ **{project.name}**: after {n} fix and retest rounds {len(left)} ticket(s) "
+                                   f"are still not closed:\n{listing}\n\nSend `/bugfix {project.id}` for more "
+                                   "rounds, or tell me what to change.",
+                         "gate": {"project": project.id, "actions": ["changes"]}})
+        refresh = _handover_refresh(project, ", ".join(sorted(named)) or "listed in .law/BUGS.md")
+        text = (f"🐞 **{project.name}** bug fix: ✅ every ticket fixed and verified by QA.\n" + "\n".join(lines)
+                + ("\n\nThe hand-over is updated and emailed next." if refresh else "")
+                + "\n\nIs it good, or what should change?")
+        return Done({"answer": text, "gate": {"project": project.id, "actions": ["allgood", "changes"]},
+                     **({"_more": refresh} if refresh else {})})
 
     async def project_gate(ctx: Context) -> Outcome:
         p = ctx.job.payload
