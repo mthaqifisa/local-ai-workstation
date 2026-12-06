@@ -1,17 +1,14 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "QA results: rows without outer pipes, one per requirement",
+  "task": "HabitSpend hand-over updated and resent",
   "status": "done",
-  "next_step": "HabitSpend bugfix run ends -> Tony /handover habit-spend; then LAW: give QA the spec's requirement list (F-n headings) and require full coverage",
-  "timestamp": "2026-12-06T22:49:06+08:00",
+  "next_step": "LAW: give QA the spec's requirement list (F-n headings) and require coverage of every one for a passing round",
+  "timestamp": "2026-12-07T01:17:51+08:00",
   "files_touched": [
-    "src/law/handlers/tasks.py",
-    "tests/unit/test_qa.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "pytest -q tests",
-    "worker restart flag"
+    "Tony: /handover habit-spend"
   ]
 }
