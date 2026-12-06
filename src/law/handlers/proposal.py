@@ -237,6 +237,26 @@ def fit_to_page(path: Path) -> str:
     return "{width=100%}"
 
 
+# A phone screenshot drawn full width stands taller than the page, so Typst set each on a page of its own after a
+# half-empty one (seen 2026-12-06: HabitSpend's hand-over ran to 61 pages for 23 screenshots). A portrait image with
+# no size of its own is set to about a phone's real height instead, so text and screenshots share pages.
+SCREENSHOT_RATIO = 1.6  # height / width from which an image counts as a phone-portrait screenshot
+SCREENSHOT_HEIGHT_CM = 11
+IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)(?!\{)")
+
+
+def size_screenshots(markdown: str, docs: Path) -> str:
+    """Give every unsized portrait screenshot a phone-sized height; other images keep their size."""
+
+    def fix(m: re.Match[str]) -> str:
+        size = png_size(docs / m.group(2))
+        if size and size[0] and size[1] / size[0] >= SCREENSHOT_RATIO:
+            return f"{m.group(0)}{{height={SCREENSHOT_HEIGHT_CM}cm}}"
+        return m.group(0)
+
+    return IMAGE.sub(fix, markdown)
+
+
 FEATURE_ID = re.compile(r"\bF-(\d+)\b")
 
 
@@ -538,7 +558,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 fit = fit_to_page(docs / "assets" / f"diagram-{n}.png")
                 text = text.replace(image, f"![{caption}](assets/diagram-{n}.png){fit}\n")
         rendered = docs / f".{doc}.render.md"
-        rendered.write_text(text)
+        rendered.write_text(size_screenshots(text, docs))
         version = int(ctx.job.payload.get("version", 1))
         pdf = docs / (f"{doc}.pdf" if version == 1 else f"{doc}-v{version}.pdf")
         template = rt.paths.repo / "templates" / "docs" / "proposal.typst"
