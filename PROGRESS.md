@@ -151,11 +151,11 @@ Happy path and unhappy paths, all from Telegram, monitored every 5 min:
 - [x] Go -> environment stage: JDK 21 installed via brew and pinned in .law/env.sh; ENVIRONMENT.md; committed (04:41)
 - [~] Milestones on a ticket board: Build version 2, M1-M5, LC-1..LC-17 with acceptance; LC-1 committed + independently green (05:18)
 - [x] Deploy during a step -> worker restarts only between steps (2026-11-26: code-only installs restarted it between steps at 09:53; an environment change waited for idle)
-- [ ] Retry / Skip / Restart / Cancel exercised at least once on real steps
-- [ ] Review/fix rounds -> handover document with real screenshots, emailed + posted
+- [~] Retry / Skip / Restart / Cancel exercised at least once on real steps (Skip 2026-10-20; Retry and Cancel on HabitSpend QA 2026-12-05/06; Restart not yet)
+- [x] Review/fix rounds -> handover document with real screenshots, emailed + posted (HabitSpend v2, 2026-12-06 04:54: 23 screenshots, PDF emailed, Tony message)
 - [ ] Verify gate -> Needs changes (new requirement) -> enhanced proposal v(n+1) -> Go -> incremental build
-- [ ] All good -> done; /projects shows it
-- [ ] Independent verification by Claude (build, tests, run, screenshots) + email to owner
+- [x] All good -> done; /projects shows it (HabitSpend v2, 2026-12-06 08:11; /projects: habit-spend v2: done)
+- [~] Independent verification by Claude (build, tests, run, screenshots) + email to owner (HabitSpend v2 verified 2026-12-06 with the owner in the session: two 165/165 runs, F-1..F-13 mapped to passing test classes, screenshots reviewed; email not sent)
 - 2026-10-20 21:23 oMLX reinstalled --with-custom-kernel (all 5 kernels load). Verified: identical temperature-0 answers; fresh 17K-token prompt 41.4 s vs 39.7 s before (no measurable gain for Qwen3.8); repeated long prompt 2.4 s from the SSD prompt cache. Film rerun started (LoRA fix).
 - 2026-10-20 21:33 auto-resume check: film rerun in progress; then reclaim and E2E. Disk 218Gi free; ~/LAW 307G.
 - 2026-10-20 21:58 film test PASSED after the LoRA fix: 10.0 s, 2 shots + score, h264 832x480 + aac, 1,823 s end to end (~14 min per 5 s shot). law reclaim: nothing stale (~1 GB Homebrew/Docker); 218Gi free, ~/LAW 307G. Pre-E2E list complete; starting the E2E plan.
