@@ -430,3 +430,18 @@ def test_the_spec_check_finds_features_missing_from_the_app_flow_or_the_plan():
     assert proposal.spec_link_errors(doc.replace("(F-1, F-2)", "(F-1, F-2, F-3)")) == []
     assert "no feature ids" in proposal.spec_link_errors("# Product requirements\nSign in.\n")[0]
     assert "App flow: section missing" in proposal.spec_link_errors("# Product requirements\n## F-1 X\n")[0]
+
+
+def test_phone_screenshots_are_set_to_a_phone_height(tmp_path: Path) -> None:
+    """Seen 2026-12-06: HabitSpend's hand-over put each full-width screenshot on its own page (61 pages)."""
+    from law.handlers import proposal
+
+    (tmp_path / "assets").mkdir()
+    _png(tmp_path / "assets" / "phone.png", 1206, 2622)
+    _png(tmp_path / "assets" / "wide.png", 2352, 1008)
+    md = ("![Dashboard](assets/phone.png)\n\n![Flow](assets/wide.png)\n\n![Sized](assets/phone.png){width=50%}\n"
+          "![Gone](assets/missing.png)\n")
+    out = proposal.size_screenshots(md, tmp_path)
+    assert "![Dashboard](assets/phone.png){height=11cm}" in out
+    assert "![Flow](assets/wide.png)\n" in out and "{width=50%}" in out and "{height=11cm}{" not in out
+    assert "![Gone](assets/missing.png)\n" in out

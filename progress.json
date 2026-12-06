@@ -1,14 +1,18 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "HabitSpend v2 system test closed",
+  "task": "PDF: phone screenshots at phone height",
   "status": "done",
-  "next_step": "Pending: PDF screenshot layout; backlog (fm_eval, QUICKSTART media steps, docs, P7/P8, final email); Digital Bank on hold",
-  "timestamp": "2026-12-06T08:12:39+08:00",
+  "next_step": "Backlog: fm_eval, QUICKSTART media steps, docs, P7/P8, final email; Digital Bank on hold",
+  "timestamp": "2026-12-06T08:14:24+08:00",
   "files_touched": [
+    "src/law/handlers/proposal.py",
+    "tests/unit/test_proposal.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "Tony: /allgood habit-spend"
+    "pytest -q tests",
+    "pandoc ... --pdf-engine=typst (HabitSpend hand-over rebuild check)",
+    "law services restart worker"
   ]
 }
