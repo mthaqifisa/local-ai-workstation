@@ -170,11 +170,12 @@ async def test_qa_only_run_skips_the_code_review_and_alerts_a_new_blocker(tmp_pa
     review = done.result["review"]
     assert agents == ["qa"]  # no code review in a QA-only run
     assert review["score"] < 4 and review["qa"]["open"][1].startswith("BUG-1 (open, blocker")
-    assert any("BUG-2" in i for i in review["issues"]) and not any("BUG-2" in i for i in review["qa"]["open"])
+    assert any("BUG-2" in i for i in review["issues"]) and any("BUG-2" in i for i in review["qa"]["open"])
     assert len(sent) == 1 and sent[0][0] == [shot] and "blocker" in sent[0][1] and "Home page is blank" in sent[0][1]
 
 
-async def test_a_minor_bug_alone_does_not_fail_the_round(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_minor_bug_alone_keeps_the_round_open(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Owner 2026-12-07: a project with open tickets is not done, minor ones included."""
     from law.handlers import project as _registers_project_specs  # noqa: F401
     from law.handlers import tasks
 
@@ -195,7 +196,8 @@ async def test_a_minor_bug_alone_does_not_fail_the_round(tmp_path: Path, monkeyp
                "rubric_ref": "project.review", "spec_args": {"name": "Shop", "out": "docs/proposal", "version": 1},
                "_carry": {}}
     done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
-    assert done.result["review"]["score"] == 5 and done.result["review"]["qa"]["minor"]
+    review = done.result["review"]
+    assert review["score"] < 5 and any("Label slightly off" in i for i in review["issues"])
 
 
 async def test_qa_without_evidence_cannot_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

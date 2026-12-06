@@ -1,17 +1,22 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "QA covers the spec's requirement list",
+  "task": "No done with open tickets; bugfix loops until tickets close",
   "status": "done",
-  "next_step": "Owner-triggered: HabitSpend open design bugs (/bugfix); E2E checklist items; Digital Bank on hold",
-  "timestamp": "2026-12-07T01:49:42+08:00",
+  "next_step": "Tony /bugfix habit-spend: loop until its 28 tickets are verified; watch",
+  "timestamp": "2026-12-07T07:50:19+08:00",
   "files_touched": [
+    "src/law/queue/worker.py",
     "src/law/handlers/tasks.py",
+    "src/law/handlers/project.py",
+    "src/law/projects.py",
     "tests/unit/test_qa.py",
+    "tests/unit/test_projects.py",
+    "tests/unit/test_worker.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
     "pytest -q tests",
-    "law services restart worker"
+    "law services restart worker|api|telegram"
   ]
 }

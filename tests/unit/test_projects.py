@@ -486,8 +486,40 @@ def test_nogo_stop_parks_the_project_instead_of_revising_it():
     assert projects.decide(p, "nogo", "stop using SQLite") == "proposal" and p.feedback == "stop using SQLite"
 
 
-def test_a_bugfix_updates_and_resends_an_existing_handover(tmp_path: Path):
-    """Owner 2026-12-06: the fixed weekday picker must show in the hand-over PDF too, resent to them."""
+def test_a_bugfix_loops_until_tickets_close_then_updates_and_resends_the_handover(tmp_path: Path):
+    """Owner 2026-12-06/07: the fixed screens must reach the hand-over PDF, resent; and a bugfix run must not stop
+    with open tickets, nor leave the project done while they are open."""
+    from law import bugs
+
+    rt = _rt(tmp_path)
+    store = projects.Projects(rt.paths)
+    p = store.create(projects.parse_template(FILLED), chat=7)
+    p.state = "done"
+    store.save(p)
+    folder = Path(p.dir)
+    (folder / ".law").mkdir(parents=True, exist_ok=True)
+    b1 = bugs.add(folder, "Day picker looks poor")
+    (folder / "docs" / "handover").mkdir(parents=True)
+    (folder / "docs" / "handover" / "handover.md").write_text("# Overview\n")
+    stages = _run(rt, "project_bugfix", {"project": p.id}).specs
+    assert [s["kind"] for s in stages] == ["task_fix", "task_review", "project_bug_report"]
+    assert store.get(p.id).state == "developing"  # not done while a ticket is open
+
+    still = _run(rt, "project_bug_report", {"project": p.id, "bugs": b1.id, "round": 1})
+    assert [s["kind"] for s in still.result["_more"]] == ["task_fix", "task_review", "project_bug_report"]
+    assert still.result["_more"][-1]["payload"]["round"] == 2
+
+    text = (folder / ".law" / "BUGS.md").read_text().replace(f"## {b1.id} · open", f"## {b1.id} · verified")
+    (folder / ".law" / "BUGS.md").write_text(text)
+    closed = _run(rt, "project_bug_report", {"project": p.id, "bugs": b1.id, "round": 2})
+    assert [s["kind"] for s in closed.result["_more"]] == ["task_work", "proposal_render", "proposal_mail"]
+    update = specs.resolve(closed.result["_more"][0]["payload"])
+    assert "BUG-1" in update and "new real screenshot" in update
+    assert closed.result["gate"]["actions"] == ["allgood", "changes"]
+    assert store.get(p.id).state == "awaiting_verification"
+
+
+def test_the_round_limit_reports_open_tickets_and_allgood_is_refused(tmp_path: Path):
     from law import bugs
 
     rt = _rt(tmp_path)
@@ -496,16 +528,15 @@ def test_a_bugfix_updates_and_resends_an_existing_handover(tmp_path: Path):
     store.save(p)
     folder = Path(p.dir)
     (folder / ".law").mkdir(parents=True, exist_ok=True)
-    bugs.add(folder, "Day picker looks poor")
-    kinds = [s["kind"] for s in _run(rt, "project_bugfix", {"project": p.id}).specs]
-    assert kinds[-1] == "project_bug_report"  # no hand-over yet: nothing to refresh
-    (folder / "docs" / "handover").mkdir(parents=True)
-    (folder / "docs" / "handover" / "handover.md").write_text("# Overview\n")
-    stages = _run(rt, "project_bugfix", {"project": p.id}).specs
-    assert [s["kind"] for s in stages[-4:]] == ["project_bug_report", "task_work", "proposal_render", "proposal_mail"]
-    update = specs.resolve(stages[-3]["payload"])
-    assert "BUG-1" in update and "new real screenshot" in update and "Change no application code" in update
-    assert stages[-1]["payload"]["doc"] == "handover"
+    bugs.add(folder, "Chip contrast")
+    out = _run(rt, "project_bug_report", {"project": p.id, "bugs": "BUG-1",
+                                          "round": project_handlers.BUGFIX_ROUNDS})
+    assert "still not closed" in out.result["answer"] and "_more" not in out.result
+    project = store.get(p.id)
+    import pytest
+
+    with pytest.raises(ValueError, match="1 open ticket"):
+        projects.decide(project, "allgood")
 
 
 def test_handover_command_refreshes_an_existing_handover_only(tmp_path: Path):

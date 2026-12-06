@@ -543,3 +543,26 @@ async def test_pipeline_repeats_stop_at_the_stage_cap(store, monkeypatch):
     await w.drain()
     assert (await store.require(root.id)).status == Status.DONE
     assert len(await store.children(root.id)) == 4
+
+
+async def test_a_stage_can_add_more_stages_after_itself(store):
+    """A bugfix report adds another fix-and-retest round while tickets are open (owner 2026-12-07)."""
+    seen: list[str] = []
+
+    async def ask(ctx: Context) -> Stages | Done:
+        if ctx.job.parent is None:
+            return Stages([{"kind": "ask", "payload": {"q": "report"}}, {"kind": "judge"}])
+        seen.append(ctx.job.payload.get("q", ""))
+        if ctx.job.payload.get("q") == "report" and seen.count("report") == 1:
+            return Done({"answer": "", "_more": [{"kind": "ask", "payload": {"q": "fix"}},
+                                                  {"kind": "ask", "payload": {"q": "report"}}]})
+        return Done({"answer": "ok"})
+
+    w = make_worker(store)
+    w.handlers["ask"] = ask
+    root = await submit(store, "ask")
+    await w.drain()
+    done = await store.require(root.id)
+    assert done.status == Status.DONE and "_more" not in done.result
+    assert seen == ["report", "fix", "report"]
+    assert [s.kind for s in await store.children(root.id)] == ["ask", "ask", "ask", "judge"]
