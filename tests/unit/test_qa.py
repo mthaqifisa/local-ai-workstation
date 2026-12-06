@@ -1053,3 +1053,15 @@ async def test_many_bugs_are_fixed_one_at_a_time_and_a_big_spec_is_searched(
     assert "Work one bug at a time" in prompt and "will not open docs/proposal/proposal.md whole" in prompt
     rule = json.loads(env["OPENCODE_CONFIG_CONTENT"])["agent"]["coder"]["permission"]["read"]
     assert rule["*docs/proposal/proposal.md"] == "deny"
+
+
+def test_qa_results_read_rows_without_outer_pipes_once_each(tmp_path: Path) -> None:
+    """Seen 2026-12-06: QA wrote "F-1 | ... | PASSED | ..." rows (no outer pipes), three times over; LAW read none
+    and kept telling it the report was missing."""
+    from law.handlers import tasks
+
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "results.md").write_text(
+        "# QA results\n\nF-1 | Habits: create | PASSED | HabitFormUITests\nF-2 | Streaks | FAILED | StreakTests\n"
+        "F-1 | Habit creation | PASSED | again\n")
+    assert tasks.qa_results(tmp_path) == ["F-1 Habit creation: pass", "F-2 Streaks: fail"]

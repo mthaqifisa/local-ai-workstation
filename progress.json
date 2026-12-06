@@ -1,18 +1,16 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "A restarted worker stops the agents a dead worker left",
+  "task": "QA results: rows without outer pipes, one per requirement",
   "status": "done",
-  "next_step": "Watch HabitSpend fix round (BUG-3..6); after the worker reloads, repeat the kill test once LAW is idle",
-  "timestamp": "2026-12-06T14:53:06+08:00",
+  "next_step": "HabitSpend bugfix run ends -> Tony /handover habit-spend; then LAW: give QA the spec's requirement list (F-n headings) and require full coverage",
+  "timestamp": "2026-12-06T22:49:06+08:00",
   "files_touched": [
-    "src/law/handlers/base.py",
-    "src/law/worker_main.py",
-    "tests/unit/test_run_cmd_group.py",
+    "src/law/handlers/tasks.py",
+    "tests/unit/test_qa.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "kill -TERM -89555",
     "pytest -q tests",
     "worker restart flag"
   ]
