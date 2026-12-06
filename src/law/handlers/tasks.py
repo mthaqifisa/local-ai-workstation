@@ -1132,17 +1132,18 @@ def qa_results(folder: Path) -> list[str]:
         text = (folder / QA_RESULTS).read_text(errors="replace")
     except OSError:
         return []
-    out = []
+    out: dict[str, str] = {}  # one result per requirement: a re-test replaces the earlier line
     for line in text.splitlines():
-        if line.lstrip().startswith("|"):  # a Markdown table row: its first cells name it, a cell says pass/fail
+        if "|" in line:  # a table row, with or without its outer pipes (seen 2026-12-06: "F-1 | ... | PASSED | ...")
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             verdict = next((c.lower() for c in cells if c.lower() in {"pass", "fail", "passed", "failed"}), None)
             if verdict and cells and not set(cells[0]) <= set("-: "):
                 name = " ".join(c for c in cells[:2] if c.lower() != verdict)
-                out.append(f"{name}: {verdict.removesuffix('ed')}")
+                out[name.split(" ", 1)[0] if re.match(r"[A-Z]+-\d+\b", name) else name] = \
+                    f"{name}: {verdict.removesuffix('ed')}"
         elif m := RESULT_LINE.match(line):
-            out.append(f"{m.group(1).strip()}: {m.group(2).lower()}")
-    return out
+            out[m.group(1).strip()] = f"{m.group(1).strip()}: {m.group(2).lower()}"
+    return list(out.values())
 
 
 def gate_summary(output: str, rc: int, limit: int = 30) -> str:
