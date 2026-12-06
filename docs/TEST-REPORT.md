@@ -1,18 +1,18 @@
 # Test report
 
-Generated 2026-12-02 22:59 on arm64 macOS 27.2.1 by `scripts/test_report.py` from raw results in `~/LAW/outputs/test-artifacts/`. Do not edit by hand.
+Generated 2026-12-06 08:19 on arm64 macOS 27.2.1 by `scripts/test_report.py` from raw results in `~/LAW/outputs/test-artifacts/`. Do not edit by hand.
 
 ## Engineering gates
 
 | Layer | Result | Tests | Failures | Skipped | Time (s) | Detail |
 |---|---|---|---|---|---|---|
 | lint (ruff) | PASS |  |  |  | 0.0 | All checks passed! |
-| types (mypy --strict) | PASS |  |  |  | 0.3 | Success: no issues found in 74 source files |
-| unit | PASS | 901 | 0 | 0 | 56.9 |  |
-| unit coverage (gate 85% lines, 75% branches) | PASS |  |  |  | 0 | 85.6% lines, 76.5% branches |
-| integration | PASS | 13 | 0 | 0 | 26.2 |  |
-| e2e (browser: Console, Open WebUI, Homepage) | PASS | 4 | 0 | 0 | 7.4 |  |
-| installer re-run (expect 0 changes) | PASS |  |  |  | 2.0 | changed 0 item(s); ok |
+| types (mypy --strict) | PASS |  |  |  | 0.3 | Success: no issues found in 76 source files |
+| unit | PASS | 950 | 0 | 0 | 57.8 |  |
+| unit coverage (gate 85% lines, 75% branches) | PASS |  |  |  | 0 | 85.6% lines, 76.9% branches |
+| integration | PASS | 13 | 0 | 0 | 27.8 |  |
+| e2e (browser: Console, Open WebUI, Homepage) | PASS | 4 | 0 | 0 | 7.6 |  |
+| installer re-run (expect 0 changes) | PASS |  |  |  | 2.7 | changed 0 item(s); ok |
 
 ## Capability evaluation (golden set, independent judge)
 
