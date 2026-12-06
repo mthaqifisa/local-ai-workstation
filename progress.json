@@ -1,22 +1,14 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Kill a stopped command's process group; drop hostless search results",
+  "task": "HabitSpend v2 system test closed",
   "status": "done",
-  "next_step": "Owner verifies HabitSpend build v2; keep monitoring every 30 min",
-  "timestamp": "2026-12-06T06:58:35+08:00",
+  "next_step": "Pending: PDF screenshot layout; backlog (fm_eval, QUICKSTART media steps, docs, P7/P8, final email); Digital Bank on hold",
+  "timestamp": "2026-12-06T08:12:39+08:00",
   "files_touched": [
-    "src/law/handlers/base.py",
-    "src/law/web.py",
-    "tests/unit/test_run_cmd_group.py",
-    "tests/unit/test_web.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "pytest -q tests",
-    "law install",
-    "law services restart worker",
-    "law services restart api",
-    "Tony: /search ..."
+    "Tony: /allgood habit-spend"
   ]
 }
