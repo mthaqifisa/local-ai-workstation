@@ -23,9 +23,13 @@ def build_worker(paths: LawPaths) -> tuple[Worker, JobStore]:
     light = {m.id for m in rt.reg.llm_models if m.lane == "light"}
     internal = f"http://{rt.reg.network.loopback}:{rt.reg.ports.llm_internal}"
     models = OmlxModelControl(internal, light)
+    from law.handlers import base
     from law.install.steps import WORKER_RESTART_FLAG
     from law.queue.awake import KeepAwake, caffeinate_argv
 
+    base.RUNNING_DIR = paths.state / "running-commands"
+    for pid in base.stop_orphans(base.RUNNING_DIR):  # before recover() requeues their jobs
+        logging.getLogger(__name__).info("stopped process group %d left by a previous worker", pid)
     worker = Worker(store, handlers(rt), capacity(rt), resolver(rt), models=models,
                     restart_flag=paths.state / WORKER_RESTART_FLAG, awake=KeepAwake(caffeinate_argv()))
     return worker, store

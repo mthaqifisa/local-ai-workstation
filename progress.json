@@ -1,15 +1,19 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Restart resilience verified",
+  "task": "A restarted worker stops the agents a dead worker left",
   "status": "done",
-  "next_step": "Watch HabitSpend fix round (all 14 design bugs, owner's Retry 13:27); then QA, then /handover habit-spend",
-  "timestamp": "2026-12-06T13:40:20+08:00",
+  "next_step": "Watch HabitSpend fix round (BUG-3..6); after the worker reloads, repeat the kill test once LAW is idle",
+  "timestamp": "2026-12-06T14:53:06+08:00",
   "files_touched": [
+    "src/law/handlers/base.py",
+    "src/law/worker_main.py",
+    "tests/unit/test_run_cmd_group.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "launchctl kill SIGKILL gui/<uid>/com.law6.worker",
-    "launchctl kill SIGKILL gui/<uid>/com.law6.valkey"
+    "kill -TERM -89555",
+    "pytest -q tests",
+    "worker restart flag"
   ]
 }

@@ -57,6 +57,40 @@ class Steered(Exception):
 MAX_LINE_BYTES = 64 * 1024 * 1024
 
 
+# Where the worker records each command it starts (one empty file per process group), so a worker that starts after
+# one that died stops what the dead one left running (seen 2026-12-06: a killed worker's agent, in its own process
+# group, kept working for 50 minutes beside the resumed one). None outside the worker (tests, CLI).
+RUNNING_DIR: Path | None = None
+
+
+def stop_orphans(folder: Path) -> list[int]:
+    """Kill the process groups a previous worker recorded and left behind (their leader's parent is launchd).
+    Returns the groups stopped."""
+    stopped = []
+    for entry in folder.glob("*") if folder.is_dir() else []:
+        if not entry.is_file():
+            continue
+        try:
+            pid = int(entry.name)
+        except ValueError:
+            entry.unlink(missing_ok=True)
+            continue
+        if _orphaned(pid):
+            kill_group(pid)
+            stopped.append(pid)
+        entry.unlink(missing_ok=True)
+    return stopped
+
+
+def _orphaned(pid: int) -> bool:
+    try:
+        import psutil
+
+        return bool(psutil.Process(pid).ppid() == 1)
+    except Exception:  # gone already, or not ours to see
+        return False
+
+
 def kill_group(pid: int) -> None:
     """Kill a process started in its own session and everything in its process group."""
     import os
@@ -96,6 +130,11 @@ async def run_cmd(ctx: Context, cmd: list[str], *, cwd: Path | None = None, env:
 
     def kill() -> None:
         kill_group(proc.pid)
+
+    record = RUNNING_DIR / str(proc.pid) if RUNNING_DIR is not None else None
+    if record is not None:
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.touch()
     lines: list[str] = []
     last_work = last_any = time.monotonic()
     stalled = False
@@ -167,6 +206,8 @@ async def run_cmd(ctx: Context, cmd: list[str], *, cwd: Path | None = None, env:
             with contextlib.suppress(ProcessLookupError):
                 kill()
             await proc.wait()
+        if record is not None:
+            record.unlink(missing_ok=True)
     if ctx.cancel_event.is_set():
         raise Cancelled()
     out = "\n".join(lines)
