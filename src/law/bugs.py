@@ -118,7 +118,9 @@ def add(project: Path, title: str, details: str = "", *, reporter: str = "owner"
     file = path(project)
     file.parent.mkdir(parents=True, exist_ok=True)
     text = file.read_text() if file.exists() else HEADER
-    numbers = [int(n) for n in re.findall(r"^##\s+BUG-(\d+)", text, re.MULTILINE)]
+    # every id in the file counts, not only headings (seen 2026-12-06: QA had rewritten the list as a table holding
+    # BUG-1, and the owner's next report was numbered BUG-1 again)
+    numbers = [int(n) for n in re.findall(r"\bBUG-(\d+)\b", text)]
     bug = Bug(id=f"BUG-{max(numbers, default=0) + 1}", status="open", reporter=reporter.strip() or "owner",
               when=time.strftime("%Y-%m-%d %H:%M"), title=title.strip().splitlines()[0],
               body=details.strip() if SEVERITY.search(details) else f"Severity: {severity}\n{details.strip()}".strip())

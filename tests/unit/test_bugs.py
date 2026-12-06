@@ -57,3 +57,12 @@ def test_a_reviewer_rewriting_the_header_gets_it_back(tmp_path: Path) -> None:
     text = bugs.path(tmp_path).read_text()
     assert text.startswith(bugs.HEADER) and text.count("Only QA sets") == 1 and "BUG-2" in text
     assert not bugs.keep_preamble(tmp_path, text)
+
+
+def test_a_new_bug_never_reuses_an_id_written_outside_a_heading(tmp_path: Path) -> None:
+    """Seen 2026-12-06: QA rewrote .law/BUGS.md as a table with BUG-1; the owner's next report became BUG-1 too."""
+    from law import bugs
+
+    (tmp_path / ".law").mkdir()
+    (tmp_path / ".law" / "BUGS.md").write_text("# Bug Report\n\n| ID | Status |\n|---|---|\n| BUG-1 | verified |\n")
+    assert bugs.add(tmp_path, "Day picker looks poor").id == "BUG-2"
