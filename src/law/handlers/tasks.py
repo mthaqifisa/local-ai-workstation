@@ -1047,32 +1047,53 @@ QA_RESULTS_NOTE = ("\n\nAs you finish each requirement, append one line to {fold
 RESULT_LINE = re.compile(r"^\s*[-*]?\s*(.+?):\s*(pass|fail)\b", re.IGNORECASE)
 NO_EVIDENCE = ("QA evidence missing: {what}. Nothing here proves the product works; run QA again and read why the "
                "session ended early.")
-DESIGN_TASK = """Check how {name} version {version}, the running product in {folder}, looks against its design: you
-are the design reviewer, and you can see images. Design: {design}. Owner's requests: {folder}/.law/REQUESTS.md.
+# The design review also judges polish, not only likeness to a design (owner 2026-12-06 on HabitSpend's habit form:
+# the weekday picker wrapped into three rows of text capsules, unselected days looked like links, "not up to
+# standard"; the design said only "multi-select" and no design review ran, as the design lived in the proposal).
+DESIGN_TASK = """Check how {name} version {version}, the running product in {folder}, looks: you are the design
+reviewer, and you can see images. Design: {design}. Owner's requests: {folder}/.law/REQUESTS.md.
 
 1. Start the product as its README says (it may be running already). List the screens and components the design names.
-2. Open every screen in a headless browser at a phone viewport (390 x 844), with the product's real data and with one
-   item in each state. Save each screenshot under $TMPDIR, then open the image and look at it. Open any reference image
-   the same way.
-3. Compare what you see, one item at a time: is each screen and component there, and do its layout, density, sizes and
-   wording match? Count how many items fit on one screen against the design. Do images show where the design has them?
-4. Each screen or component that is missing or clearly different is a bug. Append it to {folder}/.law/BUGS.md as:
+2. Take a screenshot of every screen, with the product's real data and with one item in each state, and of every form
+   and picker: a web product in a headless browser at a phone viewport (390 x 844); an iOS app in the simulator
+   (`xcrun simctl io booted screenshot $TMPDIR/<screen>.png`, reaching each screen through the app or its UI tests;
+   screenshots the project's UI tests or hand-over already saved count too). Save them under $TMPDIR, then open each
+   image and look at it. Open any reference image the same way.
+3. Compare what you see with the design, one item at a time: is each screen and component there, and do its layout,
+   density, sizes and wording match? Count how many items fit on one screen against the design.
+4. Then judge each screen as a demanding product designer would for this platform, design or not: clear hierarchy,
+   aligned and evenly spaced elements, consistent sizes, controls that look like what they do and follow the
+   platform's own patterns (for example a weekday picker as one row of round single-letter toggles, filled when
+   chosen), legible contrast in light and dark mode. Anything a careful user would call unpolished is a bug, with the
+   concrete fix.
+5. Each screen or component that is missing, clearly different or unpolished is a bug. Append it to
+   {folder}/.law/BUGS.md as:
    ## BUG-<next number> · open · QA · {now}
    <one-line title> [est <time to fix>]
-   Severity: major (missing or wrong against the design) | minor (small visual difference)
-   Steps: ... Expected: <the design's section> Actual: ... Evidence: <the screenshot path>
+   Severity: major (missing or wrong against the design, or clearly unpolished on a main screen) | minor (small
+   visual difference)
+   Steps: ... Expected: <the design's section, or the concrete fix> Actual: ... Evidence: <the screenshot path>
    [est …] is your honest wall-clock estimate of the time an AI agent on a local model needs to fix it and rerun
    the checks, in m or h (e.g. [est 15m], [est 1.5h]); the board's countdown uses it.
-5. Reply with JSON only: {{"screens": ["<screen or component>: pass|fail"], "summary": "<one sentence>"}}"""
+6. Reply with JSON only: {{"screens": ["<screen or component>: pass|fail"], "summary": "<one sentence>"}}"""
 
 
-def design_docs(folder: Path) -> list[str]:
-    """The project's design documents and reference images, relative to it."""
+DESIGN_SECTION = re.compile(r"^#{1,3}\s+(?:\d+\.?\s+)?(?:design brief|design|ui design|visual design)\b", re.I | re.M)
+
+
+def design_docs(folder: Path, spec_file: str = "") -> list[str]:
+    """The project's design documents and reference images, relative to it; else the spec, when it has a design
+    section (seen 2026-12-06: HabitSpend's design brief lived in its proposal, so no design review ran)."""
     root = folder / "docs" / "design"
-    if not root.is_dir():
-        return []
-    found = (f for f in root.rglob("*") if f.suffix.lower() in {".md", ".png", ".jpg", ".jpeg", ".webp", ".svg"})
-    return sorted(str(f.relative_to(folder)) for f in found)
+    if root.is_dir():
+        found = (f for f in root.rglob("*") if f.suffix.lower() in {".md", ".png", ".jpg", ".jpeg", ".webp", ".svg"})
+        docs = sorted(str(f.relative_to(folder)) for f in found)
+        if docs:
+            return docs
+    spec = folder / spec_file if spec_file else None
+    if spec is not None and spec.is_file() and DESIGN_SECTION.search(spec.read_text(errors="replace")):
+        return [f"{spec_file} (its design section)"]
+    return []
 
 
 def json_report(reply: str) -> dict[str, Any]:
@@ -2003,10 +2024,11 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         except (AttributeError, KeyError):
             context = 32768
         deny: tuple[str, ...] = ()
+        big_note = ""
         big = big_docs(folder, str(Path(spec_file).parent), context)
         if big:
-            deny, note = big_doc_read(folder, big)
-            task += note
+            deny, big_note = big_doc_read(folder, big)
+            task += big_note
         task += await _qa_gate(ctx, folder) + QA_RESULTS_NOTE.format(folder=folder)
         (folder / QA_RESULTS).parent.mkdir(parents=True, exist_ok=True)
         (folder / QA_RESULTS).write_text(f"# QA results, round of {time.strftime('%Y-%m-%d %H:%M')}\n\n")
@@ -2028,12 +2050,12 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         missing = [] if report.get("tested") else ["no test results"]
         if not qa_pack_kept(folder):
             missing.append("no regression checks in qa/")
-        docs = design_docs(folder)
+        docs = design_docs(folder, spec_file)
         if docs:  # QA's model cannot see images, so the designer (a vision model) checks the look
             await ctx.progress("🎨 design review: the screens against the design")
             shown = await _reviewer(ctx, "designer", DESIGN_TASK.format(
                 name=a.get("name", folder.name), version=p.get("version", 1), folder=folder,
-                design=", ".join(docs), now=time.strftime("%Y-%m-%d %H:%M")), folder)
+                design=", ".join(docs), now=time.strftime("%Y-%m-%d %H:%M")) + big_note, folder, deny_read=deny)
             if not json_report(shown).get("screens"):
                 missing.append("no design review of the screens")
         open_bugs = bugs.unresolved(folder)

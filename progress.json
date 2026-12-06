@@ -1,17 +1,17 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "TEST-REPORT regenerated",
+  "task": "Design review in every QA round: spec design section, iOS screenshots, polish",
   "status": "done",
-  "next_step": "Owner-triggered items: No go+stop/resume, Restart, Needs changes -> v(n+1), capability proof, final email; Digital Bank on hold",
-  "timestamp": "2026-12-06T08:19:15+08:00",
+  "next_step": "Send the owner's weekday-picker request via Tony (/bugfix habit-spend); watch the fix and QA with the design review",
+  "timestamp": "2026-12-06T08:21:25+08:00",
   "files_touched": [
-    "docs/TEST-REPORT.md",
-    "scripts/test_report.py",
+    "src/law/handlers/tasks.py",
+    "tests/unit/test_qa.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "scripts/test_report.py",
-    "law install"
+    "pytest -q tests",
+    "law services restart worker"
   ]
 }

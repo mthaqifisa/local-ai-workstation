@@ -997,3 +997,25 @@ def test_a_qa_report_in_its_own_shape_takes_the_results_file(tmp_path: Path) -> 
     reply = 'All verified.\n```json\n{"status": "completed", "results": {"requirements_verified": 1}}\n```'
     report = tasks.qa_report(reply, tmp_path)
     assert report["tested"] == ["F-1 Create a habit: pass"] and report["status"] == "completed"
+
+
+def test_a_design_in_the_spec_counts_for_the_design_review(tmp_path: Path) -> None:
+    """Seen 2026-12-06: HabitSpend's design brief lived in its proposal, no docs/design/, so no design review ran."""
+    from law.handlers import tasks
+
+    (tmp_path / "docs" / "proposal").mkdir(parents=True)
+    spec = tmp_path / "docs" / "proposal" / "proposal.md"
+    spec.write_text("# Product requirements\n\n# Design brief\n\n## Colour\n")
+    assert tasks.design_docs(tmp_path, "docs/proposal/proposal.md") == ["docs/proposal/proposal.md (its design section)"]
+    spec.write_text("# Product requirements\n")
+    assert tasks.design_docs(tmp_path, "docs/proposal/proposal.md") == []
+    (tmp_path / "docs" / "design").mkdir()
+    (tmp_path / "docs" / "design" / "home.png").write_bytes(b"png")
+    assert tasks.design_docs(tmp_path, "docs/proposal/proposal.md") == ["docs/design/home.png"]
+
+
+def test_the_design_review_judges_polish_on_every_platform() -> None:
+    from law.handlers import tasks
+
+    task = tasks.DESIGN_TASK.format(name="App", version=1, folder="/x", design="d", now="t")
+    assert "xcrun simctl io booted screenshot" in task and "unpolished" in task and "weekday picker" in task
