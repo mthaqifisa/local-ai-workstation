@@ -1079,8 +1079,11 @@ def test_qa_gets_the_requirement_list_and_must_cover_it(tmp_path: Path) -> None:
         "Must\n\n## F-12 Accessibility — Must\n\n### F-1 mentioned again\n")
     reqs = tasks.requirements(tmp_path, "docs/proposal/proposal.md")
     assert reqs == [("F-1", "Create and manage a habit"), ("F-2", "Streak calculation"), ("F-12", "Accessibility")]
-    assert tasks.untested(reqs, ["F-1 Habits: pass", "F-12 Accessibility: pass"]) == ["F-2"]
-    assert tasks.untested(reqs, ["F-12 Accessibility: pass", "F-2 Streaks: fail"]) == ["F-1"]  # F-12 is not F-1
+    assert tasks.untested(reqs, ["F-1 Create a habit: pass", "F-12 Accessibility: pass"]) == ["F-2"]
+    assert tasks.untested(reqs, ["F-12 Accessibility: pass", "F-2 Streak rules: fail"]) == ["F-1"]  # F-12 is not F-1
+    # a wrong title does not count (seen 2026-12-07: "F-1 Onboarding" for "F-1 Create and manage a habit")
+    assert tasks.untested(reqs, ["F-1 Onboarding: pass", "F-2 Streak calculation: pass",
+                                 "F-12 Accessibility: pass"]) == ["F-1"]
 
 
 async def test_a_qa_round_missing_requirements_is_not_complete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1101,7 +1104,7 @@ async def test_a_qa_round_missing_requirements_is_not_complete(tmp_path: Path, m
                "rubric_ref": "project.review", "version": 1, "spec_args": {"name": "App", "version": 1},
                "_carry": {}}
     done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
-    assert "- F-2: Streaks" in prompts[0]
+    assert "- F-2: Streaks" in prompts[0] and "F-2: Streaks" in (tmp_path / "qa" / "requirements.md").read_text()
     assert any("no result for F-2" in i for i in done.result["review"]["issues"])
 
 
