@@ -1103,3 +1103,33 @@ async def test_a_qa_round_missing_requirements_is_not_complete(tmp_path: Path, m
     done = await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
     assert "- F-2: Streaks" in prompts[0]
     assert any("no result for F-2" in i for i in done.result["review"]["issues"])
+
+
+async def test_qa_is_asked_for_a_verdict_on_every_fixed_ticket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-12-07: QA tested every requirement but left 28 fixed tickets unverified, so none could close."""
+    from law import bugs as bug_list
+    from law.handlers import tasks
+
+    (tmp_path / ".law").mkdir()
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "check.sh").write_text("true\n")
+    b = bug_list.add(tmp_path, "Day picker looks poor")
+    text = (tmp_path / ".law" / "BUGS.md").read_text().replace(f"## {b.id} · open", f"## {b.id} · fixed")
+    (tmp_path / ".law" / "BUGS.md").write_text(text)
+    prompts: list[str] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        prompts.append(cmd[-1])
+        if "still need your retest" in cmd[-1]:
+            done = (tmp_path / ".law" / "BUGS.md").read_text().replace(f"## {b.id} · fixed", f"## {b.id} · verified")
+            (tmp_path / ".law" / "BUGS.md").write_text(done)
+        return ('{"type": "text", "sessionID": "ses_q", "part": {"type": "text", "text": '
+                '"{\\"tested\\": [\\"F-1 Habits: pass\\"], \\"summary\\": \\"ok\\"}"}}')
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    payload = {"prompt": "x", "dir": str(tmp_path), "role": "coder", "project": "app", "qa_only": True,
+               "rubric_ref": "project.review", "version": 1, "spec_args": {"name": "App", "version": 1},
+               "_carry": {}}
+    await tasks.make_handlers(_review_rt(tmp_path))["task_review"](_ctx(payload))
+    assert any(f"still need your retest: {b.id}" in p for p in prompts)
+    assert bug_list.load(tmp_path)[0].status == "verified"

@@ -1,22 +1,17 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "No done with open tickets; bugfix loops until tickets close",
+  "task": "QA must give every fixed ticket a verdict",
   "status": "done",
-  "next_step": "Tony /bugfix habit-spend: loop until its 28 tickets are verified; watch",
-  "timestamp": "2026-12-07T07:50:19+08:00",
+  "next_step": "Watch HabitSpend round 2: QA verifies the 28 fixed tickets; then hand-over refresh and the owner's all good",
+  "timestamp": "2026-12-07T18:49:59+08:00",
   "files_touched": [
-    "src/law/queue/worker.py",
     "src/law/handlers/tasks.py",
-    "src/law/handlers/project.py",
-    "src/law/projects.py",
     "tests/unit/test_qa.py",
-    "tests/unit/test_projects.py",
-    "tests/unit/test_worker.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
     "pytest -q tests",
-    "law services restart worker|api|telegram"
+    "worker restart flag"
   ]
 }
