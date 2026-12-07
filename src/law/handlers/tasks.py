@@ -1050,6 +1050,13 @@ QA_CONTINUE = ("Go on now and do the steps you planned yourself; do not stop to 
 REQUIREMENT = re.compile(r"^#{2,4}\s+((?:F|FR|R|REQ|US)-\d+)\b[\s.:—-]*(.+?)\s*$", re.MULTILINE)
 QA_REQUIREMENTS = ("\n\nThe requirements, by id (test every one; each needs its own line in qa/results.md, "
                    "starting with its id):\n{lines}")
+# QA must give every fixed ticket its verdict (seen 2026-12-07: QA tested all 13 requirements but left the 28 fixed
+# tickets "fixed", so none closed and the bugfix run would loop without end). The same session is told which.
+QA_VERDICTS = 3
+QA_VERDICT_DUE = ("These tickets are fixed but still need your retest: {ids}. For each one, repeat its steps in "
+                  ".law/BUGS.md on the running product (or run its test class), then set its status word in the "
+                  "heading to verified if it is gone or reopened if it is still there, with a line \"Retest <date>: "
+                  "<result>\". Then finish with the JSON report.")
 QA_RESULTS = "qa/results.md"
 QA_PACK = "qa/run_all.sh"  # the pack's one command, as LAW's QA brief asks for it
 QA_RESULTS_NOTE = ("\n\nAs you finish each requirement, append one line to {folder}/" + QA_RESULTS + ": "
@@ -2080,6 +2087,15 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             report = qa_report(reply, folder)
         if report.get("tested") and not json_report(reply).get("tested"):
             await ctx.progress(f"🧪 QA's results come from {QA_RESULTS}: {len(report['tested'])} requirements")
+        for n in range(1, QA_VERDICTS + 1):  # every fixed ticket needs QA's verdict: verified or reopened
+            waiting = [b.id for b in bugs.load(folder) if b.status == "fixed"]
+            if not waiting or not ran:
+                break
+            await ctx.progress(f"🧪 {len(waiting)} fixed ticket(s) still need QA's retest: asking QA "
+                               f"({n}/{QA_VERDICTS})")
+            reply = await _reviewer(ctx, "qa", QA_VERDICT_DUE.format(ids=", ".join(waiting)), folder, deny_read=deny,
+                                    session=ran[-1], sessions=ran)
+            report = qa_report(reply, folder) if not report.get("tested") else report
         missing = [] if report.get("tested") else ["no test results"]
         if report.get("tested") and (left := untested(reqs, [str(t) for t in report["tested"]])):
             missing.append(f"no result for {', '.join(left)} (every requirement needs one)")
