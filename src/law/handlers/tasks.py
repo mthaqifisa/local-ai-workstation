@@ -564,6 +564,12 @@ OWNER_NOTE_HEAD = "A note from the owner"
 OWNER_NOTE = (OWNER_NOTE_HEAD + " while you work (from Telegram):\n\n{note}\n\nTake it into account, then carry on "
               "with the current step.")
 STALL_NUDGES = 3
+# A read-only session (QA, design review, code review) that shows no action for this long is stalled too (seen
+# 2026-12-07: QA's request was throttled by the model server's memory guard and never returned; with no guard for
+# read-only roles QA waited 80 minutes until the owner's step was cancelled by hand).
+REVIEW_STALL_MINUTES = 30
+REVIEW_STALL_NUDGE = ("Your last step got no result for {minutes} minutes. Carry on with your task from where you "
+                      "were, and finish with your report.")
 DB_LOCKED = "database is locked"
 DB_LOCKED_WAITS_S = (10, 30, 90)
 # The model server refused a session's context as too big for memory (seen 2026-11-24: an editor session reached an
@@ -1594,8 +1600,10 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                        **read_limits(role, deny_read)}
                 out = await run_cmd(ctx, cmd, cwd=workdir, env=env, describe=describe,
                                     timeout_s=max(1.0, deadline - time.monotonic()),
-                                    stall_s=stall_min * 60 if writes and stall_min > 0 else None,
-                                    is_work=work, alive=model_generating,
+                                    stall_s=(stall_min if writes else REVIEW_STALL_MINUTES) * 60
+                                    if stall_min > 0 else None,
+                                    is_work=work if writes else (lambda line: describe_opencode_line(line) is not None),
+                                    alive=model_generating,
                                     changed_since=lambda since: changed_since(workdir, since, code_only=code_only),
                                     steer=steer)
                 answer_text = parse_opencode_events(out)
@@ -1705,7 +1713,14 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 cmd = [*base, "--session", sid, exc.message]
                 continue
             except Stalled as exc:
-                sid = session_id(exc.output)
+                sid = session_id(exc.output) or (seen_sid[-1] if seen_sid else None)
+                if not writes:  # a read-only role: no file to save, only its work to carry on
+                    strikes += 1
+                    if sid is None or strikes > STALL_NUDGES:
+                        raise Fatal(f"{role} agent stalled: {exc}") from exc
+                    await ctx.progress(f"⚠️ {role} got no result for {REVIEW_STALL_MINUTES} min: resuming its session")
+                    cmd = [*base, "--session", sid, REVIEW_STALL_NUDGE.format(minutes=REVIEW_STALL_MINUTES)]
+                    continue
                 strikes = 1 if made_progress(exc.output, work) else strikes + 1
                 if sid is None or strikes > STALL_NUDGES:
                     raise Fatal(f"{role} agent stalled: {exc}") from exc

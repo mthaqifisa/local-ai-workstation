@@ -373,7 +373,9 @@ async def test_nudges_after_real_progress_do_not_use_up_the_budget(setup, sandbo
     assert done.status == Status.DONE and calls == tasks.STALL_NUDGES + 3
 
 
-async def test_reviewer_is_never_treated_as_stalled(setup, sandbox, monkeypatch):
+async def test_a_reviewer_stalls_only_after_the_review_stall_time(setup, sandbox, monkeypatch):
+    """Seen 2026-12-07: a read-only QA session waited 80 min on a model request that never returned. A read-only
+    session now counts as stalled after REVIEW_STALL_MINUTES with no action at all (the coder: no file saved)."""
     from law.handlers import tasks
 
     seen: dict[str, object] = {}
@@ -388,7 +390,7 @@ async def test_reviewer_is_never_treated_as_stalled(setup, sandbox, monkeypatch)
     monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
     await store.submit(resolver(rt)(Job(kind="task", payload={"prompt": "x", "role": "coder", "dir": str(sandbox)})))
     await w.drain()
-    assert seen == {"coder": 25 * 60, "reviewer": None}
+    assert seen == {"coder": 25 * 60, "reviewer": tasks.REVIEW_STALL_MINUTES * 60}
 
 
 async def test_translated_brief_drives_the_agent_and_lands_in_project_memory(setup, sandbox, monkeypatch):

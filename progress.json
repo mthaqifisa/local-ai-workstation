@@ -1,17 +1,17 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "QA requirement list in a file; titles must match",
+  "task": "Stall guard for read-only agent sessions",
   "status": "done",
-  "next_step": "Watch HabitSpend round 2 QA verdicts and round 3",
-  "timestamp": "2026-12-07T22:18:58+08:00",
+  "next_step": "Watch HabitSpend QA round 2 (attempt 2); later: Tony self-restart on repeated fetch timeouts; oMLX memory growth",
+  "timestamp": "2026-12-08T02:16:13+08:00",
   "files_touched": [
     "src/law/handlers/tasks.py",
-    "tests/unit/test_qa.py",
+    "tests/unit/test_handlers_core.py",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "pytest -q tests",
-    "worker restart flag"
+    "law services restart telegram|omlx|worker",
+    "pytest"
   ]
 }
