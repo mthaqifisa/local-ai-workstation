@@ -1048,8 +1048,11 @@ QA_CONTINUE = ("Go on now and do the steps you planned yourself; do not stop to 
 # QA is given the spec's requirement list and a round must cover every one (seen 2026-12-06: QA guessed the names,
 # called the widget requirement "invalid inputs", and a round with 2 of 13 requirements counted as tested).
 REQUIREMENT = re.compile(r"^#{2,4}\s+((?:F|FR|R|REQ|US)-\d+)\b[\s.:—-]*(.+?)\s*$", re.MULTILINE)
-QA_REQUIREMENTS = ("\n\nThe requirements, by id (test every one; each needs its own line in qa/results.md, "
-                   "starting with its id):\n{lines}")
+QA_REQUIREMENTS = ("\n\nThe requirements, by id, are listed in qa/requirements.md (LAW writes it each round; read "
+                   "it again whenever you lose track): test every one, and give each its own line in qa/results.md "
+                   "that starts with its id and its title exactly as listed:\n{lines}")
+QA_REQUIREMENTS_FILE = "qa/requirements.md"  # survives the session's compaction (seen 2026-12-07: QA lost the list
+# and numbered its own: "F-1 Onboarding" for the spec's "F-1 Create and manage a habit")
 # QA must give every fixed ticket its verdict (seen 2026-12-07: QA tested all 13 requirements but left the 28 fixed
 # tickets "fixed", so none closed and the bugfix run would loop without end). The same session is told which.
 QA_VERDICTS = 3
@@ -1124,8 +1127,8 @@ def json_report(reply: str) -> dict[str, Any]:
 
 
 def qa_pack_kept(folder: Path) -> bool:
-    results = folder / QA_RESULTS  # QA's results, written each round, are not a check
-    return any(f.is_file() and f.name != "README.md" and f != results for f in (folder / "qa").rglob("*"))
+    own = {folder / QA_RESULTS, folder / QA_REQUIREMENTS_FILE}  # QA's results and LAW's list are not checks
+    return any(f.is_file() and f.name != "README.md" and f not in own for f in (folder / "qa").rglob("*"))
 
 
 def requirements(folder: Path, spec_file: str) -> list[tuple[str, str]]:
@@ -1141,9 +1144,15 @@ def requirements(folder: Path, spec_file: str) -> list[tuple[str, str]]:
 
 
 def untested(reqs: list[tuple[str, str]], tested: list[str]) -> list[str]:
-    """The requirement ids no result line names."""
-    named = " ".join(tested)
-    return [rid for rid, _ in reqs if not re.search(rf"(?<![\w-]){re.escape(rid)}(?!\d)", named)]
+    """The requirement ids no result line covers: a line counts for an id when it names the id and shares a word
+    with the requirement's title (so "F-1 Onboarding" does not count for "F-1 Create and manage a habit")."""
+    left = []
+    for rid, title in reqs:
+        words = {w for w in re.findall(r"[a-z]{4,}", title.lower())}
+        lines = [t for t in tested if re.search(rf"(?<![\w-]){re.escape(rid)}(?!\d)", t)]
+        if not any(not words or words & set(re.findall(r"[a-z]{4,}", t.lower())) for t in lines):
+            left.append(rid)
+    return left
 
 
 def qa_report(reply: str, folder: Path) -> dict[str, Any]:
@@ -2068,7 +2077,10 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             task += big_note
         reqs = requirements(folder, spec_file)
         if reqs:
-            task += QA_REQUIREMENTS.format(lines="\n".join(f"- {rid}: {title}" for rid, title in reqs))
+            listing = "\n".join(f"- {rid}: {title}" for rid, title in reqs)
+            (folder / QA_REQUIREMENTS_FILE).parent.mkdir(parents=True, exist_ok=True)
+            (folder / QA_REQUIREMENTS_FILE).write_text(f"# Requirements to test ({spec_file})\n\n{listing}\n")
+            task += QA_REQUIREMENTS.format(lines=listing)
         task += await _qa_gate(ctx, folder) + QA_RESULTS_NOTE.format(folder=folder)
         (folder / QA_RESULTS).parent.mkdir(parents=True, exist_ok=True)
         (folder / QA_RESULTS).write_text(f"# QA results, round of {time.strftime('%Y-%m-%d %H:%M')}\n\n")
@@ -2098,7 +2110,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             report = qa_report(reply, folder) if not report.get("tested") else report
         missing = [] if report.get("tested") else ["no test results"]
         if report.get("tested") and (left := untested(reqs, [str(t) for t in report["tested"]])):
-            missing.append(f"no result for {', '.join(left)} (every requirement needs one)")
+            missing.append(f"no result for {', '.join(left)} (every requirement needs one, with its id and title "
+                           f"as in {QA_REQUIREMENTS_FILE})")
         if not qa_pack_kept(folder):
             missing.append("no regression checks in qa/")
         docs = design_docs(folder, spec_file)
