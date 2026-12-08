@@ -1,17 +1,21 @@
 {
   "stage": "E-enhance-v6.1",
-  "task": "Stall guard for read-only agent sessions",
+  "task": "/stopall and /resume; Tony stops for real",
   "status": "done",
-  "next_step": "Watch HabitSpend QA round 2 (attempt 2); later: Tony self-restart on repeated fetch timeouts; oMLX memory growth",
-  "timestamp": "2026-12-08T02:16:13+08:00",
+  "next_step": "HabitSpend stopped by the owner; /resume continues it (needs a healthy simulator: Mac restart recommended)",
+  "timestamp": "2026-12-08T12:26:43+08:00",
   "files_touched": [
-    "src/law/handlers/tasks.py",
-    "tests/unit/test_handlers_core.py",
+    "src/law/telegram_bot.py",
+    "settings/roles.yaml",
+    "tests/unit/test_telegram_commands.py",
+    "docs/index.html",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "law services restart telegram|omlx|worker",
-    "pytest"
+    "pytest -q tests",
+    "law services restart worker|api|telegram",
+    "Tony: /cancel f7ff01ab1a24",
+    "Tony: /stopall"
   ]
 }

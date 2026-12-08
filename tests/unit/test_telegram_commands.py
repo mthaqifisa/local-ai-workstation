@@ -516,3 +516,34 @@ async def test_handover_updates_and_resends_unless_the_project_is_busy(tony: Any
     api.jobs = [{"id": "r", "parent": None, "status": "running", "payload": {"project": p.id}}]
     await _say(b, _message(f"/handover {p.id}"))
     assert "busy" in session.texts()[-1] and len(api.submitted()) == 1
+
+
+async def test_stopall_stops_every_running_job_and_resume_starts_them_again(tony: Any, tmp_path: Path,
+                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    """Owner 2026-12-08: "maybe introduce /stopall and /resume" (Tony had answered a stop in words without stopping)."""
+    b, session, api = tony
+    monkeypatch.setattr(telegram_bot, "stopped_file", lambda: tmp_path / "stopped-jobs.json")
+    api.jobs = [{"id": "p1", "kind": "project_bugfix", "status": "waiting", "parent": None,
+                 "payload": {"project": "habit-spend"}},
+                {"id": "s1", "kind": "task_review", "status": "running", "parent": "p1", "payload": {}},
+                {"id": "a1", "kind": "ask", "status": "running", "parent": None, "payload": {}}]
+    await _say(b, _message("/stopall"))
+    cancels = [u for v, u, _ in api.requests if v == "POST" and u.endswith("/cancel")]
+    assert cancels == ["http://api/jobs/p1/cancel", "http://api/jobs/a1/cancel"]  # roots only: a stage goes with it
+    assert "Stopped 2 job(s)" in session.texts()[-1] and "/resume" in session.texts()[-1]
+    await _say(b, _message("/resume"))
+    retries = [u for v, u, _ in api.requests if v == "POST" and u.endswith("/retry")]
+    assert retries == ["http://api/jobs/p1/retry", "http://api/jobs/a1/retry"]
+    assert "Resumed 2 job(s)" in session.texts()[-1]
+    await _say(b, _message("/resume"))
+    assert "Nothing was stopped" in session.texts()[-1]
+
+
+async def test_a_stop_asked_in_words_really_stops(tony: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen 2026-12-08: "Please stop working on HabitSpend" got "I have stopped all work" and nothing stopped."""
+    b, _session, api = tony
+    monkeypatch.setattr(telegram_bot, "stopped_file", lambda: tmp_path / "stopped-jobs.json")
+    api.jobs = [{"id": "p1", "kind": "project_bugfix", "status": "waiting", "parent": None, "payload": {}}]
+    await _say(b, _message("Please stop working on HabitSpend"))
+    assert ("POST", "http://api/jobs/p1/cancel", None) in api.requests and not api.submitted()
+    assert telegram_bot.STOP_ASK.search("stop all agents") and not telegram_bot.STOP_ASK.search("why did it stop?")
