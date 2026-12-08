@@ -432,6 +432,11 @@ class LawBot:
                 await self._job(message, "ask", {"prompt": caption or "Describe this image.", "role": "assistant",
                                                  "image": path})
 
+        @dp.message(Command("stopall"))
+        async def stop_all(message: Message) -> None:
+            if self._ok(message):
+                await self._stop_all(message.chat.id)
+
         @dp.message(F.text)
         async def text(message: Message) -> None:
             if not self._ok(message) or not message.text:
@@ -450,6 +455,9 @@ class LawBot:
             if message.text.startswith("/"):
                 await self._send(message.chat.id, "Unknown command. Send /help for the list.")
                 return
+            if STOP_ASK.search(message.text):  # a stop asked in words is done, not just answered (seen 2026-12-08:
+                await self._stop_all(message.chat.id)  # the chat model replied "I have stopped all work" and nothing
+                return  # stopped)
             if await self._repeated(message.chat.id, message.text):
                 await self._send(message.chat.id, "♻️ Same message as a moment ago, and that one is in hand, so I did "
                                                   "not start it again.")
@@ -572,7 +580,53 @@ class LawBot:
                  "restart": "🔄 restarting the stuck step"}[action]
         status = await self.bot.send_message(chat, f"{label} `{follow}`")
         reply = {"chat_id": chat, "status_id": status.message_id, "file_field": None, "then": None}
-        await self._deliver(follow, reply, again=True)
+        # followed in the background: awaited here, it held this message for hours and Tony heard nothing else
+        # (seen 2026-12-08: the owner's "stop" waited behind a /retry that was still following its job)
+        task = asyncio.create_task(self._deliver(follow, reply, again=True))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _stop_all(self, chat: int) -> None:
+        """`/stopall`: cancel every running job and remember them for `/resume` (owner 2026-12-08)."""
+        async with httpx.AsyncClient(timeout=15) as client:
+            data = (await client.get(f"{self.api}/jobs", params={"limit": 200, "live": "true"})).json()
+            roots = [j for j in data if j.get("parent") is None and j.get("status") in LIVE]
+            stopped = []
+            for job in roots:
+                r = await client.post(f"{self.api}/jobs/{job['id']}/cancel")
+                if r.status_code == 200:
+                    stopped.append({"id": job["id"], "kind": job.get("kind", ""),
+                                    "project": (job.get("payload") or {}).get("project", ""), "at": time.time()})
+        stopped_file().parent.mkdir(parents=True, exist_ok=True)
+        earlier = json.loads(stopped_file().read_text()) if stopped_file().exists() else []
+        stopped_file().write_text(json.dumps(earlier + stopped, indent=2))
+        if not stopped:
+            await self._send(chat, "⏹ Nothing is running." + (f" {len(earlier)} job(s) stopped earlier wait for "
+                                                              "/resume." if earlier else ""))
+            return
+        names = ", ".join(f"`{j['id']}` {j['project'] or j['kind']}" for j in stopped)
+        await self._send(chat, f"⏹ Stopped {len(stopped)} job(s): {names}. Their work so far is kept. Send /resume "
+                               "to start them again from the step they were on.")
+
+    async def _resume_stopped(self, chat: int) -> None:
+        """`/resume` with no project: start again every job `/stopall` stopped, from the step it was on."""
+        stopped = json.loads(stopped_file().read_text()) if stopped_file().exists() else []
+        if not stopped:
+            await self._send(chat, "Nothing was stopped with /stopall. To revive a parked project: "
+                                   "`/resume <project> <what to change>`.")
+            return
+        resumed: list[dict[str, Any]] = []
+        failed: list[dict[str, Any]] = []
+        async with httpx.AsyncClient(timeout=60) as client:
+            for job in stopped:
+                r = await client.post(f"{self.api}/jobs/{job['id']}/retry")
+                (resumed if r.status_code == 200 else failed).append(job)
+        stopped_file().write_text(json.dumps(failed, indent=2))
+        lines = [f"▶️ Resumed {len(resumed)} job(s): " + ", ".join(f"`{j['id']}` {j['project'] or j['kind']}"
+                                                                 for j in resumed)] if resumed else []
+        if failed:
+            lines.append(f"Could not resume: {', '.join(j['id'] for j in failed)} (see /jobs).")
+        await self._send(chat, " ".join(lines))
 
     async def _start_project(self, message: Message, args: str, mode: str) -> None:
         """`init` sends the template for this mode; a filled template (`new ...`) starts the project."""
@@ -597,6 +651,9 @@ class LawBot:
             if not self._ok(message):
                 return
             pid, _, note = (command.args or "").strip().partition(" ")
+            if not pid and action == "resume":  # no project: what /stopall stopped
+                await self._resume_stopped(message.chat.id)
+                return
             if not pid:
                 await self._send(message.chat.id, f"Usage: `/{action} <project>` (see /projects)")
                 return
@@ -1083,6 +1140,11 @@ def job_card(j: dict[str, Any], model: dict[str, Any]) -> str:
         lines.append(f"Folder: `{j['project']}`")
     return "\n".join(lines)
 LIVE = {"queued", "running", "waiting"}
+def stopped_file() -> Path:
+    """What /stopall stopped, for /resume."""
+    return LawPaths.from_env().state / "stopped-jobs.json"
+STOP_ASK = re.compile(r"^\s*(?:please\s+)?(?:stop|halt|pause)\b.{0,40}\b(?:all|every|agents?|work(?:ing)?|jobs?|"
+                      r"everything|activit(?:y|ies))\b", re.IGNORECASE)
 
 # (command, menu description, help example) — one table drives the "/" menu, /help and the handlers above.
 COMMANDS: list[tuple[str, str, str]] = [
@@ -1133,6 +1195,7 @@ COMMANDS: list[tuple[str, str, str]] = [
     ("jobs", "What's running and its health (working / thinking / stalled / failed); add a project or keyword for "
      "details with Retry / Skip / Restart buttons", "/jobs lan-chat"),
     ("cancel", "Stop a job (newest if no id)", "/cancel"),
+    ("stopall", "Stop every running job (work so far is kept); /resume starts them again", "/stopall"),
     ("scrap", "Delete a project from LAW: its jobs, board and record; its folder goes to LAW's trash "
      "(asks first)", "/scrap office-chat"),
     ("retry", "Run a failed job again from the step that failed (earlier work is kept)", "/retry 8f22ebbaef49"),
