@@ -85,6 +85,22 @@ unless you tick the box (Telegram's `/scrap` always does), which moves it to `~/
 trash retention). It is refused while
 one of the project's jobs runs.
 
+## Draw tab
+
+| Task | How |
+|---|---|
+| Draw on the iPad | Draw tab → pick a board → scan the QR code. The plain link (`http://<mac>.local:3020/b/<board>`) needs no setup |
+| Talk to the AI from the iPad | Safari allows the mic only over HTTPS. Once: open `http://<mac>.local:3020/law/ca.crt` on the iPad, allow the download, then Settings → General → VPN & Device Management → Caddy Local Authority → Install, and Settings → General → About → Certificate Trust Settings → turn it on. Then use the board's HTTPS link (`https://<mac>.local:3021/b/<board>`), which also needs a tldraw key for that address (below) |
+| Add the tldraw licence key | Get a free hobby key at tldraw.dev for the address you use (the Mac's `.local` name, a tunnel host), paste it in Draw tab → tldraw licence. Stored in `~/LAW/state/.env` |
+| Use a VS Code port forward or dev tunnel | Forward port 8100 only and open `<tunnel>/#draw`; the board comes through the API. Tunnels drop some requests, so the page retries reads. An `https://` tunnel needs the tldraw key for its host |
+| Let Claude Code draw | `law draw list`, `law draw show <board> --json`, `law draw apply <board> actions.json` (or `-` for stdin), `law draw undo <board>`. Actions: create, update, move, connect, label, delete (see `law.draw.actions`) |
+| Use a cloud AI for drawing | Draw tab → Board AI → add the provider's key; pick it per board. "Remove key" deletes the key and returns its boards to local |
+| Start a project from a board | Draw tab → Start a project… → edit the brief → Start |
+| Delete a board | Draw tab → Delete… → keep the file, or move it to `~/LAW/trash` |
+
+If the board is blank or says it cannot connect: `law doctor` (is `Draw board` up?), then `law install --only compose`.
+If the HTTPS link fails after renaming the Mac: `law install --only services` (it rewrites the Caddyfile and restarts Caddy).
+
 ## Secrets
 
 Secrets live only in `~/LAW/state/.env` (mode 600) and never in git.
