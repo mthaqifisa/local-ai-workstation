@@ -21,6 +21,7 @@ dependencies = [
   "ruamel.yaml>=0.19.1",
   "segno>=1.6",
   "anthropic>=2.19",
+  "websockets>=15",
 ]
 
 [project.scripts]

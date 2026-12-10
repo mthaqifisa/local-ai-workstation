@@ -263,3 +263,70 @@ async def test_a_turn_with_a_bad_image_is_refused(client: httpx.AsyncClient, ima
 async def test_turns_are_only_draw_jobs(client: httpx.AsyncClient) -> None:
     other = (await client.post("/jobs", json={"kind": "ask", "payload": {"prompt": "hi"}})).json()
     assert (await client.get(f"/draw/turns/{other['id']}")).status_code == 404
+
+
+# ---- drawing from outside the page (`law draw`, used by Claude Code) ---------------------------------------------
+class FakeBoardServer:
+    """The law-board container's /rooms routes, in memory."""
+
+    def __init__(self) -> None:
+        self.shapes: list[dict[str, Any]] = [{"id": "shape:cart", "kind": "box", "x": 0, "y": 0, "text": "Cart",
+                                              "version": "v1"}]
+        self.posted: list[dict[str, Any]] = []
+        self.down = False
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        if self.down:
+            raise httpx.ConnectError("refused")
+        if request.url.path.endswith("/shapes"):
+            return httpx.Response(200, json={"shapes": self.shapes})
+        if request.url.path.endswith("/actions"):
+            body = json.loads(request.content)
+            self.posted.append(body)
+            return httpx.Response(200, json={"turn": "t1", "applied": len(body["actions"]), "skipped": []})
+        if request.url.path.endswith("/undo"):
+            return httpx.Response(409, json={"detail": "nothing to undo"})
+        return httpx.Response(404, json={"detail": "no such board"})
+
+
+@pytest.fixture()
+async def board_server(client: httpx.AsyncClient) -> FakeBoardServer:
+    fake = FakeBoardServer()
+    app = client._transport.app  # type: ignore[attr-defined]
+    app.state.board_http = httpx.AsyncClient(transport=httpx.MockTransport(fake.handle), base_url="http://board")
+    return fake
+
+
+async def test_outside_turns_are_checked_before_they_reach_the_board(
+        client: httpx.AsyncClient, board_server: FakeBoardServer) -> None:
+    board = await new_board(client)
+    shapes = (await client.get(f"/draw/boards/{board['id']}/shapes")).json()["shapes"]
+    assert [s["text"] for s in shapes] == ["Cart"]
+    res = await client.post(f"/draw/boards/{board['id']}/actions", json={"actions": [
+        {"op": "create", "ref": "pay", "kind": "box", "x": 300, "y": 0, "text": "Pay"},
+        {"op": "connect", "from": "shape:cart", "to": "pay"},
+        {"op": "label", "id": "shape:nope", "text": "x"},
+        {"op": "create", "ref": "bad", "kind": "star", "x": 0, "y": 0},
+    ]})
+    body = res.json()
+    assert res.status_code == 200 and body["applied"] == 2
+    assert [r["reason"] for r in body["rejected"]] == ["unknown shape id shape:nope", "kind: Input should be 'box', "
+                                                       "'ellipse', 'diamond', 'cloud', 'text', 'note' or 'frame'"]
+    sent = board_server.posted[0]
+    assert [a["op"] for a in sent["actions"]] == ["create", "connect"]
+    assert sent["seen"] == {"shape:cart": "v1"}  # no `seen` given: the versions LAW just read
+
+
+async def test_outside_turns_pass_seen_and_report_board_errors(
+        client: httpx.AsyncClient, board_server: FakeBoardServer) -> None:
+    board = await new_board(client)
+    await client.post(f"/draw/boards/{board['id']}/actions", json={
+        "actions": [{"op": "label", "id": "shape:cart", "text": "Basket"}], "seen": {"shape:cart": "v0"}})
+    assert board_server.posted[0]["seen"] == {"shape:cart": "v0"}
+    nothing = await client.post(f"/draw/boards/{board['id']}/actions", json={"actions": [{"op": "delete", "id": "x"}]})
+    assert nothing.json()["applied"] == 0 and len(board_server.posted) == 1  # nothing valid: board not called
+    assert (await client.post(f"/draw/boards/{board['id']}/undo")).status_code == 409
+    assert (await client.get("/draw/boards/nope-123456/shapes")).status_code == 404
+    board_server.down = True
+    down = await client.get(f"/draw/boards/{board['id']}/shapes")
+    assert down.status_code == 502 and "law install --only compose" in down.json()["detail"]

@@ -49,6 +49,18 @@ def test_a_deleted_shape_cannot_be_used_later_in_the_turn() -> None:
     assert [a["op"] for a in checked.actions] == ["delete"] and len(checked.rejected) == 1
 
 
+def test_a_shape_can_go_inside_a_frame_on_the_board_or_made_this_turn() -> None:
+    checked = actions.check(reply(acts=[
+        {"op": "create", "ref": "f", "kind": "frame", "x": 0, "y": 0, "w": 360, "h": 740, "text": "Home"},
+        {"op": "create", "ref": "a", "kind": "box", "x": 10, "y": 10, "in": "f"},
+        {"op": "create", "ref": "b", "kind": "box", "x": 10, "y": 10, "in": "shape:frame"},
+        {"op": "create", "ref": "c", "kind": "box", "x": 10, "y": 10, "in": "shape:gone"},
+    ]), {"shape:frame"})
+    assert [a["ref"] for a in checked.actions] == ["f", "a", "b"]
+    assert checked.actions[1]["in"] == "f"
+    assert checked.rejected[0]["reason"] == "unknown shape id shape:gone"
+
+
 def test_one_turn_is_capped() -> None:
     many = [{"op": "create", "ref": f"n{i}", "kind": "note", "x": i, "y": 0} for i in range(actions.MAX_ACTIONS + 5)]
     checked = actions.check(reply(acts=many), set())

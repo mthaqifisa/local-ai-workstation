@@ -1,7 +1,7 @@
 // The board AI bar: pick who draws with you (local by default), ask, and see the answer (ADR-0037).
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import type { Editor } from 'tldraw'
-import { applyActions, turnId } from './actions'
+import { applyActions, turnId } from '../shared/actions.js'
 import { boardAi, providers as loadProviders, runTurn, setBoardAi, type Provider, type Said } from './ai'
 import { screenshot, tldrawPort } from './tldrawPort'
 

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { UnknownBoard, type BoardStore } from '../src/server/law.js'
 import { buildServer } from '../src/server/server.js'
 import type { TldrFile } from '../src/server/tldr.js'
@@ -100,5 +103,52 @@ describe('law-board server', () => {
     const { port } = await start(new MemoryStore(), down)
     const res = await fetch(`http://127.0.0.1:${port}/law/config`)
     expect(res.status).toBe(502)
+  })
+
+  it('draws a turn from outside the page into a closed board, saves it, and undoes it', async () => {
+    const store = new MemoryStore()
+    store.files.set('plan', null)
+    const { port, rooms } = await start(store)
+    const base = `http://127.0.0.1:${port}/rooms/plan`
+    const post = (path: string, body?: unknown) => fetch(base + path, {
+      method: 'POST', headers: body ? { 'content-type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    const res = await post('/actions', { actions: [
+      { op: 'create', ref: 'a', kind: 'box', x: 0, y: 0, w: 100, h: 50, text: 'Cart', color: 'blue' },
+    ], seen: {} })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ applied: 1, skipped: [] })
+    expect(rooms.openIds()).toEqual([]) // no one has it open: the room closed again after a final save
+    expect(store.saves.at(-1)?.final).toBe(true)
+    const shapes = (await (await fetch(base + '/shapes')).json()) as { shapes: Array<{ text: string }> }
+    expect(shapes.shapes.map((s) => s.text)).toEqual(['Cart'])
+    expect(await (await post('/undo')).json()).toMatchObject({ undone: 1, kept: 0 })
+    expect(((await (await fetch(base + '/shapes')).json()) as { shapes: unknown[] }).shapes).toEqual([])
+    expect((await post('/undo')).status).toBe(409)
+  })
+
+  it('answers 404 for unknown boards and 400 for a body without actions', async () => {
+    const { port } = await start(new MemoryStore())
+    expect((await fetch(`http://127.0.0.1:${port}/rooms/nope/shapes`)).status).toBe(404)
+    expect((await fetch(`http://127.0.0.1:${port}/rooms/BAD/shapes`)).status).toBe(404)
+    const bad = await fetch(`http://127.0.0.1:${port}/rooms/nope/actions`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    expect(bad.status).toBe(400)
+  })
+
+  it('serves the page and its relative assets at / and under /b/', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'law-board-'))
+    mkdirSync(join(dir, 'assets'))
+    writeFileSync(join(dir, 'index.html'), '<script src="./assets/app.js"></script>')
+    writeFileSync(join(dir, 'assets', 'app.js'), 'ok()')
+    const { app } = buildServer({ lawApi: 'http://law.test', store: new MemoryStore(), clientDir: dir })
+    await app.listen({ host: '127.0.0.1', port: 0 })
+    closers.push(() => app.close())
+    const addr = app.server.address()
+    const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`
+    expect(await (await fetch(`${base}/b/plan`)).text()).toContain('./assets/app.js')
+    expect(await (await fetch(`${base}/b/assets/app.js`)).text()).toBe('ok()')
+    expect(await (await fetch(`${base}/assets/app.js`)).text()).toBe('ok()')
   })
 })

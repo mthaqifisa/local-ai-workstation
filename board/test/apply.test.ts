@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyActions, turnId, type Action, type CanvasPort, type CanvasShape } from '../src/client/actions.js'
+import { applyActions, turnId, type Action, type CanvasPort, type CanvasShape } from '../src/shared/actions.js'
 
 /** An in-memory canvas: shapes by id, a version counter per shape, and a log of transactions. */
 function fakeCanvas(initial: { id: string; text?: string }[]) {
@@ -18,7 +18,7 @@ function fakeCanvas(initial: { id: string; text?: string }[]) {
     editingId: () => editing,
     create: (a, tag) => {
       const id = `shape:${++next}`
-      shapes.set(id, { text: a.text, x: a.x, y: a.y, v: 1, by: tag.turn })
+      shapes.set(id, { text: a.text, x: a.x, y: a.y, v: 1, by: tag.turn, ...(a.in ? { from: a.in } : {}) })
       return id
     },
     connect: (from, to, text, _color, tag) => {
@@ -101,6 +101,20 @@ describe('applying an AI turn', () => {
   })
 })
 
+describe('frames', () => {
+  it('resolves a frame ref made earlier in the turn, and skips a shape whose frame is gone', () => {
+    const c = fakeCanvas([])
+    const r = applyActions(c.port, [
+      create('f', 'Screen'),
+      { ...create('a', 'Pay'), in: 'f' },
+      { ...create('b', 'Lost'), in: 'shape:404' },
+    ] as Action[], c.seen(), { turn: 't' })
+    expect(r.applied).toBe(2)
+    expect(r.skipped.map((s) => s.reason)).toEqual(['its frame is gone'])
+    expect([...c.shapes.values()].find((s) => s.text === 'Pay')?.from).toBe('shape:1')
+  })
+})
+
 describe('turnId', () => {
   it('works without crypto.randomUUID (plain HTTP on a LAN name)', () => {
     const saved = crypto.randomUUID
@@ -111,6 +125,43 @@ describe('turnId', () => {
       expect(turnId()).not.toBe(a)
     } finally {
       Object.defineProperty(crypto, 'randomUUID', { value: saved, configurable: true })
+    }
+  })
+})
+
+describe('basePath', () => {
+  it('is empty on the board server and the proxy prefix through the LAW API', async () => {
+    const { basePath } = await import('../src/client/base.js')
+    expect(basePath('/b/plan-1a2b3c')).toBe('')
+    expect(basePath('/draw-board/b/plan-1a2b3c')).toBe('/draw-board')
+  })
+})
+
+describe('lawFetch', () => {
+  it('sends a read again when the first attempt gets no answer, and a write only once', async () => {
+    const { lawFetch } = await import('../src/client/base.js')
+    const g = globalThis as unknown as { location?: { pathname: string }; fetch: typeof fetch }
+    const savedFetch = g.fetch
+    g.location = { pathname: '/draw-board/b/plan' }
+    const urls: string[] = []
+    let calls = 0
+    g.fetch = ((url: string, init: RequestInit) => {
+      urls.push(url)
+      calls += 1
+      if (calls === 1) {
+        return new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))))
+      }
+      return Promise.resolve(new Response('{}'))
+    }) as typeof fetch
+    try {
+      expect((await lawFetch('config', {}, { timeoutMs: 20 })).status).toBe(200)
+      expect(urls).toEqual(['/draw-board/law/config', '/draw-board/law/config'])
+      calls = 0
+      await expect(lawFetch('boards/plan/turn', { method: 'POST' }, { timeoutMs: 20 })).rejects.toThrow(/did not answer/)
+      expect(calls).toBe(1)
+    } finally {
+      g.fetch = savedFetch
+      delete g.location
     }
   })
 })

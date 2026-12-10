@@ -38,6 +38,10 @@ class Create(_Action):
     h: Size = 100
     text: Text = ""
     color: Color = "black"
+    in_: Ref | None = Field(default=None, alias="in",
+                            description="a frame (id or earlier ref) to put it inside; x/y stay page coordinates")
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
 class Update(_Action):
@@ -155,7 +159,7 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
             rejected.append({"action": raw, "reason": f"{where}: {err['msg']}"})
             continue
         targets = ([action.from_, action.to] if isinstance(action, Connect)
-                   else [] if isinstance(action, Create) else [action.id])
+                   else ([action.in_] if action.in_ else []) if isinstance(action, Create) else [action.id])
         missing = [t for t in targets if t not in known or t in deleted]
         if missing:
             rejected.append({"action": raw, "reason": f"unknown shape id {missing[0]}"})

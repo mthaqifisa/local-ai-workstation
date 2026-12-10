@@ -1,5 +1,6 @@
 // The board page's calls to LAW for the board AI (through law-board's /law/* proxy to the API's /draw/*).
-import type { Action } from './actions'
+import type { Action } from '../shared/actions.js'
+import { lawFetch } from './base'
 
 export interface Provider {
   id: string
@@ -42,15 +43,15 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export async function providers(): Promise<Provider[]> {
-  return (await json<{ providers: Provider[] }>(await fetch('/law/ai'))).providers
+  return (await json<{ providers: Provider[] }>(await lawFetch('ai'))).providers
 }
 
 export async function boardAi(boardId: string): Promise<{ ai: string; cloud_calls: number }> {
-  return json(await fetch(`/law/boards/${boardId}`))
+  return json(await lawFetch(`boards/${boardId}`))
 }
 
 export async function setBoardAi(boardId: string, ai: string): Promise<void> {
-  await json(await fetch(`/law/boards/${boardId}`, {
+  await json(await lawFetch(`boards/${boardId}`, {
     method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ai }),
   }))
 }
@@ -67,13 +68,13 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 /** Queue a turn and wait for it (polling); `onWait` reports while the job is queued behind other work. */
 export async function runTurn(boardId: string, input: TurnInput, onWait: (queued: boolean) => void,
   pollMs = 700): Promise<TurnResult> {
-  const { job } = await json<{ job: string }>(await fetch(`/law/boards/${boardId}/turn`, {
+  const { job } = await json<{ job: string }>(await lawFetch(`boards/${boardId}/turn`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
   }))
   for (;;) {
     await sleep(pollMs)
     const turn = await json<{ status: string; result: TurnResult | null; error: string | null }>(
-      await fetch(`/law/turns/${job}`))
+      await lawFetch(`turns/${job}`))
     if (turn.status === 'done' && turn.result) return turn.result
     if (turn.status === 'failed' || turn.status === 'cancelled' || turn.status === 'dead') {
       throw new Error(turn.error ?? `the AI turn ${turn.status}`)

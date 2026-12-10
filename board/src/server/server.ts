@@ -5,11 +5,12 @@
  */
 import fastifyStatic from '@fastify/static'
 import websocketPlugin from '@fastify/websocket'
-import fastify, { type FastifyInstance } from 'fastify'
+import fastify, { type FastifyInstance, type FastifyReply } from 'fastify'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { RawData } from 'ws'
+import type { Action } from '../shared/actions.js'
 import { LawApi, UnknownBoard, type BoardStore } from './law.js'
 import { Rooms } from './rooms.js'
 import { isBoardId } from './tldr.js'
@@ -29,6 +30,43 @@ export function buildServer(opts: ServerOptions): { app: FastifyInstance; rooms:
   const app = fastify({ logger: false, bodyLimit: 64 * 1024 * 1024 })
 
   app.get('/healthz', async () => ({ ok: true, rooms: rooms.openIds().length }))
+
+  // Turns drawn from outside the page. The LAW API checks the actions first (law/draw/actions.py) and is the only
+  // caller: `law draw apply` -> POST /draw/boards/{id}/actions -> here (ADR-0037).
+  const roomCall = async <T>(boardId: string, reply: FastifyReply, fn: () => Promise<T>): Promise<T | undefined> => {
+    if (!isBoardId(boardId)) {
+      reply.code(404).send({ detail: 'no such board' })
+      return undefined
+    }
+    try {
+      return await fn()
+    } catch (error) {
+      if (error instanceof UnknownBoard) reply.code(404).send({ detail: 'no such board' })
+      else reply.code(500).send({ detail: error instanceof Error ? error.message : String(error) })
+      return undefined
+    }
+  }
+  app.get('/rooms/:boardId/shapes', async (req, reply) => {
+    const { boardId } = req.params as { boardId: string }
+    const shapes = await roomCall(boardId, reply, () => rooms.shapes(boardId))
+    return shapes === undefined ? reply : { shapes }
+  })
+  app.post('/rooms/:boardId/actions', async (req, reply) => {
+    const { boardId } = req.params as { boardId: string }
+    const body = req.body as { actions?: unknown; seen?: unknown } | undefined
+    if (!body || !Array.isArray(body.actions) || (body.seen !== undefined && typeof body.seen !== 'object')) {
+      return reply.code(400).send({ detail: 'expected {actions: [...], seen: {id: version}}' })
+    }
+    const seen = new Map(Object.entries((body.seen ?? {}) as Record<string, string>))
+    const result = await roomCall(boardId, reply, () => rooms.apply(boardId, body.actions as Action[], seen))
+    return result === undefined ? reply : result
+  })
+  app.post('/rooms/:boardId/undo', async (req, reply) => {
+    const { boardId } = req.params as { boardId: string }
+    const result = await roomCall(boardId, reply, () => rooms.undo(boardId))
+    if (result === undefined) return reply
+    return result ?? reply.code(409).send({ detail: 'nothing to undo: no turn from outside the page since the board server started' })
+  })
 
   void app.register(websocketPlugin)
   void app.register(async (scope) => {
@@ -92,6 +130,8 @@ export function buildServer(opts: ServerOptions): { app: FastifyInstance; rooms:
   const clientDir = opts.clientDir
   if (clientDir && existsSync(clientDir)) {
     void app.register(fastifyStatic, { root: clientDir, prefix: '/', index: false })
+    // The page's asset URLs are relative (./assets/...), so from /b/<id> they arrive as /b/assets/...
+    void app.register(fastifyStatic, { root: clientDir, prefix: '/b/', index: false, decorateReply: false })
     // Every board page is the same single-page app; it reads the board id from the path.
     app.get('/', (_req, reply) => reply.sendFile('index.html'))
     app.get('/b/:boardId', (req, reply) => {
