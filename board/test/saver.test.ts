@@ -119,4 +119,18 @@ describe('Saver', () => {
     await tick()
     expect(saves).toEqual([0, 1000])
   })
+
+  it('cancel drops a waiting save and unsaved changes', async () => {
+    const clock = new FakeClock()
+    const saves: boolean[] = []
+    const saver = new Saver(async (final) => void saves.push(final), 1000, clock)
+    saver.changed()
+    await tick()
+    saver.changed()
+    saver.cancel()
+    await clock.advance(5000)
+    await saver.flush()
+    expect(saves).toEqual([false])
+    expect(saver.pending).toBe(false)
+  })
 })

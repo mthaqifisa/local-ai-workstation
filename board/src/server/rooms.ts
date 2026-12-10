@@ -87,6 +87,21 @@ export class Rooms {
     })
   }
 
+  /**
+   * The board was deleted: close its room without saving again. Open pages are disconnected and, when they
+   * reconnect, are told there is no such board.
+   */
+  async drop(boardId: string): Promise<boolean> {
+    this.turns.delete(boardId)
+    const entry = this.live.get(boardId)
+    if (!entry) return false
+    this.live.delete(boardId)
+    const { room, saver } = await entry
+    saver.cancel()
+    room.close()
+    return true
+  }
+
   /** Board ids with a room open now. */
   openIds(): string[] {
     return [...this.live.keys()]

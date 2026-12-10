@@ -17,6 +17,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import threading
 import time
@@ -298,6 +299,19 @@ class Boards:
         if board is None:
             raise KeyError(f"no board {board_id}")
         return board
+
+    def delete(self, board_id: str) -> tuple[Board, Path | None]:
+        """Remove a board from the list and move its file to LAW's trash (kept there for `trash_days`).
+
+        Returns the board and where the file went (None when it had never been saved or was already gone).
+        """
+        board = self.forget(board_id)
+        if not board.path.is_file():
+            return board, None
+        self.paths.trash.mkdir(parents=True, exist_ok=True)
+        dest = self.paths.trash / f"board-{board.id}-{time.strftime('%Y%m%d-%H%M%S')}.tldr"
+        shutil.move(board.path, dest)
+        return board, dest
 
     def update(self, board_id: str, **fields: Any) -> Board:
         with self._edit() as state:

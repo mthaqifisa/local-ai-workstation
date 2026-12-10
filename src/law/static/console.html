@@ -231,7 +231,8 @@
     <div class="draw-main">
       <div class="toolbar" style="flex-wrap:wrap"><h2 id="draw-title">Draw</h2>
         <span class="saved" id="draw-saved" role="status" aria-live="polite"></span><span class="spacer"></span>
-        <a class="btn" id="draw-open" target="_blank" rel="noopener" style="text-decoration:none" hidden>Open in a new tab ↗</a></div>
+        <a class="btn" id="draw-open" target="_blank" rel="noopener" style="text-decoration:none" hidden>Open in a new tab ↗</a>
+        <button class="btn" id="draw-delete" hidden>Delete…</button></div>
       <div id="draw-warn"></div>
       <div id="draw-empty" class="card empty">Create a board, or pick one on the right.</div>
       <iframe id="draw-frame" title="Board" allow="microphone; clipboard-read; clipboard-write" hidden></iframe>
@@ -784,7 +785,7 @@ function openBoard(id) {
   drawBoard = id;
   if (id) localStorage.setItem("law.draw.board", id); else localStorage.removeItem("law.draw.board");
   const frame = $("#draw-frame");
-  $("#draw-empty").hidden = !!id; frame.hidden = !id; $("#draw-open").hidden = !id; $("#draw-ipad").hidden = !id;
+  $("#draw-empty").hidden = !!id; frame.hidden = !id; $("#draw-open").hidden = !id; $("#draw-delete").hidden = !id; $("#draw-ipad").hidden = !id;
   if (!id) { $("#draw-title").textContent = "Draw"; $("#draw-saved").textContent = ""; $("#draw-warn").innerHTML = ""; return; }
   // Same origin as the Console (the API relays the board), so it also works through a tunnel or port forward.
   const url = `/draw-board/b/${id}`;
@@ -819,6 +820,21 @@ $("#draw-new").onclick = async () => {
   if (!name) { $("#draw-name").focus(); return; }
   try { const b = await api("/draw/boards", {method: "POST", body: JSON.stringify({name})}); $("#draw-name").value = ""; drawBoard = b.id; loadDraw(); }
   catch (e) { toast("Not created: " + e.message); }
+};
+$("#draw-delete").onclick = async () => {
+  const id = drawBoard; if (!id) return;
+  const name = $("#draw-title").textContent;
+  const how = await askChoice(`Delete "${name}"?`,
+    "Anyone with the board open is disconnected. Delete moves its .tldr file to LAW's trash (~/LAW/trash, emptied after a few days); you can also just take it off the list and keep the file where it is.",
+    [{label: "Cancel", value: null}, {label: "Remove from list, keep the file", value: "keep"},
+     {label: "Delete", value: "trash", primary: true}]);
+  if (!how) return;
+  try {
+    const r = await api(`/draw/boards/${id}?file=${how}`, {method: "DELETE"});
+    toast(how === "trash" ? `Deleted "${name}"` + (r.file_trashed ? `; file in ${r.file_trashed}` : "")
+      : `Removed "${name}" from the list; file kept at ${r.file_kept}`);
+    openBoard(null); loadDraw();
+  } catch (e) { toast("Not deleted: " + e.message); }
 };
 $("#draw-name").onkeydown = (e) => { if (e.key === "Enter") $("#draw-new").click(); };
 $("#draw-folder-set").onclick = async () => {

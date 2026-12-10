@@ -53,6 +53,11 @@ govern use whatever the SDK checks technically.
 **Consequence for the iPad mic (see 4):** the HTTPS port is a production page on a LAN host name, so it renders only
 with a valid key for that host. Without a key, the iPad uses the plain-HTTP board and voice comes from the MacBook tab.
 
+The same holds for a tunnel or port forward of the Console (e.g. a VS Code dev tunnel): it is an HTTPS production
+page on a public host, so the board renders there only with a key for that host. The board page then says so and
+gives the plain-HTTP LAN address, instead of going blank (checked 2026-12-10 on a dev tunnel: the editor hid itself
+after five seconds, as documented).
+
 **Fallback:** if tldraw refuses the hobby licence, Excalidraw (MIT) replaces the canvas through the swappable layer.
 
 ### 3. AI: local by default, cloud as an opt-in exception
@@ -88,6 +93,17 @@ fallbacks); OpenAI, Gemini (its OpenAI-compatible endpoint) and custom services 
 The AI returns canvas-neutral actions (create, connect, update, move, label, delete). LAW validates them against the
 shapes the AI was shown; the board page applies them through one canvas module (`tldrawPort.ts`) as one undo step,
 tags them `meta.by = "ai"`, and leaves alone any shape the owner changed after the AI looked or is editing.
+
+### 3b. Claude Code at the board (owner request, 2026-12-10)
+
+The owner asked to draw with Claude through their Claude plan, which has no API access. Driving the plan from a LAW
+service would mean LAW handling the owner's Claude login, which Anthropic does not allow for other programs. Instead
+LAW offers a command any terminal agent can run: `law draw list|new|show|apply|undo`. In an interactive Claude Code
+session the owner asks for a drawing, Claude reads the live board (`law draw show --json`) and sends one turn of the
+same canvas-neutral actions (`law draw apply`); LAW checks them (`law.draw.actions`) and the board server writes them
+into the live room, so the iPad and the Mac see them at once. Server-made changes are outside the page's undo history,
+so the board server keeps each turn's before/after records and `law draw undo` puts them back (shapes the owner changed
+since are kept). LAW never sees a Claude credential; nothing about this path is paid by LAW.
 
 ### 4. HTTPS on the LAN for the iPad mic
 

@@ -25,6 +25,10 @@ DOC = {"tldrawFileFormatVersion": 1, "schema": {"schemaVersion": 2, "sequences":
 async def client(sandbox: Path) -> AsyncIterator[httpx.AsyncClient]:
     store = JobStore(fakeredis.FakeAsyncRedis(decode_responses=True))
     app = create_app(LawPaths.from_env(), store=store, resolve=lambda job: job)
+    # Never the real law-board container: by default it is "stopped" (tests that need one use board_server).
+    app.state.board_http = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _request: httpx.Response(503, json={"detail": "stopped"})),
+        base_url="http://board")
     async with (
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://law") as http,
         app.router.lifespan_context(app),
@@ -273,6 +277,7 @@ class FakeBoardServer:
         self.shapes: list[dict[str, Any]] = [{"id": "shape:cart", "kind": "box", "x": 0, "y": 0, "text": "Cart",
                                               "version": "v1"}]
         self.posted: list[dict[str, Any]] = []
+        self.dropped: list[str] = []
         self.down = False
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -284,6 +289,9 @@ class FakeBoardServer:
             body = json.loads(request.content)
             self.posted.append(body)
             return httpx.Response(200, json={"turn": "t1", "applied": len(body["actions"]), "skipped": []})
+        if request.url.path.endswith("/drop"):
+            self.dropped.append(request.url.path.split("/")[2])
+            return httpx.Response(200, json={"dropped": True})
         if request.url.path.endswith("/undo"):
             return httpx.Response(409, json={"detail": "nothing to undo"})
         return httpx.Response(404, json={"detail": "no such board"})
@@ -330,3 +338,26 @@ async def test_outside_turns_pass_seen_and_report_board_errors(
     board_server.down = True
     down = await client.get(f"/draw/boards/{board['id']}/shapes")
     assert down.status_code == 502 and "law install --only compose" in down.json()["detail"]
+
+
+async def test_deleting_a_board_keeps_its_file_or_moves_it_to_law_trash(
+        client: httpx.AsyncClient, board_server: FakeBoardServer, sandbox: Path) -> None:
+    kept = await new_board(client, "Keep me")
+    await client.put(f"/draw/boards/{kept['id']}/file?final=1", content=json.dumps(DOC))
+    res = (await client.delete(f"/draw/boards/{kept['id']}?file=keep")).json()
+    assert res["file_kept"] == "~/LAW/boards/Keep me.tldr"
+    assert (sandbox / "LAW" / "boards" / "Keep me.tldr").is_file()
+
+    gone = await new_board(client, "Bin me")
+    await client.put(f"/draw/boards/{gone['id']}/file?final=1", content=json.dumps(DOC))
+    res = (await client.delete(f"/draw/boards/{gone['id']}?file=trash")).json()
+    assert res["file_trashed"].startswith(f"~/LAW/trash/board-{gone['id']}-") and res["file_trashed"].endswith(".tldr")
+    assert not (sandbox / "LAW" / "boards" / "Bin me.tldr").exists()
+    assert next(p.name for p in (sandbox / "LAW" / "trash").iterdir()).startswith(f"board-{gone['id']}-")
+    assert board_server.dropped == [kept["id"], gone["id"]]  # the live rooms were closed first
+    assert (await client.get(f"/draw/boards/{gone['id']}")).status_code == 404
+
+    never_saved = await new_board(client, "Empty")
+    assert (await client.delete(f"/draw/boards/{never_saved['id']}?file=trash")).json()["file_trashed"] is None
+    assert (await client.delete(f"/draw/boards/{never_saved['id']}")).status_code == 404
+    assert (await client.delete(f"/draw/boards/{kept['id']}?file=shred")).status_code in (404, 422)

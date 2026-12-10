@@ -165,3 +165,14 @@ describe('lawFetch', () => {
     }
   })
 })
+
+describe('needsLicence', () => {
+  it('only an HTTPS address that is not this machine, without a key', async () => {
+    const { needsLicence } = await import('../src/client/base.js')
+    expect(needsLicence({ protocol: 'https:', hostname: 'x-8100.asse.devtunnels.ms' }, undefined)).toBe(true)
+    expect(needsLicence({ protocol: 'https:', hostname: 'x-8100.asse.devtunnels.ms' }, 'tldraw-key')).toBe(false)
+    expect(needsLicence({ protocol: 'http:', hostname: 'my-mac.local' }, undefined)).toBe(false)
+    expect(needsLicence({ protocol: 'https:', hostname: 'localhost' }, undefined)).toBe(false)
+    expect(needsLicence({ protocol: 'https:', hostname: '127.0.0.1' }, undefined)).toBe(false)
+  })
+})

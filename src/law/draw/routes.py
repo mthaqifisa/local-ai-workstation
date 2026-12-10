@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import contextlib
 import functools
 import io
 import json
 import subprocess
 import uuid
-from typing import Any
+from typing import Annotated, Any, Literal
 
 import httpx
 import segno
@@ -289,11 +290,18 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         return result
 
     @router.delete("/boards/{board_id}")
-    def forget_board(board_id: str) -> dict[str, Any]:
-        """Remove a board from the list; its file is kept."""
+    async def delete_board(request: Request, board_id: str,
+                           file: Annotated[Literal["keep", "trash"], Query()] = "keep") -> dict[str, Any]:
+        """Remove a board from the list. file=keep leaves its .tldr where it is; file=trash moves it to LAW's trash
+        (~/LAW/trash, emptied after trash_days). Its live room is closed first, so no open page saves it again."""
         _board(board_id)
-        board = store.forget(board_id)
-        return {"forgotten": board.id, "file_kept": display(board.path, paths.user_home)}
+        with contextlib.suppress(HTTPException):  # the board server may be stopped: nothing is open then
+            await board_call(request, "POST", f"/rooms/{board_id}/drop")
+        if file == "keep":
+            board = await asyncio.to_thread(store.forget, board_id)
+            return {"deleted": board.id, "file_kept": display(board.path, paths.user_home)}
+        board, dest = await asyncio.to_thread(store.delete, board_id)
+        return {"deleted": board.id, "file_trashed": display(dest, paths.user_home) if dest else None}
 
     @router.get("/boards/{board_id}/links")
     def links(board_id: str) -> dict[str, str]:

@@ -54,6 +54,15 @@ export class Saver {
     if (this.dirty) await this.run(true)
   }
 
+  /** Forget unsaved changes and any planned save (the board was deleted). A save already running finishes. */
+  cancel(): void {
+    if (this.timer !== null) {
+      this.clock.clearTimeout(this.timer)
+      this.timer = null
+    }
+    this.dirty = false
+  }
+
   get pending(): boolean {
     return this.dirty || this.timer !== null || this.running !== null
   }

@@ -151,4 +151,23 @@ describe('law-board server', () => {
     expect(await (await fetch(`${base}/b/assets/app.js`)).text()).toBe('ok()')
     expect(await (await fetch(`${base}/assets/app.js`)).text()).toBe('ok()')
   })
+
+  it('drops a deleted board: its pages are disconnected and nothing is saved again', async () => {
+    const store = new MemoryStore()
+    store.files.set('gone', null)
+    const { port, rooms } = await start(store)
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/connect/gone?sessionId=s1`)
+    await new Promise((r) => ws.on('open', r))
+    for (let i = 0; i < 50 && rooms.openIds().length === 0; i++) await new Promise((r) => setTimeout(r, 10))
+    const closed = new Promise((r) => ws.on('close', r))
+    store.files.delete('gone')
+    const saves = store.saves.length
+    const res = await fetch(`http://127.0.0.1:${port}/rooms/gone/drop`, { method: 'POST' })
+    expect(await res.json()).toEqual({ dropped: true })
+    await closed
+    expect(rooms.openIds()).toEqual([])
+    await new Promise((r) => setTimeout(r, 50))
+    expect(store.saves.length).toBe(saves)
+    expect(await closeCode(`ws://127.0.0.1:${port}/connect/gone?sessionId=s2`)).toBe(4404)
+  })
 })
