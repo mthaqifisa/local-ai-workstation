@@ -1,7 +1,7 @@
 // The board AI bar: pick who draws with you (local by default), ask, and see the answer (ADR-0037).
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import type { Editor } from 'tldraw'
-import { applyActions } from './actions'
+import { applyActions, turnId } from './actions'
 import { boardAi, providers as loadProviders, runTurn, setBoardAi, type Provider, type Said } from './ai'
 import { screenshot, tldrawPort } from './tldrawPort'
 
@@ -72,7 +72,7 @@ export function AiBar({ editor, boardId }: { editor: Editor; boardId: string }) 
         setStatus('')
         return
       }
-      const outcome = applyActions(port, result.actions ?? [], seen, { turn: crypto.randomUUID() })
+      const outcome = applyActions(port, result.actions ?? [], seen, { turn: turnId() })
       const skipped = outcome.skipped.length + (result.rejected?.length ?? 0)
       history.current.push({ who: 'owner', text: said || '(look at the board)' }, { who: 'ai', text: result.say ?? '' })
       setStatus([result.say, outcome.applied ? `Drew ${outcome.applied} change${outcome.applied > 1 ? 's' : ''}.` : '',

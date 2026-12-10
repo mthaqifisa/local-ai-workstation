@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyActions, type Action, type CanvasPort, type CanvasShape } from '../src/client/actions.js'
+import { applyActions, turnId, type Action, type CanvasPort, type CanvasShape } from '../src/client/actions.js'
 
 /** An in-memory canvas: shapes by id, a version counter per shape, and a log of transactions. */
 function fakeCanvas(initial: { id: string; text?: string }[]) {
@@ -98,5 +98,19 @@ describe('applying an AI turn', () => {
     ], c.seen(), { turn: 't' })
     expect(out.applied).toBe(2)
     expect(c.shapes.get('shape:a')).toMatchObject({ x: 1, text: 'moved and renamed' })
+  })
+})
+
+describe('turnId', () => {
+  it('works without crypto.randomUUID (plain HTTP on a LAN name)', () => {
+    const saved = crypto.randomUUID
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true })
+    try {
+      const a = turnId()
+      expect(a).toMatch(/^[0-9a-f]{32}$/)
+      expect(turnId()).not.toBe(a)
+    } finally {
+      Object.defineProperty(crypto, 'randomUUID', { value: saved, configurable: true })
+    }
   })
 })

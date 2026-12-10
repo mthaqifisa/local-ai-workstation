@@ -108,3 +108,12 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
   })
   return { applied, skipped }
 }
+
+/**
+ * A random id for one AI turn. crypto.randomUUID exists only in secure contexts (HTTPS or localhost),
+ * and the board is opened over plain HTTP from LAN devices, so build it from getRandomValues, which works everywhere.
+ */
+export function turnId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
