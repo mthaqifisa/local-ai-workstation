@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from law.handlers import core, creative, media, project, proposal, tasks
+from law.handlers import core, creative, draw, media, project, proposal, tasks
 from law.handlers.base import Runtime
 from law.queue.jobs import Job
 from law.queue.scheduler import Capacity
@@ -32,11 +32,14 @@ def handlers(rt: Runtime) -> dict[str, Handler]:
     table.update(creative.make_handlers(rt))
     table.update(proposal.make_handlers(rt))
     table.update(project.make_handlers(rt))
+    table.update(draw.make_handlers(rt))
     return table
 
 
 def resolver(rt: Runtime) -> Any:
     def resolve(job: Job) -> Job:
+        if job.kind == "draw_turn":
+            return draw.resolve(rt, job)
         if job.kind in NO_MODEL:
             job.resource, job.lane, job.mem_gb = "", "none", 0.0
             return job

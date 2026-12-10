@@ -145,3 +145,16 @@ def test_a_long_waiting_job_beats_the_resident_models_next_step():
     assert pick([next_stage, image], Running(), "llm:resident", CAP, NOW)[0] is image
     fresh_image = job("image:qwen", age=60)
     assert pick([next_stage, fresh_image], Running(), "llm:resident", CAP, NOW)[0] is next_stage  # swaps still batched
+
+
+def board_turn(resource: str) -> Job:
+    j = job(resource)
+    j.payload = {"share_model": "same"}
+    return j
+
+
+def test_a_board_turn_shares_only_its_own_vision_model():
+    on_vision = pick([board_turn("llm:vision")], Running(heavy=job("llm:vision")), "llm:vision", CAP, NOW)
+    on_other = pick([board_turn("llm:vision")], Running(heavy=job("llm:text")), "llm:text", CAP, NOW)
+    assert len(on_vision) == 1
+    assert on_other == []

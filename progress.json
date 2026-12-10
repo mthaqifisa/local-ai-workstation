@@ -1,22 +1,41 @@
 {
   "stage": "F-draw-tab",
-  "task": "4. Draw tab in the Console",
+  "task": "5. Board agent job + provider adapters",
   "status": "done",
   "files_touched": [
-    "src/law/static/console.html",
+    "src/law/draw/actions.py",
+    "src/law/draw/agent.py",
+    "src/law/draw/providers.py",
     "src/law/draw/routes.py",
-    "src/law/console.py",
+    "src/law/draw/storage.py",
+    "src/law/handlers/draw.py",
+    "src/law/app.py",
+    "src/law/queue/scheduler.py",
     "src/law/secrets.py",
-    "pyproject.toml",
-    "uv.lock",
+    "src/law/ops.py",
+    "src/law/static/console.html",
+    "board/src/client/actions.ts",
+    "board/src/client/tldrawPort.ts",
+    "board/src/client/ai.ts",
+    "board/src/client/AiBar.tsx",
+    "board/src/client/App.tsx",
+    "board/test/apply.test.ts",
+    "tests/unit/test_draw_agent.py",
+    "tests/unit/test_draw_turn_job.py",
     "tests/unit/test_draw_routes.py",
-    "tests/unit/test_public_console.py"
+    "tests/unit/test_cloud_key_sources.py",
+    "tests/unit/test_scheduler.py",
+    "docs/adr/0037-draw-tab-whiteboard.md",
+    "pyproject.toml",
+    "uv.lock"
   ],
   "commands": [
-    "uv add segno",
+    "uv add anthropic",
     "law install --only law-venv",
-    "law services restart api"
+    "law services restart api",
+    "law services restart worker",
+    "law install --only compose"
   ],
-  "next_step": "Step 5: board agent job draw_turn + action schema + provider adapters (local oMLX first, then Claude, OpenAI, Gemini, custom); AI bar in the board page",
-  "timestamp": "2026-12-10T20:11:54+08:00"
+  "next_step": "Step 6: voice (push-to-talk: Whisper stt job in, Kokoro tts out; Caddy HTTPS on ports.board_tls with the internal CA + CA download for the iPad)",
+  "timestamp": "2026-12-10T20:32:50+08:00"
 }

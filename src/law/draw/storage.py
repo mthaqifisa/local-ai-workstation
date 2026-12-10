@@ -27,6 +27,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from law.draw.providers import ProviderId
 from law.paths import LawPaths, display
 
 Preset = Literal["law", "downloads", "icloud", "custom"]
@@ -95,7 +96,7 @@ class Board(BaseModel):
     last_sha: str | None = None  # hash of what LAW last wrote or read: tells an outside change apart
     save_error: str | None = None
     outside_change: str | None = None  # set when the file changed outside LAW; cleared when the owner dismisses it
-    ai: str = "local"  # provider id (law.draw.providers)
+    ai: ProviderId = "local"  # which AI draws on this board (law.draw.providers)
     cloud_calls: int = 0
 
     @property
@@ -103,9 +104,17 @@ class Board(BaseModel):
         return Path(self.folder) / self.file
 
 
+class AiSettings(BaseModel):
+    """Cloud choices for the board AI. Empty until the owner picks a cloud provider; keys live in .env, not here."""
+
+    models: dict[str, str] = Field(default_factory=dict)  # provider id -> model id
+    custom_url: str | None = None  # base URL of the owner's OpenAI-compatible service
+
+
 class DrawState(BaseModel):
     folder: str | None = None  # None: the LAW default (~/LAW/boards)
     boards: dict[str, Board] = Field(default_factory=dict)
+    ai: AiSettings = Field(default_factory=AiSettings)
 
 
 Runner = Callable[[list[str]], int]
@@ -298,6 +307,22 @@ class Boards:
             for key, value in fields.items():
                 setattr(board, key, value)
             return board
+
+    def ai_settings(self) -> AiSettings:
+        return self._load().ai
+
+    def set_ai(self, *, provider: str | None = None, model: str | None = None,
+               custom_url: str | None = None) -> AiSettings:
+        """Record a provider's model (empty clears it) and/or the custom service URL."""
+        with self._edit() as state:
+            if provider is not None and model is not None:
+                if model.strip():
+                    state.ai.models[provider] = model.strip()
+                else:
+                    state.ai.models.pop(provider, None)
+            if custom_url is not None:
+                state.ai.custom_url = custom_url.strip().rstrip("/") or None
+            return state.ai.model_copy(deep=True)
 
     def count_cloud_call(self, board_id: str) -> int:
         with self._edit() as state:

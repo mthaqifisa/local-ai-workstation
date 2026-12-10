@@ -1,0 +1,151 @@
+// The one tldraw-specific module of the board AI: reads shapes for the AI and draws its actions (ADR-0037).
+import {
+  createShapeId,
+  renderPlaintextFromRichText,
+  toRichText,
+  type Editor,
+  type TLArrowBinding,
+  type TLShape,
+  type TLShapeId,
+} from 'tldraw'
+import type { CanvasPort, CanvasShape, Color, Kind, Tag } from './actions'
+
+const GEO: Partial<Record<Kind, string>> = { box: 'rectangle', ellipse: 'ellipse', diamond: 'diamond', cloud: 'cloud' }
+const KIND_OF_GEO: Record<string, string> = { rectangle: 'box', ellipse: 'ellipse', diamond: 'diamond', cloud: 'cloud' }
+
+function textOf(editor: Editor, shape: TLShape): string {
+  const props = shape.props as { richText?: unknown; name?: string }
+  if (props.richText) return renderPlaintextFromRichText(editor, props.richText as never).trim()
+  return typeof props.name === 'string' ? props.name : ''
+}
+
+function kindOf(shape: TLShape): string {
+  if (shape.type === 'geo') {
+    const geo = (shape.props as { geo: string }).geo
+    return KIND_OF_GEO[geo] ?? geo
+  }
+  if (shape.type === 'draw' || shape.type === 'highlight') return 'pen stroke'
+  return shape.type
+}
+
+export function tldrawPort(editor: Editor): CanvasPort {
+  const asId = (id: string): TLShapeId => id as TLShapeId
+  const record = (id: string): TLShape | undefined => editor.getShape(asId(id))
+
+  return {
+    list(): CanvasShape[] {
+      return editor.getCurrentPageShapes().map((shape) => {
+        const bounds = editor.getShapePageBounds(shape)
+        const out: CanvasShape = {
+          id: shape.id,
+          kind: kindOf(shape),
+          x: bounds?.x ?? shape.x,
+          y: bounds?.y ?? shape.y,
+          text: textOf(editor, shape),
+          version: JSON.stringify(shape),
+        }
+        if (bounds) {
+          out.w = bounds.w
+          out.h = bounds.h
+        }
+        const color = (shape.props as { color?: string }).color
+        if (color) out.color = color
+        if (shape.type === 'arrow') {
+          for (const b of editor.getBindingsFromShape<TLArrowBinding>(shape, 'arrow')) {
+            if (b.props.terminal === 'start') out.from = b.toId
+            else out.to = b.toId
+          }
+        }
+        if ((shape.meta as { by?: string }).by === 'ai') out.by = 'ai'
+        return out
+      })
+    },
+
+    version(id) {
+      const shape = record(id)
+      return shape ? JSON.stringify(shape) : null
+    },
+
+    editingId() {
+      return editor.getEditingShapeId()
+    },
+
+    create(a, tag) {
+      const id = createShapeId()
+      const meta = { by: 'ai', turn: tag.turn }
+      const geo = GEO[a.kind]
+      if (geo) {
+        editor.createShape({ id, type: 'geo', x: a.x, y: a.y, meta,
+          props: { geo, w: a.w, h: a.h, color: a.color, richText: toRichText(a.text) } } as never)
+      } else if (a.kind === 'note') {
+        editor.createShape({ id, type: 'note', x: a.x, y: a.y, meta,
+          props: { color: a.color, richText: toRichText(a.text) } } as never)
+      } else if (a.kind === 'frame') {
+        editor.createShape({ id, type: 'frame', x: a.x, y: a.y, meta, props: { w: a.w, h: a.h, name: a.text } } as never)
+      } else {
+        editor.createShape({ id, type: 'text', x: a.x, y: a.y, meta,
+          props: { color: a.color, richText: toRichText(a.text), w: a.w, autoSize: true } } as never)
+      }
+      return id
+    },
+
+    connect(from, to, text, color: Color, tag: Tag) {
+      const id = createShapeId()
+      const a = editor.getShapePageBounds(asId(from))
+      const b = editor.getShapePageBounds(asId(to))
+      const start = a ? { x: a.center.x, y: a.center.y } : { x: 0, y: 0 }
+      const end = b ? { x: b.center.x, y: b.center.y } : { x: start.x + 100, y: start.y }
+      editor.createShape({ id, type: 'arrow', x: start.x, y: start.y, meta: { by: 'ai', turn: tag.turn },
+        props: { start: { x: 0, y: 0 }, end: { x: end.x - start.x, y: end.y - start.y }, color,
+          richText: toRichText(text) } } as never)
+      const anchor = { normalizedAnchor: { x: 0.5, y: 0.5 }, isExact: false, isPrecise: false }
+      editor.createBindings<TLArrowBinding>([
+        { type: 'arrow', fromId: id, toId: asId(from), props: { terminal: 'start', ...anchor } },
+        { type: 'arrow', fromId: id, toId: asId(to), props: { terminal: 'end', ...anchor } },
+      ])
+      return id
+    },
+
+    update(id, patch) {
+      const shape = record(id)
+      if (!shape) return
+      const props: Record<string, unknown> = {}
+      const has = (k: string): boolean => k in (shape.props as object)
+      if (patch.text !== undefined) {
+        if (has('richText')) props.richText = toRichText(patch.text)
+        else if (has('name')) props.name = patch.text
+      }
+      if (patch.color !== undefined && has('color')) props.color = patch.color
+      if (patch.w !== undefined && has('w')) props.w = patch.w
+      if (patch.h !== undefined && has('h')) props.h = patch.h
+      editor.updateShape({ id: shape.id, type: shape.type, props } as never)
+    },
+
+    move(id, x, y) {
+      const shape = record(id)
+      if (shape) editor.updateShape({ id: shape.id, type: shape.type, x, y })
+    },
+
+    remove(id) {
+      editor.deleteShapes([asId(id)])
+    },
+
+    transaction(fn) {
+      editor.markHistoryStoppingPoint('ai turn')
+      editor.run(fn)
+    },
+  }
+}
+
+/** A PNG of the whole page, longest side at most `maxSide` pixels, base64 (no data: prefix); null when empty. */
+export async function screenshot(editor: Editor, maxSide = 1024): Promise<string | null> {
+  const ids = [...editor.getCurrentPageShapeIds()]
+  const bounds = editor.getCurrentPageBounds()
+  if (ids.length === 0 || !bounds) return null
+  const scale = Math.min(1, maxSide / Math.max(bounds.w + 64, bounds.h + 64, 1))
+  const { blob } = await editor.toImage(ids, { format: 'png', scale, pixelRatio: 1, background: true, padding: 32 })
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}

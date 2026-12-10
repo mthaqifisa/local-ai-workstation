@@ -1,0 +1,110 @@
+// The board AI's actions, as LAW checked them (law/draw/actions.py), and how they reach a canvas.
+// Everything here is canvas-neutral: a CanvasPort (tldrawPort.ts today) does the drawing (ADR-0037).
+
+export type Kind = 'box' | 'ellipse' | 'diamond' | 'cloud' | 'text' | 'note' | 'frame'
+export type Color =
+  | 'black' | 'grey' | 'blue' | 'light-blue' | 'green' | 'light-green' | 'red' | 'light-red'
+  | 'orange' | 'yellow' | 'violet' | 'light-violet'
+
+export type Action =
+  | { op: 'create'; ref: string; kind: Kind; x: number; y: number; w: number; h: number; text: string; color: Color }
+  | { op: 'update'; id: string; text?: string; color?: Color; w?: number; h?: number }
+  | { op: 'move'; id: string; x: number; y: number }
+  | { op: 'connect'; ref?: string; from: string; to: string; text: string; color: Color }
+  | { op: 'label'; id: string; text: string }
+  | { op: 'delete'; id: string }
+
+/** A shape as the AI is shown it. `version` changes whenever the shape changes. */
+export interface CanvasShape {
+  id: string
+  kind: string
+  x: number
+  y: number
+  w?: number
+  h?: number
+  text: string
+  color?: string
+  from?: string
+  to?: string
+  by?: 'ai'
+  version: string
+}
+
+export interface Tag {
+  turn: string
+}
+
+export interface CanvasPort {
+  list(): CanvasShape[]
+  version(id: string): string | null
+  editingId(): string | null
+  create(action: Extract<Action, { op: 'create' }>, tag: Tag): string
+  connect(from: string, to: string, text: string, color: Color, tag: Tag): string
+  update(id: string, patch: { text?: string; color?: Color; w?: number; h?: number }): void
+  move(id: string, x: number, y: number): void
+  remove(id: string): void
+  /** Run all edits as one undo step. */
+  transaction(fn: () => void): void
+}
+
+export interface Skipped {
+  action: Action
+  reason: string
+}
+
+/**
+ * Apply one turn. A shape the owner changed after the AI looked (its version moved on) or is editing right now
+ * is left alone: the owner's pen always wins. Refs name shapes created earlier in the same turn.
+ */
+export function applyActions(port: CanvasPort, actions: Action[], seen: Map<string, string>, tag: Tag):
+  { applied: number; skipped: Skipped[] } {
+  const refs = new Map<string, string>()
+  const touched = new Set<string>()
+  const skipped: Skipped[] = []
+  let applied = 0
+  const resolve = (id: string): string => refs.get(id) ?? id
+  const blocked = (id: string): string | null => {
+    if (refs.has(id) || (touched.has(id) && port.version(id) !== null)) return null
+    const now = port.version(id)
+    if (now === null) return 'the shape is gone'
+    if (port.editingId() === id) return 'the owner is editing it'
+    const before = seen.get(id)
+    if (before !== undefined && before !== now) return 'the owner changed it after the AI looked'
+    return null
+  }
+  port.transaction(() => {
+    for (const action of actions) {
+      const targets = action.op === 'create' ? [] : action.op === 'connect' ? [action.from, action.to] : [action.id]
+      const reason = targets.map(blocked).find((r) => r !== null)
+      if (reason) {
+        skipped.push({ action, reason })
+        continue
+      }
+      switch (action.op) {
+        case 'create':
+          refs.set(action.ref, port.create(action, tag))
+          break
+        case 'connect': {
+          const id = port.connect(resolve(action.from), resolve(action.to), action.text, action.color, tag)
+          if (action.ref) refs.set(action.ref, id)
+          break
+        }
+        case 'update':
+          port.update(resolve(action.id), { text: action.text, color: action.color, w: action.w, h: action.h })
+          break
+        case 'label':
+          port.update(resolve(action.id), { text: action.text })
+          break
+        case 'move':
+          port.move(resolve(action.id), action.x, action.y)
+          break
+        case 'delete':
+          port.remove(resolve(action.id))
+          break
+      }
+      for (const id of targets) touched.add(resolve(id))
+      applied += 1
+    }
+  })
+  return { applied, skipped }
+}

@@ -2,6 +2,7 @@ import { useSync } from '@tldraw/sync'
 import { useEffect, useState } from 'react'
 import { Tldraw, type Editor } from 'tldraw'
 import { getAssetUrlsByImport } from '@tldraw/assets/imports.vite'
+import { AiBar } from './AiBar'
 import { inlineAssets, localBookmark } from './assets'
 
 // Fonts, icons and translations are bundled and served by law-board: the editor never loads them from a CDN.
@@ -29,13 +30,16 @@ async function loadConfig(): Promise<PageConfig> {
 function Board({ boardId, licenseKey }: { boardId: string; licenseKey: string | undefined }) {
   const wsBase = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`
   const store = useSync({ uri: `${wsBase}/connect/${boardId}`, assets: inlineAssets })
-  const onMount = (editor: Editor): void => {
-    editor.registerExternalAssetHandler('url', localBookmark)
-    ;(window as unknown as { editor: Editor }).editor = editor // for black-box tests and debugging
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const onMount = (mounted: Editor): void => {
+    mounted.registerExternalAssetHandler('url', localBookmark)
+    ;(window as unknown as { editor: Editor }).editor = mounted // for black-box tests and debugging
+    setEditor(mounted)
   }
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
       <Tldraw store={store} licenseKey={licenseKey} assetUrls={assetUrls} onMount={onMount} />
+      {editor && <AiBar editor={editor} boardId={boardId} />}
     </div>
   )
 }

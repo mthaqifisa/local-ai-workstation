@@ -146,11 +146,17 @@ def uninstall(paths: LawPaths, sysapi: SysAPI, con: Console, *, system: bool = F
 
 def secrets_export(paths: LawPaths, dest: Path) -> None:
     values = secrets.read(paths.env_file)
-    keep = {k: v for k, v in values.items() if k in secrets.USER_PROVIDED}
+    keep = {k: v for k, v in values.items() if k in secrets.USER_PROVIDED + secrets.OPT_IN}
     secrets.write(dest, keep)
 
 
 def secrets_set(paths: LawPaths, key: str, value: str) -> None:
+    if key in secrets.OPT_IN:
+        values = secrets.read(paths.env_file)
+        values[key] = value
+        secrets.write(paths.env_file, values)
+        return
     if key not in secrets.USER_PROVIDED:
-        raise ValueError(f"{key} is not a user-settable secret ({', '.join(secrets.USER_PROVIDED)})")
+        settable = secrets.USER_PROVIDED + secrets.OPT_IN
+        raise ValueError(f"{key} is not a user-settable secret ({', '.join(settable)})")
     secrets.ensure(paths.env_file, imported={key: value})

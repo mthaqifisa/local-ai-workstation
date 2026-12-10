@@ -1,0 +1,104 @@
+"""One board turn: what the AI is shown, how its answer is read, and which provider answers (ADR-0037).
+
+The AI sees a screenshot of the board, a compact list of its shapes (ids, kinds, positions, words, arrows) and the
+owner's words. It answers with JSON: something to say and a list of canvas-neutral actions (law.draw.actions).
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from law.draw import actions, providers
+
+MAX_SHAPES = 400
+MAX_TEXT = 300
+MAX_HISTORY = 8
+
+SYSTEM = """You are a brainstorming partner drawing on a shared whiteboard with the owner, who draws with a pen.
+Help them think: sketch app flows, screens, diagrams and ideas they ask for, tidy or extend what is there, label
+things, and connect related shapes with arrows. Keep the owner's own strokes; change them only when asked.
+
+Coordinates: x grows to the right, y grows downwards, in board units (a typical box is 200 wide, 100 high).
+Place new shapes near the related content and leave about 40 units between shapes so nothing overlaps.
+The board list gives every shape's id; refer to existing shapes only by those ids.
+
+Answer with one JSON object and nothing else:
+{"say": "<one or two short sentences to the owner>", "actions": [<action>, ...]}
+
+Actions (use only these):
+{"op":"create","ref":"<new id>","kind":"box|ellipse|diamond|cloud|text|note|frame","x":0,"y":0,"w":200,"h":100,
+ "text":"<words>","color":"<color>"}
+{"op":"connect","from":"<id or ref>","to":"<id or ref>","text":"<optional label>"}
+{"op":"update","id":"<id>","text":"<words>","color":"<color>","w":200,"h":100}   (any of text/color/w/h)
+{"op":"move","id":"<id>","x":0,"y":0}
+{"op":"label","id":"<id>","text":"<words>"}
+{"op":"delete","id":"<id>"}
+Colors: black, grey, blue, light-blue, green, light-green, red, light-red, orange, yellow, violet, light-violet.
+A "ref" is your own new id (e.g. "login", "step2") so later actions in the same answer can connect to it.
+If the owner only asks a question, answer in "say" with an empty "actions" list. At most 60 actions."""
+
+
+class Shape(BaseModel):
+    """A shape as the board page summarises it for the AI."""
+
+    model_config = ConfigDict(extra="ignore")
+    id: str
+    kind: str
+    x: float = 0
+    y: float = 0
+    w: float | None = None
+    h: float | None = None
+    text: str = ""
+    color: str | None = None
+    from_: str | None = Field(default=None, alias="from")
+    to: str | None = None
+    by: str | None = None  # "ai" when the AI drew it
+
+
+class Said(BaseModel):
+    who: str  # "owner" | "ai"
+    text: str
+
+
+def board_text(shapes: list[Shape], history: list[Said], words: str) -> str:
+    rows = []
+    for s in shapes[:MAX_SHAPES]:
+        row: dict[str, Any] = {"id": s.id, "kind": s.kind, "x": round(s.x), "y": round(s.y)}
+        if s.w is not None and s.h is not None:
+            row["w"], row["h"] = round(s.w), round(s.h)
+        if s.text:
+            row["text"] = s.text[:MAX_TEXT]
+        if s.color:
+            row["color"] = s.color
+        if s.from_ or s.to:
+            row["from"], row["to"] = s.from_, s.to
+        if s.by == "ai":
+            row["by"] = "ai"
+        rows.append(json.dumps(row, ensure_ascii=False))
+    more = f"\n(and {len(shapes) - MAX_SHAPES} more shapes not listed)" if len(shapes) > MAX_SHAPES else ""
+    talk = "\n".join(f"{h.who}: {h.text[:500]}" for h in history[-MAX_HISTORY:])
+    return (f"Shapes on the board ({len(shapes)}):\n" + ("\n".join(rows) or "(the board is empty)") + more
+            + (f"\n\nEarlier in this session:\n{talk}" if talk else "")
+            + f"\n\nThe owner says: {words.strip() or '(nothing; look at the board and help with what they drew)'}")
+
+
+Ask = Callable[[providers.Call], Awaitable[str]]
+FIX = ("Your answer could not be used: {error}. Answer again with only the JSON object described above, "
+       "using only the listed actions and existing shape ids.")
+
+
+async def turn(ask: Ask, shapes: list[Shape], history: list[Said], words: str,
+               image_b64: str | None) -> actions.Checked:
+    """Ask once; if the answer is not usable JSON, ask once more with the error. Unknown ids are dropped."""
+    text = board_text(shapes, history, words)
+    answer = await ask(providers.Call(SYSTEM, text, image_b64))
+    try:
+        reply = actions.parse_reply(answer)
+    except ValueError as exc:
+        answer = await ask(providers.Call(SYSTEM, f"{text}\n\n{FIX.format(error=exc)}", image_b64))
+        reply = actions.parse_reply(answer)
+    return actions.check(reply, {s.id for s in shapes})

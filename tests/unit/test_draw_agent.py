@@ -1,0 +1,210 @@
+"""The board AI: action checks, reply parsing, the turn loop and the provider adapters (no network)."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from typing import Any, ClassVar
+
+import httpx
+import pytest
+
+from law.draw import actions, agent, providers
+
+
+def reply(say: str = "ok", acts: list[dict[str, Any]] | None = None) -> actions.Reply:
+    return actions.Reply(say=say, actions=acts or [])
+
+
+def test_well_formed_actions_on_known_shapes_pass_with_defaults_filled() -> None:
+    checked = actions.check(reply("Added a login screen", [
+        {"op": "create", "ref": "login", "kind": "box", "x": 10, "y": 20, "text": "Login"},
+        {"op": "connect", "from": "shape:a", "to": "login", "text": "opens"},
+        {"op": "move", "id": "shape:a", "x": 0, "y": 0},
+    ]), {"shape:a"})
+    assert checked.rejected == []
+    assert checked.actions[0] == {"op": "create", "ref": "login", "kind": "box", "x": 10, "y": 20, "w": 200,
+                                  "h": 100, "text": "Login", "color": "black"}
+    assert checked.actions[1]["from"] == "shape:a" and checked.actions[1]["to"] == "login"
+
+
+@pytest.mark.parametrize(("action", "reason"), [
+    ({"op": "update", "id": "shape:ghost", "text": "x"}, "unknown shape id shape:ghost"),
+    ({"op": "connect", "from": "shape:a", "to": "nowhere"}, "unknown shape id nowhere"),
+    ({"op": "create", "ref": "shape:a", "kind": "box", "x": 0, "y": 0}, "already on the board"),
+    ({"op": "create", "ref": "b", "kind": "spaceship", "x": 0, "y": 0}, "kind"),
+    ({"op": "create", "ref": "b", "kind": "box", "x": 1e9, "y": 0}, "x"),
+    ({"op": "paint", "id": "shape:a"}, "op"),
+    ({"op": "move", "id": "shape:a", "x": 0, "y": 0, "z": 3}, "z"),
+])
+def test_bad_or_unknown_actions_are_dropped_with_a_reason(action: dict[str, Any], reason: str) -> None:
+    checked = actions.check(reply(acts=[action]), {"shape:a"})
+    assert checked.actions == []
+    assert reason in checked.rejected[0]["reason"]
+
+
+def test_a_deleted_shape_cannot_be_used_later_in_the_turn() -> None:
+    checked = actions.check(reply(acts=[{"op": "delete", "id": "shape:a"},
+                                        {"op": "label", "id": "shape:a", "text": "x"}]), {"shape:a"})
+    assert [a["op"] for a in checked.actions] == ["delete"] and len(checked.rejected) == 1
+
+
+def test_one_turn_is_capped() -> None:
+    many = [{"op": "create", "ref": f"n{i}", "kind": "note", "x": i, "y": 0} for i in range(actions.MAX_ACTIONS + 5)]
+    checked = actions.check(reply(acts=many), set())
+    assert len(checked.actions) == actions.MAX_ACTIONS and len(checked.rejected) == 5
+
+
+@pytest.mark.parametrize("text", [
+    '{"say": "hi", "actions": []}',
+    '```json\n{"say": "hi", "actions": []}\n```',
+    'Sure! {"say": "hi", "actions": []} Hope that helps.',
+])
+def test_replies_are_read_through_fences_and_chatter(text: str) -> None:
+    assert actions.parse_reply(text).say == "hi"
+
+
+@pytest.mark.parametrize("text", ["no json here", '{"say": 1, "actions": "x"}', '{"say": "a" '])
+def test_unusable_replies_are_errors(text: str) -> None:
+    with pytest.raises(ValueError, match="AI"):
+        actions.parse_reply(text)
+
+
+def test_the_board_text_lists_shapes_words_and_recent_talk() -> None:
+    shapes = [agent.Shape.model_validate({"id": "shape:a", "kind": "box", "x": 1.4, "y": 2, "w": 10, "h": 5,
+                                          "text": "Cart", "by": "ai"}),
+              agent.Shape.model_validate({"id": "shape:b", "kind": "arrow", "from": "shape:a", "to": "shape:c"})]
+    text = agent.board_text(shapes, [agent.Said(who="owner", text="start with the cart")], "add checkout")
+    assert '"id": "shape:a"' in text and '"by": "ai"' in text and '"from": "shape:a"' in text
+    assert "owner: start with the cart" in text and text.endswith("The owner says: add checkout")
+    assert "(the board is empty)" in agent.board_text([], [], "")
+
+
+def asker(answers: list[str]) -> tuple[agent.Ask, list[providers.Call]]:
+    calls: list[providers.Call] = []
+
+    async def ask(call: providers.Call) -> str:
+        calls.append(call)
+        return answers[len(calls) - 1]
+
+    return ask, calls
+
+
+async def test_a_turn_retries_once_with_the_error_when_the_json_is_unusable() -> None:
+    ask, calls = asker(["I will draw a box", '{"say": "done", "actions": [{"op": "delete", "id": "shape:x"}]}'])
+    checked = await agent.turn(ask, [agent.Shape(id="shape:x", kind="box")], [], "remove it", "aW1n")
+    assert checked.say == "done" and checked.actions == [{"op": "delete", "id": "shape:x"}]
+    assert len(calls) == 2 and "could not be used" in calls[1].text and calls[1].image_png_b64 == "aW1n"
+
+
+async def test_a_turn_gives_up_after_the_second_unusable_answer() -> None:
+    ask, _ = asker(["nope", "still nope"])
+    with pytest.raises(ValueError):
+        await agent.turn(ask, [], [], "hi", None)
+
+
+def mock_http(monkeypatch: pytest.MonkeyPatch, handler: Callable[[httpx.Request], httpx.Response]) -> None:
+    real = httpx.AsyncClient
+
+    def client(**kwargs: Any) -> httpx.AsyncClient:
+        return real(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", client)
+
+
+async def test_openai_compatible_sends_the_screenshot_and_asks_for_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"], seen["auth"] = str(request.url), request.headers["authorization"]
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"say":"hi","actions":[]}'}}]})
+
+    mock_http(monkeypatch, handler)
+    out = await providers.openai_compatible("https://api.example.com/v1/", "sk-test", "m1",
+                                            providers.Call("sys", "words", "UE5H"), "OpenAI")
+    assert out == '{"say":"hi","actions":[]}'
+    assert seen["url"] == "https://api.example.com/v1/chat/completions" and seen["auth"] == "Bearer sk-test"
+    assert seen["body"]["response_format"] == {"type": "json_object"}
+    assert seen["body"]["messages"][1]["content"][0]["image_url"]["url"] == "data:image/png;base64,UE5H"
+
+
+@pytest.mark.parametrize(("status", "kind"), [(401, "auth"), (429, "rate_limit"), (404, "bad_model"),
+                                              (500, "failed")])
+async def test_provider_errors_get_a_kind(monkeypatch: pytest.MonkeyPatch, status: int, kind: str) -> None:
+    mock_http(monkeypatch, lambda _r: httpx.Response(status, text="nope"))
+    with pytest.raises(providers.ProviderError) as err:
+        await providers.openai_compatible("https://x/v1", "k", "m", providers.Call("s", "t", None), "Gemini")
+    assert err.value.kind == kind
+
+
+async def test_an_unreachable_provider_is_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route", request=request)
+
+    mock_http(monkeypatch, handler)
+    with pytest.raises(providers.ProviderError) as err:
+        await providers.list_models("https://x/v1", "k", "OpenAI")
+    assert err.value.kind == "offline"
+
+
+async def test_model_lists_drop_geminis_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    mock_http(monkeypatch, lambda _r: httpx.Response(200, json={"data": [{"id": "models/g-2"}, {"id": "g-1"}]}))
+    assert await providers.list_models("https://x/v1", "k", "Gemini") == ["g-1", "g-2"]
+
+
+def test_every_cloud_provider_explains_its_setup_and_local_needs_none() -> None:
+    assert providers.setup_steps("local") == []
+    for pid in ("claude", "openai", "gemini", "custom"):
+        steps = " ".join(providers.setup_steps(pid))
+        assert "~/LAW/state/.env" in steps and "never written to the repo" in steps and "paid" in steps
+    assert "https://platform.claude.com/settings/keys" in " ".join(providers.setup_steps("claude"))
+
+
+def test_keys_are_masked() -> None:
+    assert providers.mask("sk-ant-1234567890abcd") == "…abcd"
+    assert providers.mask("short") == "set"
+
+
+class FakeClaude:
+    """Stands in for anthropic.AsyncAnthropic; records the request and returns a canned message."""
+
+    last: ClassVar[dict[str, Any]] = {}
+    stop_reason = "end_turn"
+
+    def __init__(self, **kwargs: Any) -> None:
+        FakeClaude.last = {"client": kwargs}
+        self.beta = self
+        self.messages = self
+
+    async def create(self, **kwargs: Any) -> Any:
+        FakeClaude.last["request"] = kwargs
+        block = type("Block", (), {"type": "text", "text": '{"say":"hi","actions":[]}'})()
+        return type("Msg", (), {"stop_reason": FakeClaude.stop_reason, "content": [block]})()
+
+    async def close(self) -> None:
+        return None
+
+
+async def test_claude_gets_the_image_a_json_schema_low_effort_and_fallbacks(monkeypatch: pytest.MonkeyPatch) -> None:
+    import anthropic
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", FakeClaude)
+    FakeClaude.stop_reason = "end_turn"
+    out = await providers.claude("sk-ant-test", "claude-opus-5-5", providers.Call("sys", "words", "UE5H"),
+                                 actions.REPLY_SCHEMA)
+    req = FakeClaude.last["request"]
+    assert out == '{"say":"hi","actions":[]}' and FakeClaude.last["client"]["api_key"] == "sk-ant-test"
+    assert req["messages"][0]["content"][0]["source"]["data"] == "UE5H" and req["system"] == "sys"
+    assert req["output_config"]["effort"] == "low" and req["output_config"]["format"]["type"] == "json_schema"
+    assert req["fallbacks"] == "default" and "server-side-fallback-2026-07-01" in req["betas"]
+
+
+async def test_a_claude_refusal_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    import anthropic
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", FakeClaude)
+    FakeClaude.stop_reason = "refusal"
+    with pytest.raises(providers.ProviderError) as err:
+        await providers.claude("k", "m", providers.Call("s", "t", None), actions.REPLY_SCHEMA)
+    assert err.value.kind == "refused"
