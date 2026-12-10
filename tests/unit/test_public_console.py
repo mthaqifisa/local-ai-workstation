@@ -76,7 +76,9 @@ def test_the_page_can_still_draw_what_it_gets(public):
     ("put", "/roles/coder"), ("put", "/settings/telegram"), ("post", "/send"), ("post", "/agents"), ("put", "/board"),
     ("delete", "/jobs"), ("get", "/settings"), ("get", "/roles"), ("get", "/storage"), ("get", "/files"),
     ("get", "/client/install.sh"), ("get", "/jobs/a1"), ("get", "/jobs/a1/events"), ("get", "/docs"),
-    ("get", "/openapi.json"), ("get", "/redoc")])
+    ("get", "/openapi.json"), ("get", "/redoc"), ("get", "/draw/boards"), ("get", "/draw/settings"),
+    ("get", "/draw/config"), ("get", "/draw/boards/x/file"), ("get", "/draw/boards/x/qr.svg"),
+    ("put", "/draw/boards/x/file"), ("put", "/draw/settings/folder"), ("put", "/draw/settings/license")])
 def test_only_the_read_routes_exist(public, method, path):
     client, asked = public
     assert getattr(client, method)(path).status_code in {404, 405}
@@ -116,3 +118,13 @@ def test_redact_is_the_net_under_the_allowlists():
     out = json.dumps(public_console.redact({"a": [text]}, {"my-secret-value"}, "/home/x"))
     assert "a" * 35 not in out and "b" * 24 not in out and "example.com" not in out
     assert "/home/x" not in out and "my-secret-value" not in out
+
+
+def test_the_draw_tab_is_hidden_on_the_read_only_page():
+    """ADR-0022 + ADR-0037: the public page has no Draw tab (and no /draw routes, tested above)."""
+    import re
+
+    html = (REPO / "src" / "law" / "static" / "console.html").read_text()
+    hidden = re.search(r'html\[data-readonly\] :is\(nav button\[data-tab="draw"\], section#draw\)'
+                       r'\s*\{\s*display: none !important;', html)
+    assert hidden and '<button data-tab="draw">Draw</button>' in html and '<section id="draw">' in html

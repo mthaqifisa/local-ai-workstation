@@ -121,3 +121,31 @@ async def test_a_waiting_snapshot_is_written_when_the_api_stops(sandbox: Path) -
         assert json.loads(path.read_text()) == doc2
     await store.close()
 
+
+
+async def test_lan_links_and_qr_code(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from law.draw import routes
+
+    monkeypatch.setattr(routes, "lan_host", lambda: "my-mac.local")
+    board = await new_board(client)
+    links = (await client.get(f"/draw/boards/{board['id']}/links")).json()
+    assert links == {"http": f"http://my-mac.local:3020/b/{board['id']}",
+                     "https": f"https://my-mac.local:3021/b/{board['id']}"}
+    qr = await client.get(f"/draw/boards/{board['id']}/qr.svg")
+    assert qr.status_code == 200 and qr.headers["content-type"] == "image/svg+xml" and b"<svg" in qr.content
+    assert (await client.get("/draw/boards/nope/qr.svg")).status_code == 404
+    settings = (await client.get("/draw/settings")).json()
+    assert settings["lan_host"] == "my-mac.local" and settings["board_port"] == 3020
+    assert (await client.get("/console/config")).json()["board_port"] == 3020
+
+
+async def test_the_licence_key_is_saved_and_removed_from_the_secrets_file(client: httpx.AsyncClient) -> None:
+    paths = LawPaths.from_env()
+    secrets.write(paths.env_file, {"HF_TOKEN": "keep-me"})
+    assert (await client.put("/draw/settings/license", json={"key": " tldraw-abc "})).json() == {
+        "tldraw_license_key": True}
+    values = secrets.read(paths.env_file)
+    assert values == {"HF_TOKEN": "keep-me", "TLDRAW_LICENSE_KEY": "tldraw-abc"}
+    assert paths.env_file.stat().st_mode & 0o777 == 0o600
+    await client.put("/draw/settings/license", json={"key": ""})
+    assert secrets.read(paths.env_file) == {"HF_TOKEN": "keep-me"}

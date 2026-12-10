@@ -19,6 +19,7 @@ dependencies = [
   "psutil>=7.2.2",
   "mcp>=2.3.0",
   "ruamel.yaml>=0.19.1",
+  "segno>=1.6",
 ]
 
 [project.scripts]

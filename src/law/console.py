@@ -212,7 +212,7 @@ def mount(app: Any, llm_internal: str, paths: LawPaths) -> None:
     def console_config() -> dict[str, int]:
         """Ports of the pages the Console embeds (opened on the host the browser used, so it works from the LAN)."""
         reg = registry.load(paths.registry_file)
-        return {"homepage_port": reg.ports.homepage}
+        return {"homepage_port": reg.ports.homepage, "board_port": reg.ports.board}
 
     @router.get("/system")
     def system() -> dict[str, Any]:

@@ -1,20 +1,22 @@
 {
   "stage": "F-draw-tab",
-  "task": "3. Board storage + autosave",
+  "task": "4. Draw tab in the Console",
   "status": "done",
   "files_touched": [
-    "src/law/draw/__init__.py",
-    "src/law/draw/storage.py",
-    "src/law/draw/autosave.py",
+    "src/law/static/console.html",
     "src/law/draw/routes.py",
-    "src/law/api.py",
-    "tests/unit/test_draw_storage.py",
-    "tests/unit/test_draw_routes.py"
+    "src/law/console.py",
+    "src/law/secrets.py",
+    "pyproject.toml",
+    "uv.lock",
+    "tests/unit/test_draw_routes.py",
+    "tests/unit/test_public_console.py"
   ],
   "commands": [
-    "pytest tests/unit",
+    "uv add segno",
+    "law install --only law-venv",
     "law services restart api"
   ],
-  "next_step": "Step 4: Draw tab in console.html (board list, new board, iframe, QR + LAN link, AI picker placeholder wired in step 5, storage setting, Saved indicator), hidden in read-only public Console",
-  "timestamp": "2026-12-10T20:08:10+08:00"
+  "next_step": "Step 5: board agent job draw_turn + action schema + provider adapters (local oMLX first, then Claude, OpenAI, Gemini, custom); AI bar in the board page",
+  "timestamp": "2026-12-10T20:11:54+08:00"
 }
