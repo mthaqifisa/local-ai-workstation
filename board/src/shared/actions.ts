@@ -15,6 +15,8 @@ export type Action =
   | { op: 'connect'; ref?: string; from: string; to: string; text: string; color: Color }
   | { op: 'label'; id: string; text: string }
   | { op: 'delete'; id: string }
+  /** A picture LAW rendered (a mockup's HTML, law/draw/render.py), as a PNG data URL; never a link. */
+  | { op: 'image'; ref: string; x: number; y: number; w: number; h: number; src: string; name: string; in?: string }
 
 /** A shape as the AI is shown it. `version` changes whenever the shape changes. */
 export interface CanvasShape {
@@ -41,6 +43,7 @@ export interface CanvasPort {
   version(id: string): string | null
   editingId(): string | null
   create(action: Extract<Action, { op: 'create' }>, tag: Tag): string
+  image(action: Extract<Action, { op: 'image' }>, tag: Tag): string
   connect(from: string, to: string, text: string, color: Color, tag: Tag): string
   update(id: string, patch: { text?: string; color?: Color; w?: number; h?: number }): void
   move(id: string, x: number, y: number): void
@@ -76,20 +79,27 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
   }
   port.transaction(() => {
     for (const action of actions) {
-      const targets = action.op === 'create' ? [] : action.op === 'connect' ? [action.from, action.to] : [action.id]
+      const targets = action.op === 'create' || action.op === 'image' ? []
+        : action.op === 'connect' ? [action.from, action.to] : [action.id]
       const reason = targets.map(blocked).find((r) => r !== null)
       if (reason) {
         skipped.push({ action, reason })
         continue
       }
       switch (action.op) {
-        case 'create': {
+        case 'create':
+        case 'image': {
           const parent = action.in === undefined ? undefined : resolve(action.in)
           if (parent !== undefined && port.version(parent) === null) {
             skipped.push({ action, reason: 'its frame is gone' })
             continue
           }
-          refs.set(action.ref, port.create(parent === undefined ? action : { ...action, in: parent }, tag))
+          if (action.op === 'image' && !action.src.startsWith('data:image/png;base64,')) {
+            skipped.push({ action, reason: 'not a picture LAW rendered' })
+            continue
+          }
+          const placed = parent === undefined ? action : { ...action, in: parent }
+          refs.set(action.ref, placed.op === 'image' ? port.image(placed, tag) : port.create(placed, tag))
           break
         }
         case 'connect': {

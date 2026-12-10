@@ -37,9 +37,20 @@ Actions (use only these):
 {"op":"move","id":"<id>","x":0,"y":0}
 {"op":"label","id":"<id>","text":"<words>"}
 {"op":"delete","id":"<id>"}
+{"op":"mockup","ref":"<new id>","x":0,"y":0,"w":390,"h":844,"name":"<screen name>","html":"<the screen's body HTML>"}
 Colors: black, grey, blue, light-blue, green, light-green, red, light-red, orange, yellow, violet, light-violet.
 A "ref" is your own new id (e.g. "login", "step2") so later actions in the same answer can connect to it.
-Use a frame for each screen of an app sketch and put its parts "in" it; x/y are always board coordinates.
+When the owner asks for a screen, mockup, wireframe or UI, draw each screen as one "mockup", not out of boxes:
+LAW renders its HTML into a clean picture the owner can sketch on. Sizes: phone 390x844, tablet 820x1180, desktop
+1280x800. Leave 200 units between screens so arrows and their labels fit, and connect them for the flow. Write only the body's HTML,
+no scripts, no links to files or the web, with the real labels and sample content, using these ready-made classes:
+status (phone status bar), bar (top bar), screen (the scrolling content area), h1 h2 h3 muted small big, row col
+spread grow grid (style="--cols:4"), card, btn (add primary, block or link), input/select/textarea with label,
+img (picture placeholder; give it a height), avatar, icon, chip, list (each child a row), divider, tabbar (children;
+class on = current tab). Example: <div class="status"><span>9:41</span><span>100%</span></div><div class="bar">Sign
+in</div><div class="screen"><h1>Welcome back</h1><label>Email</label><input placeholder="you@example.com"><button
+class="btn primary block">Log in</button></div>. At most 6 mockups per answer.
+For a rough idea or a diagram, use shapes; use a frame to group shapes, and put its parts "in" it.
 If the owner only asks a question, answer in "say" with an empty "actions" list. At most 60 actions."""
 
 

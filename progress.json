@@ -1,7 +1,7 @@
 {
   "stage": "F-draw-tab",
-  "task": "8. Black-box QA",
-  "status": "passed (Tony check pending: Telegram down)",
+  "task": "Draw tab: mockups as pictures",
+  "status": "done",
   "files_touched": [
     "board/src/server/roomPort.ts",
     "board/src/server/rooms.ts",
@@ -23,6 +23,6 @@
     "law install --only compose",
     "law services restart api"
   ],
-  "next_step": "Owner request: the board AI inserts rendered wireframe images (HTML mockup -> PNG -> tldraw image) to sketch over",
-  "timestamp": "2026-12-11T06:02:34+08:00"
+  "next_step": "Owner: try mockups on the iPad; tldraw key for HTTPS; Tony end-to-end check when Telegram is back",
+  "timestamp": "2026-12-11T06:09:18+08:00"
 }

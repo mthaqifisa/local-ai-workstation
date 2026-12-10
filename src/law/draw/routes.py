@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from law import registry, secrets
-from law.draw import actions, providers, storage
+from law.draw import actions, providers, render, storage
 from law.draw.autosave import Coalescer
 from law.paths import LawPaths, display
 from law.queue.jobs import Job
@@ -400,7 +400,8 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         """Check a turn of actions like the board AI's, then draw the valid ones into the live board."""
         _board(board_id)
         live = (await board_call(request, "GET", f"/rooms/{board_id}/shapes"))["shapes"]
-        checked = actions.check(actions.Reply(say=body.say, actions=body.actions), {s["id"] for s in live})
+        checked = await render.with_pictures(
+            actions.check(actions.Reply(say=body.say, actions=body.actions), {s["id"] for s in live}))
         seen = body.seen if body.seen is not None else {s["id"]: s["version"] for s in live}
         drawn: dict[str, Any] = {"applied": 0, "skipped": [], "turn": None}
         if checked.actions:

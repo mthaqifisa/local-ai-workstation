@@ -129,6 +129,39 @@ describe('roomPort', () => {
   })
 })
 
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const picture = (ref: string, x: number): Action =>
+  ({ op: 'image', ref, x, y: 0, w: 390, h: 844, src: PNG, name: `Screen ${ref}` })
+const assets = (room: TLSocketRoom) =>
+  Object.values(room.getCurrentSnapshot().documents).filter((d) => d.state.typeName === 'asset')
+
+describe('pictures in the room', () => {
+  it('a picture is an image shape and its asset, both as the tldraw schema wants them', async () => {
+    const room = newRoom()
+    const out = await turn(room, [picture('a', 0), picture('b', 500),
+      { op: 'connect', from: 'a', to: 'b', text: '', color: 'black' }] as Action[])
+    expect(out.skipped).toEqual([])
+    const shapes = await list(room)
+    expect(shapes.filter((s) => s.kind === 'image').map((s) => [s.text, s.w, s.h]).sort())
+      .toEqual([['Screen a', 390, 844], ['Screen b', 390, 844]])
+    expect(assets(room).length).toBe(2)
+    expect(shapes.find((s) => s.kind === 'arrow')!.to).toBe(shapes.find((s) => s.text === 'Screen b')!.id)
+  })
+
+  it('deleting a picture takes its asset too; undoing the turn that made it leaves no asset behind', async () => {
+    const room = newRoom()
+    const made = await turn(room, [picture('a', 0), picture('b', 500)])
+    const a = (await list(room)).find((s) => s.text === 'Screen a')!
+    await turn(room, [{ op: 'delete', id: a.id }])
+    expect(assets(room).length).toBe(1)
+    await room.updateStore((store) => {
+      undoTurn(store as unknown as RecordStore, made.record)
+    })
+    expect((await list(room)).length).toBe(0)
+    expect(assets(room).length).toBe(0)
+  })
+})
+
 describe('undoTurn', () => {
   it('takes a whole turn back: new shapes go, changed ones return', async () => {
     const room = newRoom()

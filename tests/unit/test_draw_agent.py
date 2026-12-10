@@ -256,3 +256,33 @@ async def test_an_unusable_brief_is_asked_for_once_more_then_refused() -> None:
 
     with pytest.raises(ValueError, match="please fill in"):
         await agent.brief(never, [], [], "", None)
+
+
+def test_a_mockup_is_checked_like_a_shape_and_capped_per_turn() -> None:
+    screen = {"op": "mockup", "ref": "login", "x": 0, "y": 0, "html": "<h1>Hi</h1>"}
+    ok = actions.check(reply(acts=[screen, {"op": "connect", "from": "login", "to": "shape:a"}]), {"shape:a"})
+    assert ok.rejected == [] and ok.actions[0] == {**screen, "w": 390, "h": 844, "name": "Mockup"}
+    too_many = actions.check(reply(acts=[{**screen, "ref": f"s{i}"} for i in range(actions.MAX_MOCKUPS + 1)]), set())
+    assert len(too_many.actions) == actions.MAX_MOCKUPS and "mockups in one turn" in too_many.rejected[0]["reason"]
+    assert too_many.rejected[0]["action"]["html"] == "…"  # the markup is not repeated back
+    bad = actions.check(reply(acts=[{**screen, "html": ""}, {**screen, "w": 50}, {**screen, "src": "x"}]), set())
+    assert bad.actions == [] and len(bad.rejected) == 3
+    # the model may not hand the board a picture of its own: images come only from LAW's renderer
+    image = actions.check(reply(acts=[{"op": "image", "ref": "x", "x": 0, "y": 0, "src": "https://e.com/a.png"}]), set())
+    assert image.actions == [] and image.rejected
+
+
+def test_mockup_pages_load_nothing_from_anywhere() -> None:
+    from law.draw import render
+
+    page = render.page_html("<h1>Login</h1>")
+    assert "default-src 'none'" in page and "img-src data:" in page and "<h1>Login</h1>" in page
+    assert ".btn.primary" in page  # the wireframe kit is always there
+
+
+async def test_turns_without_mockups_never_start_a_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    from law.draw import render
+
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", "/nonexistent")
+    acts = [{"op": "create", "ref": "a", "kind": "box", "x": 0, "y": 0}]
+    assert await render.render_mockups(acts) == (acts, [])

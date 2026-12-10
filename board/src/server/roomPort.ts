@@ -51,6 +51,7 @@ const DEFAULTS: Record<string, Record<string, unknown>> = {
   text: { color: 'black', size: 'm', w: 8, font: 'draw', textAlign: 'start', autoSize: true, scale: 1 },
   note: { ...LABEL, color: 'black', size: 'm', growY: 0, fontSizeAdjustment: 1, url: '', textLastEditedBy: null },
   frame: { w: 320, h: 180, name: '', color: 'black' },
+  image: { w: 100, h: 100, assetId: null, playing: true, url: '', crop: null, flipX: false, flipY: false, altText: '' },
   arrow: { kind: 'arc', elbowMidPoint: 0.5, dash: 'draw', size: 'm', fill: 'none', color: 'black', labelColor: 'black',
     bend: 0, start: { x: 0, y: 0 }, end: { x: 2, y: 0 }, arrowheadStart: 'none', arrowheadEnd: 'arrow',
     labelPosition: 0.5, font: 'draw', scale: 1 },
@@ -159,7 +160,12 @@ export function roomPort(store: RecordStore): CanvasPort & { record(): TurnRecor
   const removeTree = (id: string): void => {
     for (const child of store.getAll()) if (isShape(child) && child.parentId === id) removeTree(child.id)
     for (const b of bindingsOf(id)) del(b.id)
+    const assetId = shape(id)?.props['assetId']
     del(id)
+    // A picture's asset goes with it, unless another shape (a copy the owner made) still shows it.
+    if (typeof assetId === 'string' && !store.getAll().some((r) => isShape(r) && r.props['assetId'] === assetId)) {
+      if (store.get(assetId)) del(assetId)
+    }
   }
 
   return {
@@ -167,14 +173,15 @@ export function roomPort(store: RecordStore): CanvasPort & { record(): TurnRecor
       const all = store.getAll()
       return all.filter(isShape).map((s) => {
         const at = origin(s)
-        const props = s.props as { richText?: unknown; name?: string; color?: string; geo?: string }
+        const props = s.props as { richText?: unknown; name?: string; altText?: string; color?: string; geo?: string }
         const out: CanvasShape = {
           id: s.id,
           kind: s.type === 'geo' ? KIND_OF_GEO[props.geo ?? ''] ?? props.geo ?? 'box'
             : s.type === 'draw' || s.type === 'highlight' ? 'pen stroke' : s.type,
           x: at.x,
           y: at.y,
-          text: props.richText ? plainText(props.richText) : typeof props.name === 'string' ? props.name : '',
+          text: props.richText ? plainText(props.richText) : typeof props.name === 'string' ? props.name
+            : typeof props.altText === 'string' ? props.altText : '',
           version: JSON.stringify(s),
           ...size(s),
         }
@@ -214,6 +221,17 @@ export function roomPort(store: RecordStore): CanvasPort & { record(): TurnRecor
       } else {
         rec = newShape('text', a.x, a.y, { color: a.color, richText: richText(a.text), w: a.w, autoSize: true }, tag, a.in)
       }
+      put(rec)
+      return rec.id
+    },
+
+    image(a, tag) {
+      turn = tag.turn
+      const assetId = randomId('asset:')
+      put({ id: assetId, typeName: 'asset', type: 'image', meta: { by: 'ai', turn: tag.turn },
+        props: { src: a.src, w: a.w, h: a.h, name: a.name, mimeType: 'image/png', isAnimated: false } })
+      const rec = newShape('image', a.x, a.y, { assetId, w: a.w, h: a.h, altText: a.name }, tag, a.in)
+      rec.meta['name'] = a.name
       put(rec)
       return rec.id
     },
@@ -293,8 +311,9 @@ export function undoTurn(store: RecordStore, t: TurnRecord): { undone: number; k
   let undone = 0
   let kept = 0
   const same = (a: Rec | null, b: Rec | null): boolean => JSON.stringify(a) === JSON.stringify(b)
-  // Bindings go before shapes when removing, and after them when restoring, so no binding points at nothing.
-  const order = [...t.before.keys()].sort((a, b) => Number(a.startsWith('shape:')) - Number(b.startsWith('shape:')))
+  // Removing: bindings, then shapes, then pictures' assets; restoring goes the other way, so nothing points at nothing.
+  const rank = (id: string): number => (id.startsWith('binding:') ? 0 : id.startsWith('shape:') ? 1 : 2)
+  const order = [...t.before.keys()].sort((a, b) => rank(a) - rank(b))
   const removals = order.filter((id) => t.before.get(id) === null)
   const restores = order.filter((id) => t.before.get(id) !== null).reverse()
   for (const id of [...removals, ...restores]) {

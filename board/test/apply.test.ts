@@ -21,6 +21,11 @@ function fakeCanvas(initial: { id: string; text?: string }[]) {
       shapes.set(id, { text: a.text, x: a.x, y: a.y, v: 1, by: tag.turn, ...(a.in ? { from: a.in } : {}) })
       return id
     },
+    image: (a, tag) => {
+      const id = `shape:${++next}`
+      shapes.set(id, { text: a.name, x: a.x, y: a.y, v: 1, by: tag.turn, ...(a.in ? { from: a.in } : {}) })
+      return id
+    },
     connect: (from, to, text, _color, tag) => {
       const id = `shape:${++next}`
       shapes.set(id, { text, x: 0, y: 0, v: 1, by: tag.turn, from, to })
@@ -174,5 +179,30 @@ describe('needsLicence', () => {
     expect(needsLicence({ protocol: 'http:', hostname: 'my-mac.local' }, undefined)).toBe(false)
     expect(needsLicence({ protocol: 'https:', hostname: 'localhost' }, undefined)).toBe(false)
     expect(needsLicence({ protocol: 'https:', hostname: '127.0.0.1' }, undefined)).toBe(false)
+  })
+})
+
+describe('pictures', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo='
+  it('places a rendered picture, in a frame made earlier in the turn, and lets arrows use its ref', () => {
+    const c = fakeCanvas([])
+    const out = applyActions(c.port, [
+      { op: 'create', ref: 'f', kind: 'frame', x: 0, y: 0, w: 500, h: 900, text: 'Login', color: 'black' },
+      { op: 'image', ref: 'login', x: 20, y: 20, w: 390, h: 844, src: PNG, name: 'Login', in: 'f' },
+      { op: 'image', ref: 'home', x: 600, y: 20, w: 390, h: 844, src: PNG, name: 'Home' },
+      { op: 'connect', from: 'login', to: 'home', text: 'log in', color: 'black' },
+    ], new Map(), { turn: 't' })
+    expect(out).toEqual({ applied: 4, skipped: [] })
+    expect([...c.shapes.values()].map((s) => s.text)).toEqual(['Login', 'Login', 'Home', 'log in'])
+    expect([...c.shapes.values()][1]!.from).toBe('shape:1')
+  })
+
+  it('refuses anything but a picture LAW rendered (no links to the web)', () => {
+    const c = fakeCanvas([])
+    const out = applyActions(c.port, [
+      { op: 'image', ref: 'x', x: 0, y: 0, w: 390, h: 844, src: 'https://example.com/a.png', name: 'X' },
+    ], new Map(), { turn: 't' })
+    expect(out.applied).toBe(0)
+    expect(out.skipped[0]!.reason).toBe('not a picture LAW rendered')
   })
 })
