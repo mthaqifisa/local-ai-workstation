@@ -174,5 +174,5 @@ def test_clearing_caches_skips_busy_items_while_jobs_run(setup):
 
 def test_console_config_gives_the_embedded_homepage_port(setup):
     client, _, _ = setup
-    assert client.get("/console/config").json() == {"homepage_port": 3010}
+    assert client.get("/console/config").json() == {"homepage_port": 3010, "board_port": 3020}
     assert 'data-tab="services"' in client.get("/console").text
