@@ -37,6 +37,8 @@ ports:
   searxng: 8888
   comfyui: 8188
   valkey: 6379          # loopback only (internal plumbing)
+  board: 3020           # Draw tab whiteboard (law-board container, ADR-0037)
+  board_tls: 3021       # the same board over HTTPS for the iPad mic (Caddy internal CA, ADR-0037)
 
 telegram:
   # Tony also reports jobs started elsewhere (CLI, Console, other devices). Automated eval/test runs are excluded.
@@ -55,6 +57,7 @@ services:
   searxng:   {kind: compose}
   homepage:  {kind: compose}
   portainer: {kind: compose}
+  board:     {kind: compose}
 
 # Language / vision / embedding models served by oMLX from ~/LAW/models/llm/<id>.
 # lane: heavy = at most one resident; light = may co-reside with a heavy model.

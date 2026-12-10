@@ -838,8 +838,23 @@ class Colima:
         return [] if self._context_ok() else ["docker context colima does not point at LAW's VM"]
 
 
+COMPOSE_SERVICES = ("open-webui", "searxng", "homepage", "portainer", "law-board")
+LOCAL_IMAGE_PREFIX = "law6-"  # images compose builds from this repo (law6-board:local)
+TREE_SKIP = {"node_modules", "dist", ".DS_Store"}
+
+
+def tree_digest(root: Path) -> str:
+    """Short hash of every source file under `root` (build output and installed packages skipped); '' if absent."""
+    if not root.is_dir():
+        return ""
+    h = hashlib.sha256()
+    for f in sorted(p for p in root.rglob("*") if p.is_file() and not TREE_SKIP & set(p.relative_to(root).parts)):
+        h.update(str(f.relative_to(root)).encode() + b"\0" + f.read_bytes() + b"\0")
+    return h.hexdigest()[:12]
+
+
 class Compose:
-    """Open WebUI, SearXNG, Homepage and Portainer containers from compose.yaml."""
+    """Open WebUI, SearXNG, Homepage, Portainer and law-board containers from compose.yaml."""
 
     name = "compose"
 
@@ -855,7 +870,8 @@ class Compose:
                 "HOMEPAGE_PORT": str(reg.ports.homepage), "LLM_PORT": str(reg.ports.llm_public),
                 "COMFYUI_PORT": str(reg.ports.comfyui), "WEBUI_SECRET_KEY": values.get("WEBUI_SECRET_KEY", ""),
                 "SEARXNG_SECRET": values.get("SEARXNG_SECRET", ""), "PORTAINER_PORT": str(reg.ports.portainer),
-                "PORTAINER_ADMIN_PASSWORD": values.get("PORTAINER_ADMIN_PASSWORD", "")}
+                "PORTAINER_ADMIN_PASSWORD": values.get("PORTAINER_ADMIN_PASSWORD", ""),
+                "BOARD_PORT": str(reg.ports.board), "LAW_API_PORT": str(reg.ports.law_api)}
 
     def homepage_files(self) -> dict[str, str]:
         reg, host = self.c.reg, lan_hostname(self.c.sys)
@@ -874,6 +890,11 @@ class Compose:
         description: Node-based image and video workflows
         icon: comfyui.png
         siteMonitor: http://host.lima.internal:{reg.ports.comfyui}
+    - Draw (whiteboard):
+        href: http://{host}:{reg.ports.law_api}/console#draw
+        description: Draw with Apple Pencil while an AI draws on the same board (Console Draw tab)
+        icon: mdi-draw-pen
+        siteMonitor: http://host.lima.internal:{reg.ports.board}/healthz
     - Web search (SearXNG):
         href: http://{host}:{reg.ports.searxng}
         icon: searxng.png
@@ -903,7 +924,7 @@ class Compose:
     def _containers_running(self) -> bool:
         res = self.c.sys.run(["docker-compose", "-f", str(self.c.paths.repo / "compose.yaml"), "ps",
                               "--status", "running", "--format", "{{.Service}}"], env=self.env(), timeout=30)
-        return res.ok and {"open-webui", "searxng", "homepage", "portainer"} <= set(res.out.split())
+        return res.ok and set(COMPOSE_SERVICES) <= set(res.out.split())
 
     def plan(self) -> list[str]:
         out = []
@@ -913,7 +934,7 @@ class Compose:
             if not f.exists() or f.read_text() != body:
                 out.append(f"write homepage/{name}")
         stamp = self.c.paths.state / "compose.stamp"
-        want = digest(self.c.paths.repo / "compose.yaml") + digest(self.c.paths.registry_file)
+        want = self._stamp()
         if not stamp.exists() or stamp.read_text() != want or not self._containers_running():
             out.append("docker compose up -d")
         return out
@@ -926,12 +947,17 @@ class Compose:
         for folder in ("open-webui", "portainer"):
             (self.c.paths.home / "docker" / folder).mkdir(parents=True, exist_ok=True)
         self._pull_sequentially()
-        res = self.c.sys.run(["docker-compose", "-f", str(self.c.paths.repo / "compose.yaml"), "up", "-d",
+        # --build rebuilds law-board from ./board; unchanged sources reuse every cached layer.
+        res = self.c.sys.run(["docker-compose", "-f", str(self.c.paths.repo / "compose.yaml"), "up", "-d", "--build",
                               "--remove-orphans"], env=self.env(), timeout=3600)
         if not res.ok:
             raise RuntimeError(res.out[-2000:])
-        want = digest(self.c.paths.repo / "compose.yaml") + digest(self.c.paths.registry_file)
-        (self.c.paths.state / "compose.stamp").write_text(want)
+        (self.c.paths.state / "compose.stamp").write_text(self._stamp())
+
+    def _stamp(self) -> str:
+        """Compose file, registry and law-board's sources: a change to any of them recreates the containers."""
+        repo = self.c.paths.repo
+        return digest(repo / "compose.yaml") + digest(self.c.paths.registry_file) + tree_digest(repo / "board")
 
     def _pull_sequentially(self, attempts: int = 4) -> None:
         """Parallel layer downloads into the VM fail intermittently; one image at a time with retries is reliable."""
@@ -940,6 +966,8 @@ class Compose:
         if not res.ok:
             raise RuntimeError(res.out[-1000:])
         for image in res.out.split():
+            if image.startswith(LOCAL_IMAGE_PREFIX):
+                continue  # built from this repo by `up --build`, never pulled
             if self.c.sys.run(["docker", "image", "inspect", image], env=self.env(), timeout=30).ok:
                 continue
             for attempt in range(1, attempts + 1):
@@ -953,7 +981,8 @@ class Compose:
         reg = self.c.reg
         problems = [] if self._containers_running() else ["containers not all running"]
         for name, port in (("open-webui", reg.ports.open_webui), ("searxng", reg.ports.searxng),
-                           ("homepage", reg.ports.homepage), ("portainer", reg.ports.portainer)):
+                           ("homepage", reg.ports.homepage), ("portainer", reg.ports.portainer),
+                           ("law-board", reg.ports.board)):
             if not wait_port(port, 180):
                 problems.append(f"{name} not listening on :{port}")
         return problems

@@ -66,7 +66,7 @@ def run_doctor(paths: LawPaths, con: Console) -> bool:
               ("LLM endpoint", reg.ports.llm_public), ("job API", reg.ports.law_api),
               ("Open WebUI", reg.ports.open_webui), ("SearXNG", reg.ports.searxng),
               ("Homepage", reg.ports.homepage), ("Portainer", reg.ports.portainer),
-              ("ComfyUI", reg.ports.comfyui)]
+              ("ComfyUI", reg.ports.comfyui), ("Draw board", reg.ports.board)]
     for name, port in checks:
         up = _port_up(port)
         ok = ok and (up or name in {"ComfyUI", "Homepage", "Portainer"})
@@ -110,6 +110,7 @@ def run_doctor(paths: LawPaths, con: Console) -> bool:
     con.print(f"  Chat / Open WebUI : http://{ip}:{reg.ports.open_webui}")
     con.print(f"  LLM API           : http://{ip}:{reg.ports.llm_public}/v1")
     con.print(f"  Dashboard         : http://{ip}:{reg.ports.homepage}")
+    con.print(f"  Draw board        : http://{ip}:{reg.ports.board}  (boards are opened from the Console's Draw tab)")
     con.print(f"  Docker (Portainer): http://{ip}:{reg.ports.portainer}  (admin; PORTAINER_ADMIN_PASSWORD in .env)")
     con.print(f"  law CLI elsewhere : export LAW_SERVER=http://{ip}:{reg.ports.law_api}")
     con.print(f"\n{'[green]all healthy[/]' if ok else '[yellow]some checks failed[/]'}")
