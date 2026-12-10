@@ -12,7 +12,7 @@ import base64
 from pathlib import Path
 from typing import Any
 
-from law.draw import agent, providers
+from law.draw import agent, providers, render
 from law.draw.storage import Boards
 from law.handlers.base import Runtime
 from law.handlers.core import sampling_body
@@ -112,6 +112,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             await ctx.progress("🖍️ thinking on this Mac")
             try:
                 checked = await agent.turn(local_ask(rt, model), shapes, history, str(p.get("words", "")), image)
+                checked = await render.with_pictures(checked)
             except ValueError as exc:
                 raise Fatal(f"the local AI gave no usable answer: {exc}") from exc
             return Done({**checked.model_dump(), "provider": provider})
@@ -125,6 +126,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 return await ask(call)
 
             checked = await agent.turn(counted, shapes, history, str(p.get("words", "")), image)
+            checked = await render.with_pictures(checked)
         except providers.ProviderError as exc:
             return Done({"error": str(exc), "error_kind": exc.kind, "offer_local": True, "provider": provider,
                          "cloud_calls": boards.get(board_id).cloud_calls})

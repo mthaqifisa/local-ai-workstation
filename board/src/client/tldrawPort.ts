@@ -1,5 +1,6 @@
 // The one tldraw-specific module of the board AI: reads shapes for the AI and draws its actions (ADR-0037).
 import {
+  AssetRecordType,
   createShapeId,
   renderPlaintextFromRichText,
   toRichText,
@@ -14,9 +15,10 @@ const GEO: Partial<Record<Kind, string>> = { box: 'rectangle', ellipse: 'ellipse
 const KIND_OF_GEO: Record<string, string> = { rectangle: 'box', ellipse: 'ellipse', diamond: 'diamond', cloud: 'cloud' }
 
 function textOf(editor: Editor, shape: TLShape): string {
-  const props = shape.props as { richText?: unknown; name?: string }
+  const props = shape.props as { richText?: unknown; name?: string; altText?: string }
   if (props.richText) return renderPlaintextFromRichText(editor, props.richText as never).trim()
-  return typeof props.name === 'string' ? props.name : ''
+  if (typeof props.name === 'string') return props.name
+  return typeof props.altText === 'string' ? props.altText : ''
 }
 
 function kindOf(shape: TLShape): string {
@@ -90,6 +92,18 @@ export function tldrawPort(editor: Editor): CanvasPort {
         editor.createShape({ id, type: 'text', ...place, meta,
           props: { color: a.color, richText: toRichText(a.text), w: a.w, autoSize: true } } as never)
       }
+      return id
+    },
+
+    image(a, tag) {
+      const id = createShapeId()
+      const assetId = AssetRecordType.createId()
+      const parent = a.in === undefined ? undefined : record(a.in)
+      const at = parent ? editor.getPointInShapeSpace(parent, { x: a.x, y: a.y }) : { x: a.x, y: a.y }
+      editor.createAssets([{ id: assetId, typeName: 'asset', type: 'image', meta: { by: 'ai', turn: tag.turn },
+        props: { src: a.src, w: a.w, h: a.h, name: a.name, mimeType: 'image/png', isAnimated: false } }])
+      editor.createShape({ id, type: 'image', x: at.x, y: at.y, ...(parent ? { parentId: parent.id } : {}),
+        meta: { by: 'ai', turn: tag.turn, name: a.name }, props: { assetId, w: a.w, h: a.h, altText: a.name } } as never)
       return id
     },
 

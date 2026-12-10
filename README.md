@@ -325,6 +325,9 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
 
 - **The board AI** reads the board (its shapes and a picture of it) and answers with drawing actions (add, move,
   label, connect, delete), which LAW checks before they reach the board. Each AI turn can be undone in one step.
+- **Mockups.** Ask for a screen ("draw the login and home screens") and the AI places a clean, rendered wireframe
+  picture of each screen (HTML it writes, rendered on this Mac), connected by arrows. Sketch over it, move it,
+  resize or delete it like any shape.
 - **Local by default, cloud only by choice.** The AI runs on this Mac (the `designer` role's vision model). In the
   Draw tab you may add a cloud AI for drawing only (Claude, OpenAI, Gemini or any OpenAI-compatible
   service): its key goes to `~/LAW/state/.env`, never the repo, each board chooses its AI, and the tab counts the

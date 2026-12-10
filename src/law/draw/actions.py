@@ -22,6 +22,8 @@ Text = Annotated[str, Field(max_length=2000)]
 Ref = Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9:_\-]+$")]
 
 MAX_ACTIONS = 60
+MAX_HTML = 60_000  # one screen's markup
+MAX_MOCKUPS = 6  # pictures per turn (each is rendered, then sent to every screen)
 
 
 class _Action(BaseModel):
@@ -71,6 +73,23 @@ class Connect(_Action):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
+class Mockup(_Action):
+    """A screen drawn properly: HTML that LAW renders to a picture (law.draw.render) and puts on the board as an image
+    the owner can sketch over. The board only ever receives the picture, as an `image` action."""
+
+    op: Literal["mockup"]
+    ref: Ref = Field(description="a new id for the picture, used by later actions in the same turn")
+    x: Coord
+    y: Coord
+    w: Annotated[float, Field(ge=200, le=1600)] = 390
+    h: Annotated[float, Field(ge=200, le=2400)] = 844
+    html: Annotated[str, Field(min_length=1, max_length=MAX_HTML)]
+    name: Annotated[str, Field(max_length=120)] = "Mockup"
+    in_: Ref | None = Field(default=None, alias="in", description="a frame to put it inside")
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
 class Label(_Action):
     op: Literal["label"]
     id: Ref
@@ -82,7 +101,7 @@ class Delete(_Action):
     id: Ref
 
 
-Action = Annotated[Create | Update | Move | Connect | Label | Delete, Field(discriminator="op")]
+Action = Annotated[Create | Update | Move | Connect | Label | Delete | Mockup, Field(discriminator="op")]
 
 
 class Reply(BaseModel):
@@ -93,7 +112,7 @@ class Reply(BaseModel):
     actions: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_ACTIONS * 2)
 
 
-_ACTION: TypeAdapter[Create | Update | Move | Connect | Label | Delete] = TypeAdapter(Action)
+_ACTION: TypeAdapter[Create | Update | Move | Connect | Label | Delete | Mockup] = TypeAdapter(Action)
 
 # A JSON schema the providers can enforce (structured output); each action is checked again below either way.
 REPLY_SCHEMA: dict[str, Any] = {
@@ -101,11 +120,12 @@ REPLY_SCHEMA: dict[str, Any] = {
     "properties": {
         "say": {"type": "string"},
         "actions": {"type": "array", "items": {"type": "object", "properties": {
-            "op": {"type": "string", "enum": ["create", "update", "move", "connect", "label", "delete"]},
+            "op": {"type": "string", "enum": ["create", "update", "move", "connect", "label", "delete", "mockup"]},
             "ref": {"type": "string"}, "id": {"type": "string"}, "kind": {"type": "string"},
             "x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"},
             "text": {"type": "string"}, "color": {"type": "string"},
-            "from": {"type": "string"}, "to": {"type": "string"}},
+            "from": {"type": "string"}, "to": {"type": "string"}, "in": {"type": "string"},
+            "html": {"type": "string"}, "name": {"type": "string"}},
             "required": ["op"], "additionalProperties": False}},
     },
     "required": ["say", "actions"],
@@ -145,6 +165,7 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
     """Keep each action that is well formed and names only shapes on the board or created earlier this turn."""
     known = set(known_ids)
     deleted: set[str] = set()
+    mockups = 0
     ok: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     for raw in reply.actions[:MAX_ACTIONS * 2]:
@@ -158,13 +179,19 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
             where = ".".join(str(p) for p in err["loc"][1:]) or "action"
             rejected.append({"action": raw, "reason": f"{where}: {err['msg']}"})
             continue
+        if isinstance(action, Mockup):
+            mockups += 1
+            if mockups > MAX_MOCKUPS:
+                rejected.append({"action": {**raw, "html": "…"},
+                                 "reason": f"more than {MAX_MOCKUPS} mockups in one turn"})
+                continue
         targets = ([action.from_, action.to] if isinstance(action, Connect)
-                   else ([action.in_] if action.in_ else []) if isinstance(action, Create) else [action.id])
+                   else ([action.in_] if action.in_ else []) if isinstance(action, Create | Mockup) else [action.id])
         missing = [t for t in targets if t not in known or t in deleted]
         if missing:
             rejected.append({"action": raw, "reason": f"unknown shape id {missing[0]}"})
             continue
-        new = action.ref if isinstance(action, Create | Connect) else None
+        new = action.ref if isinstance(action, Create | Connect | Mockup) else None
         if new is not None and new in known:
             rejected.append({"action": raw, "reason": f"id {new} is already on the board"})
             continue

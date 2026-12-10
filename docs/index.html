@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="762ee37e3ab4c9bd0c9861d22c9a1b52057334acc2aa7072d042d6389dc45b13">
+  <meta name="law-docs-source" content="8056c1dcb123ab81dec7a3dfcb79926818855e1bc68ad8a7931f91e81c987883">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -369,7 +369,7 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1075</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">1078</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-12-11 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">38</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
@@ -1206,6 +1206,10 @@ folder you choose), which also open in tldraw.com.</p>
 picture of it) and answers with drawing actions (add, move, label,
 connect, delete), which LAW checks before they reach the board. Each AI
 turn can be undone in one step.</li>
+<li><strong>Mockups.</strong> Ask for a screen (“draw the login and home
+screens”) and the AI places a clean, rendered wireframe picture of each
+screen (HTML it writes, rendered on this Mac), connected by arrows.
+Sketch over it, move it, resize or delete it like any shape.</li>
 <li><strong>Local by default, cloud only by choice.</strong> The AI runs
 on this Mac (the <code>designer</code> role’s vision model). In the Draw
 tab you may add a cloud AI for drawing only (Claude, OpenAI, Gemini or

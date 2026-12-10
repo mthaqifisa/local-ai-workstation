@@ -105,6 +105,16 @@ into the live room, so the iPad and the Mac see them at once. Server-made change
 so the board server keeps each turn's before/after records and `law draw undo` puts them back (shapes the owner changed
 since are kept). LAW never sees a Claude credential; nothing about this path is paid by LAW.
 
+### 3c. Mockups as pictures (owner request, 2026-12-11)
+
+Wireframes built from boxes and lines look rough, and the owner wants a proper screen to sketch over. So the AI has
+one more action, `mockup`: the screen as HTML, which models write well. LAW renders it in its own headless Chromium
+(already installed for the agents' browser) with scripts off, no network and a strict CSP, using a small built-in
+wireframe stylesheet, at 2x for the iPad's screen. The board receives only the PNG, as an `image` action whose source
+must be a PNG data URL, so the model can never place a link to the web. Pictures live inside the `.tldr` (about
+60-150 KB each), so they travel with the file and into a project's `docs/design/`. An image generator (FLUX) was not
+used: it invents text and draws inconsistent UI.
+
 ### 4. HTTPS on the LAN for the iPad mic
 
 Safari exposes the microphone only to secure pages (HTTPS, or localhost). `http://<mac>:3020` is neither, so the iPad's
