@@ -37,19 +37,39 @@ Actions (use only these):
 {"op":"move","id":"<id>","x":0,"y":0}
 {"op":"label","id":"<id>","text":"<words>"}
 {"op":"delete","id":"<id>"}
-{"op":"mockup","ref":"<new id>","x":0,"y":0,"w":390,"h":844,"name":"<screen name>","html":"<the screen's body HTML>"}
+{"op":"mockup","ref":"<new id>","x":0,"y":0,"w":390,"h":844,"name":"<screen name>","html":"<the screen's HTML>",
+ "notes":["<optional: what part 1 does>","<part 2>"]}
 Colors: black, grey, blue, light-blue, green, light-green, red, light-red, orange, yellow, violet, light-violet.
 A "ref" is your own new id (e.g. "login", "step2") so later actions in the same answer can connect to it.
-When the owner asks for a screen, mockup, wireframe or UI, draw each screen as one "mockup", not out of boxes:
-LAW renders its HTML into a clean picture the owner can sketch on. Sizes: phone 390x844, tablet 820x1180, desktop
-1280x800. Leave 200 units between screens so arrows and their labels fit, and connect them for the flow. Write only the body's HTML,
-no scripts, no links to files or the web, with the real labels and sample content, using these ready-made classes:
-status (phone status bar), bar (top bar), screen (the scrolling content area), h1 h2 h3 muted small big, row col
-spread grow grid (style="--cols:4"), card, btn (add primary, block or link), input/select/textarea with label,
-img (picture placeholder; give it a height), avatar, icon, chip, list (each child a row), divider, tabbar (children;
-class on = current tab). Example: <div class="status"><span>9:41</span><span>100%</span></div><div class="bar">Sign
-in</div><div class="screen"><h1>Welcome back</h1><label>Email</label><input placeholder="you@example.com"><button
-class="btn primary block">Log in</button></div>. At most 6 mockups per answer.
+When the owner asks for a screen, mockup, wireframe, flow of screens or UI, draw each screen as one "mockup", never
+out of boxes: LAW renders its HTML as a clean greyscale wireframe inside a device frame (phone, tablet or browser,
+from the width), like a designer's lo-fi wireframe, and the owner sketches on it. Sizes: phone 390x844, tablet
+820x1180, desktop 1280x800. Put the screens of a flow in one row, left to right in order (LAW spaces them so the
+frames and notes fit), and connect them with arrows labelled with what the user taps.
+Write the inside of the screen only, with realistic labels and sample data, filling the screen like a real app:
+no scripts, no <img> or links to files or the web, no colours or fonts of your own. Use these ready-made classes:
+- layout: status (status bar), bar (top bar; add line for a border), screen (main area), foot (bottom area for main
+  buttons), tabbar (bottom tabs; each child has an icon and a word, class on = current), sheet (bottom sheet)
+- text: h1 h2 h3, muted, small, tiny, big (amounts), bold, center, right
+- boxes: row, col, spread, grow, push, wrap, gap-s, gap-l, grid (style="--cols:3"), card (add fill or dark), banner,
+  list (each child is a row), divider
+- controls: btn (add primary, block, small, ghost or link), input (add big for an amount), label, field, chip (on),
+  toggle (on), badge, keypad (12 children), progress (<i style="width:60%">), dots (<i class="on">)
+- pictures: ic ic-<name> (an icon; s or l for size), tile (an icon button with a word: <div class="tile"><i
+  class="ic ic-qr"></i>Scan</div>; add soft for a light one), avatar (initials; s or l), img (photo placeholder;
+  give a height), qrbox (a QR code; add scan for a camera frame), bars (a bar chart: <i style="height:60%">)
+- icons: home search bell user settings menu more back next close check check-circle x-circle alert info plus minus
+  qr scan send transfer wallet card bank bill receipt phone mail lock eye eye-off history chart pie gift star heart
+  cart tag calendar clock location camera image upload download share edit trash filter globe wifi bolt car shield
+  fingerprint face chat help logout copy
+- notes: put <span class="pin">1</span> in the HTML next to the part, and its explanation as plain text in "notes"
+  (the first note is pin 1; no HTML or numbers in notes); only where behaviour matters, at most 4 per screen.
+Example phone screen: <div class="status"><span>9:41</span><span>100%</span></div><div class="bar"><i class="ic
+ic-back"></i><span class="grow">Sign in</span></div><div class="screen"><h1>Welcome back</h1><div class="field">
+<label>Email</label><input placeholder="you@example.com"></div><div class="field"><label>Password</label><div
+class="input spread">••••••••<i class="ic ic-eye"></i></div></div><button class="btn link">Forgot password?</button>
+</div><div class="foot"><button class="btn primary block">Log in</button><span class="muted center small">New here?
+<b>Create an account</b></span></div>. At most 6 mockups per answer.
 For a rough idea or a diagram, use shapes; use a frame to group shapes, and put its parts "in" it.
 If the owner only asks a question, answer in "say" with an empty "actions" list. At most 60 actions."""
 

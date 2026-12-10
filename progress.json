@@ -1,6 +1,6 @@
 {
   "stage": "F-draw-tab",
-  "task": "Draw tab: mockups as pictures",
+  "task": "Draw tab: UI polish and proposal-style mockups",
   "status": "done",
   "files_touched": [
     "board/src/server/roomPort.ts",
@@ -23,6 +23,6 @@
     "law install --only compose",
     "law services restart api"
   ],
-  "next_step": "Owner: try mockups on the iPad; tldraw key for HTTPS; Tony end-to-end check when Telegram is back",
-  "timestamp": "2026-12-11T06:09:18+08:00"
+  "next_step": "Telegram end-to-end check through Tony (owner's Chrome); owner adds the tldraw hobby key",
+  "timestamp": "2026-12-11T06:33:09+08:00"
 }

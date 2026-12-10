@@ -25,4 +25,17 @@ async def test_a_mockup_becomes_a_sharp_png_and_nothing_else_reaches_the_board()
     png = base64.b64decode(image["src"].removeprefix("data:image/png;base64,"))
     assert png.startswith(b"\x89PNG")
     width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
-    assert (width, height) == (390 * render.SCALE, 844 * render.SCALE)
+    framed = render.frame_size(390, 844, notes=False)  # the phone's bezel and a margin around the screen
+    assert (width, height) == (framed[0] * render.SCALE, framed[1] * render.SCALE) and image["w"] == framed[0]
+
+
+async def test_notes_widen_the_picture_and_every_icon_is_a_valid_svg() -> None:
+    import xml.etree.ElementTree as ET
+    from urllib.parse import unquote
+
+    for body in render.ICONS.values():
+        ET.fromstring(unquote(render._icon_url(body).removeprefix("data:image/svg+xml,")))
+    act = {"op": "mockup", "ref": "a", "x": 0, "y": 0, "w": 1280, "h": 800, "html": "<h1>Admin</h1>",
+           "notes": ["one"]}
+    out, rejected = await render.render_mockups([act])
+    assert rejected == [] and (out[0]["w"], out[0]["h"]) == render.frame_size(1280, 800, notes=True)

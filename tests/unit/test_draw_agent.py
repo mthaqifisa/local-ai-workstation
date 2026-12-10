@@ -261,7 +261,7 @@ async def test_an_unusable_brief_is_asked_for_once_more_then_refused() -> None:
 def test_a_mockup_is_checked_like_a_shape_and_capped_per_turn() -> None:
     screen = {"op": "mockup", "ref": "login", "x": 0, "y": 0, "html": "<h1>Hi</h1>"}
     ok = actions.check(reply(acts=[screen, {"op": "connect", "from": "login", "to": "shape:a"}]), {"shape:a"})
-    assert ok.rejected == [] and ok.actions[0] == {**screen, "w": 390, "h": 844, "name": "Mockup"}
+    assert ok.rejected == [] and ok.actions[0] == {**screen, "w": 390, "h": 844, "name": "Mockup", "notes": []}
     too_many = actions.check(reply(acts=[{**screen, "ref": f"s{i}"} for i in range(actions.MAX_MOCKUPS + 1)]), set())
     assert len(too_many.actions) == actions.MAX_MOCKUPS and "mockups in one turn" in too_many.rejected[0]["reason"]
     assert too_many.rejected[0]["action"]["html"] == "…"  # the markup is not repeated back
@@ -277,7 +277,10 @@ def test_mockup_pages_load_nothing_from_anywhere() -> None:
 
     page = render.page_html("<h1>Login</h1>")
     assert "default-src 'none'" in page and "img-src data:" in page and "<h1>Login</h1>" in page
-    assert ".btn.primary" in page  # the wireframe kit is always there
+    assert ".btn.primary" in page and ".ic-qr" in page  # the wireframe kit and its icons are always there
+    assert "device phone" in render.page_html("x") and "device desktop" in render.page_html("x", 1280, 800)
+    noted = render.page_html("x", notes=["<b>pay</b>"])
+    assert "&lt;b&gt;pay&lt;/b&gt;" in noted  # notes are text, never markup
 
 
 async def test_turns_without_mockups_never_start_a_browser(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -286,3 +289,34 @@ async def test_turns_without_mockups_never_start_a_browser(monkeypatch: pytest.M
     monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", "/nonexistent")
     acts = [{"op": "create", "ref": "a", "kind": "box", "x": 0, "y": 0}]
     assert await render.render_mockups(acts) == (acts, [])
+
+
+def test_screens_in_a_row_are_spread_so_arrows_fit_and_framed_ones_stay() -> None:
+    from law.draw import render
+
+    def pic(ref: str, x: float, y: float = 0, **kw: Any) -> dict[str, Any]:
+        return {"op": "image", "ref": ref, "x": x, "y": y, "w": 790, "h": 916, "src": "data:", **kw}
+
+    acts = [pic("a", 0), pic("b", 500), {"op": "connect", "from": "a", "to": "b"}, pic("c", 900),
+            pic("d", 0, 2000), pic("e", 100, 0, **{"in": "f"})]
+    out = render.space_out(acts)
+    xs = {a["ref"]: a["x"] for a in out if a.get("ref")}
+    gap = 790 + render.FLOW_GAP
+    assert xs == {"a": 0, "b": gap, "c": 2 * gap, "d": 0, "e": 100}  # another row and a framed one keep their place
+    assert out[2] == acts[2]
+
+
+def test_notes_lose_copied_pin_markup_and_numbers() -> None:
+    from law.draw import render
+
+    assert render.clean_notes(['<span class="pin">1</span> Merchant name from the QR', "2. Quick amounts", "", "<b></b>",
+                               "3 taps to pay"]) == ["Merchant name from the QR", "Quick amounts", "3 taps to pay"]
+
+
+def test_arrows_may_name_screens_listed_after_them() -> None:
+    def screen(ref: str) -> dict[str, Any]:
+        return {"op": "mockup", "ref": ref, "x": 0, "y": 0, "html": "<h1>x</h1>"}
+
+    out = actions.check(reply(acts=[screen("home"), {"op": "connect", "from": "home", "to": "scan"}, screen("scan"),
+                                    {"op": "delete", "id": "shape:old"}]), {"shape:old"})
+    assert out.rejected == [] and [a["op"] for a in out.actions] == ["mockup", "mockup", "connect", "delete"]

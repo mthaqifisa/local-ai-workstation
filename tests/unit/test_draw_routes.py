@@ -319,8 +319,9 @@ async def test_outside_turns_are_checked_before_they_reach_the_board(
     ]})
     body = res.json()
     assert res.status_code == 200 and body["applied"] == 2
-    assert [r["reason"] for r in body["rejected"]] == ["unknown shape id shape:nope", "kind: Input should be 'box', "
-                                                       "'ellipse', 'diamond', 'cloud', 'text', 'note' or 'frame'"]
+    assert sorted(r["reason"] for r in body["rejected"]) == ["kind: Input should be 'box', 'ellipse', 'diamond', "
+                                                             "'cloud', 'text', 'note' or 'frame'",
+                                                             "unknown shape id shape:nope"]
     sent = board_server.posted[0]
     assert [a["op"] for a in sent["actions"]] == ["create", "connect"]
     assert sent["seen"] == {"shape:cart": "v1"}  # no `seen` given: the versions LAW just read

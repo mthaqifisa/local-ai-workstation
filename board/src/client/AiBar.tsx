@@ -1,18 +1,11 @@
 // The board AI bar: pick who draws with you (local by default), ask, and see the answer (ADR-0037).
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import './aibar.css'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Editor } from 'tldraw'
 import { applyActions, turnId } from '../shared/actions.js'
 import { boardAi, providers as loadProviders, runTurn, setBoardAi, type Provider, type Said } from './ai'
 import { screenshot, tldrawPort } from './tldrawPort'
 import { micProblem, Recorder, Speaker, speech, transcribe } from './voice'
-
-const bar: CSSProperties = {
-  position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 300, width: 'min(560px, 70vw)',
-  font: '14px system-ui, sans-serif', background: 'var(--color-panel, #fff)', color: 'var(--color-text, #111)',
-  borderRadius: 10, boxShadow: '0 2px 10px rgba(0,0,0,.18)', padding: 8, pointerEvents: 'all',
-}
-const row: CSSProperties = { display: 'flex', gap: 6, alignItems: 'center' }
-const note: CSSProperties = { margin: '6px 2px 0', lineHeight: 1.35 }
 
 export function AiBar({ editor, boardId }: { editor: Editor; boardId: string }) {
   const [list, setList] = useState<Provider[]>([])
@@ -150,47 +143,76 @@ export function AiBar({ editor, boardId }: { editor: Editor; boardId: string }) 
   }
 
   return (
-    <div style={bar} onPointerDown={(e) => e.stopPropagation()}>
-      <form style={row} onSubmit={(e) => void ask(e)}>
-        <select aria-label="Who draws with you" value={setup?.id ?? ai} disabled={busy}
-          onChange={(e) => void choose(e.target.value)}>
+    <div className="law-aibar" onPointerDown={(e) => e.stopPropagation()}>
+      <form className="law-aibar__row" onSubmit={(e) => void ask(e)}>
+        <select className="law-aibar__ai" aria-label="Who draws with you" title="Who draws with you"
+          value={setup?.id ?? ai} disabled={busy} onChange={(e) => void choose(e.target.value)}>
           {list.map((p) => <option key={p.id} value={p.id}>{p.cloud ? `☁ ${p.label}` : p.label}</option>)}
         </select>
-        <input aria-label="Ask the AI" style={{ flex: 1, minWidth: 0, padding: '6px 8px' }} value={words}
+        <input className="law-aibar__input" aria-label="Ask the AI" value={words}
           placeholder="Ask the AI to draw or explain…" disabled={busy} onChange={(e) => setWords(e.target.value)} />
-        <button type="submit" disabled={busy || Boolean(setup)}>{busy ? '…' : 'Ask'}</button>
+        <button type="submit" className="law-aibar__ask" disabled={busy || Boolean(setup)}>
+          {busy ? 'Working…' : 'Ask'}
+        </button>
         <button type="button" aria-label="Hold to talk" title={mic ?? 'Hold to talk (Whisper, on this Mac)'}
+          className={`law-aibar__icon${listening ? ' law-aibar__icon--live' : ''}`}
           disabled={Boolean(mic) || Boolean(setup) || (busy && !listening)}
-          style={{ touchAction: 'none', background: listening ? '#c0392b' : undefined, color: listening ? '#fff' : undefined }}
           onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); void pressMic() }}
           onPointerUp={() => void releaseMic()} onPointerCancel={() => void releaseMic()}
-          onContextMenu={(e) => e.preventDefault()}>🎙</button>
-        <button type="button" aria-pressed={speakOn} title={speakOn ? 'Answers are read aloud (Kokoro, on this Mac)' : 'Read answers aloud'}
-          onClick={toggleSpeak} style={{ opacity: speakOn ? 1 : 0.5 }}>{speakOn ? '🔊' : '🔈'}</button>
+          onContextMenu={(e) => e.preventDefault()}><MicIcon /></button>
+        <button type="button" className="law-aibar__icon" aria-label="Read answers aloud" aria-pressed={speakOn}
+          title={speakOn ? 'Answers are read aloud (Kokoro, on this Mac). Click to stop.' : 'Read answers aloud'}
+          onClick={toggleSpeak}>{speakOn ? <SpeakerIcon on /> : <SpeakerIcon on={false} />}</button>
       </form>
-      {mic && <p style={{ ...note, fontSize: 12, opacity: 0.75 }}>🎙 {mic}</p>}
+      {mic && <p className="law-aibar__note law-aibar__note--quiet">{mic}</p>}
       {current?.cloud && !setup && (
-        <p style={{ ...note, fontSize: 12, opacity: 0.75 }}>
+        <p className="law-aibar__note law-aibar__note--quiet">
           ☁ {current.label} ({current.model}) · paid, your key · {calls} turn{calls === 1 ? '' : 's'} sent from this board
         </p>
       )}
       {setup && (
-        <div style={note} role="note">
+        <div className="law-aibar__note" role="note">
           <strong>{setup.label} is not set up yet.</strong> To use it for drawing:
-          <ol style={{ margin: '4px 0', paddingLeft: 20 }}>
-            {(setup.setup ?? []).map((step) => <li key={step}>{step}</li>)}
-          </ol>
-          {setup.key_page && <a href={setup.key_page} target="_blank" rel="noreferrer">Open {setup.label}'s key page</a>}{' '}
-          <button type="button" onClick={() => setSetup(null)}>Keep {current?.label ?? 'Local'}</button>
+          <ol>{(setup.setup ?? []).map((step) => <li key={step}>{step}</li>)}</ol>
+          {setup.key_page && <a href={setup.key_page} target="_blank" rel="noreferrer">Open {setup.label}'s key page</a>}
+          <button type="button" className="law-aibar__link" onClick={() => setSetup(null)}>
+            Keep {current?.label ?? 'Local'}
+          </button>
         </div>
       )}
-      {status && <p style={note} aria-live="polite">{status}</p>}
+      {status && (
+        <p className="law-aibar__note law-aibar__status" aria-live="polite">
+          {(busy || listening) && <span className="law-aibar__spinner" aria-hidden="true" />}{status}
+        </p>
+      )}
       {error && (
-        <p style={{ ...note, color: '#c0392b' }} role="alert">
-          {error.text}{' '}
-          {error.offerLocal && <button type="button" onClick={() => void choose('local')}>Use the local AI</button>}
+        <p className="law-aibar__note law-aibar__note--error" role="alert">
+          {error.text}
+          {error.offerLocal && (
+            <button type="button" className="law-aibar__link" onClick={() => void choose('local')}>Use the local AI</button>
+          )}
         </p>
       )}
     </div>
+  )
+}
+
+function MicIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  )
+}
+
+function SpeakerIcon({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 9h4l5-4v14l-5-4H4z" />
+      {on ? <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /> : <path d="M17 9l5 6M22 9l-5 6" />}
+    </svg>
   )
 }
