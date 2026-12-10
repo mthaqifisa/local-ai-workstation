@@ -11,11 +11,13 @@ import io
 import json
 import subprocess
 import uuid
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import httpx
 import segno
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from law import registry, secrets
@@ -53,6 +55,13 @@ class TurnRequest(BaseModel):
     image: str | None = Field(default=None, max_length=MAX_IMAGE_BYTES * 4 // 3 + 4)  # PNG, base64
 
 
+MAX_VOICE_BYTES = 16 * 1024 * 1024  # 16 kHz mono 16-bit WAV: about 8 minutes
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
 class LicenceKey(BaseModel):
     key: str | None = Field(default=None, max_length=4096)  # None or empty: remove the key
 
@@ -72,7 +81,8 @@ def board_links(paths: LawPaths, board_id: str) -> dict[str, str]:
     """The board's address on the LAN: plain HTTP, and HTTPS (needed for the iPad mic, ADR-0037)."""
     ports = registry.load(paths.registry_file).ports
     host = lan_host()
-    return {"http": f"http://{host}:{ports.board}/b/{board_id}", "https": f"https://{host}:{ports.board_tls}/b/{board_id}"}
+    return {"http": f"http://{host}:{ports.board}/b/{board_id}", "https": f"https://{host}:{ports.board_tls}/b/{board_id}",
+            "ca": f"http://{host}:{ports.board}/law/ca.crt"}
 
 
 class DrawActions(BaseModel):
@@ -231,6 +241,60 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         job = await request.app.state.store.submit(request.app.state.resolve(job))
         return {"job": job.id, "provider": board.ai, "cloud": providers.SPECS[board.ai].cloud}
 
+    # ---- voice: push-to-talk in (Whisper), replies out (Kokoro); both local, both existing jobs ----------------
+    @router.post("/boards/{board_id}/listen", status_code=202)
+    async def listen(request: Request, board_id: str) -> dict[str, Any]:
+        """A push-to-talk recording (16 kHz mono WAV from the board page), transcribed by the `stt` job."""
+        _board(board_id)
+        wav = await request.body()
+        if len(wav) > MAX_VOICE_BYTES:
+            raise HTTPException(413, "the recording is too long (about 8 minutes at most)")
+        if len(wav) < 44 or wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
+            raise HTTPException(400, "send the recording as a WAV file")
+        paths.tmp.mkdir(parents=True, exist_ok=True)
+        audio = paths.tmp / f"draw-voice-{uuid.uuid4().hex}.wav"
+        await asyncio.to_thread(audio.write_bytes, wav)
+        job = Job(kind="stt", source="draw", payload={"audio": str(audio), "delete_audio": True})
+        job = await request.app.state.store.submit(request.app.state.resolve(job))
+        return {"job": job.id}
+
+    @router.post("/boards/{board_id}/speak", status_code=202)
+    async def speak(request: Request, board_id: str, body: SpeakRequest) -> dict[str, Any]:
+        """Read the AI's answer aloud: a `tts` job (Kokoro, on this Mac)."""
+        _board(board_id)
+        job = Job(kind="tts", source="draw", payload={"text": body.text})
+        job = await request.app.state.store.submit(request.app.state.resolve(job))
+        return {"job": job.id}
+
+    async def voice_job(request: Request, job_id: str) -> Job:
+        job: Job | None = await request.app.state.store.get(job_id)
+        if job is None or job.kind not in {"stt", "tts"} or job.source != "draw":
+            raise HTTPException(404, f"no board voice job {job_id}")
+        return job
+
+    @router.get("/voice/{job_id}")
+    async def voice_status(request: Request, job_id: str) -> dict[str, Any]:
+        job = await voice_job(request, job_id)
+        out: dict[str, Any] = {"status": job.status, "error": job.error}
+        result = job.result or {}
+        if job.kind == "stt" and "text" in result:
+            out["text"] = result["text"]
+        if job.kind == "tts" and "audio" in result:
+            out["audio"] = f"voice/{job.id}/audio"
+        return out
+
+    @router.get("/voice/{job_id}/audio")
+    async def voice_audio(request: Request, job_id: str) -> FileResponse:
+        job = await voice_job(request, job_id)
+        audio = Path(str((job.result or {}).get("audio", "")))
+
+        def servable() -> bool:  # only a file LAW wrote into its outputs folder
+            return audio.is_file() and audio.resolve().is_relative_to(paths.outputs.resolve())
+
+        if job.kind != "tts" or not await asyncio.to_thread(servable):
+            raise HTTPException(404, "no audio for this job")
+        return FileResponse(audio, media_type="audio/wav")
+
     @router.get("/turns/{job_id}")
     async def get_turn(request: Request, job_id: str) -> dict[str, Any]:
         job = await request.app.state.store.get(job_id)
@@ -302,6 +366,15 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
             return {"deleted": board.id, "file_kept": display(board.path, paths.user_home)}
         board, dest = await asyncio.to_thread(store.delete, board_id)
         return {"deleted": board.id, "file_trashed": display(dest, paths.user_home) if dest else None}
+
+    @router.get("/ca.crt")
+    def board_ca() -> Response:
+        """The root of Caddy's local CA, which signs the board's HTTPS certificate: the iPad installs it once."""
+        root = paths.data / "caddy" / "pki" / "authorities" / "local" / "root.crt"
+        if not root.is_file():
+            raise HTTPException(404, "no certificate yet: run `law install --only services` (Caddy makes it)")
+        return Response(root.read_bytes(), media_type="application/x-x509-ca-cert",
+                        headers={"content-disposition": 'attachment; filename="LAW-board-CA.crt"'})
 
     @router.get("/boards/{board_id}/links")
     def links(board_id: str) -> dict[str, str]:
