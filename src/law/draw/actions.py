@@ -85,6 +85,8 @@ class Mockup(_Action):
     h: Annotated[float, Field(ge=200, le=2400)] = 844
     html: Annotated[str, Field(min_length=1, max_length=MAX_HTML)]
     name: Annotated[str, Field(max_length=120)] = "Mockup"
+    notes: Annotated[list[Annotated[str, Field(max_length=240)]], Field(max_length=8)] = Field(
+        default_factory=list, description="numbered notes beside the screen; <span class=pin>n</span> marks the part")
     in_: Ref | None = Field(default=None, alias="in", description="a frame to put it inside")
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -125,7 +127,8 @@ REPLY_SCHEMA: dict[str, Any] = {
             "x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"},
             "text": {"type": "string"}, "color": {"type": "string"},
             "from": {"type": "string"}, "to": {"type": "string"}, "in": {"type": "string"},
-            "html": {"type": "string"}, "name": {"type": "string"}},
+            "html": {"type": "string"}, "name": {"type": "string"},
+            "notes": {"type": "array", "items": {"type": "string"}}},
             "required": ["op"], "additionalProperties": False}},
     },
     "required": ["say", "actions"],
@@ -168,7 +171,11 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
     mockups = 0
     ok: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
-    for raw in reply.actions[:MAX_ACTIONS * 2]:
+    # New shapes first: models often connect screens before listing the last one. Their own order is kept otherwise.
+    raws = reply.actions[:MAX_ACTIONS * 2]
+    makes = [r for r in raws if isinstance(r, dict) and r.get("op") in ("create", "mockup")]
+    raws = makes + [r for r in raws if not (isinstance(r, dict) and r.get("op") in ("create", "mockup"))]
+    for raw in raws:
         if len(ok) >= MAX_ACTIONS:
             rejected.append({"action": raw, "reason": f"more than {MAX_ACTIONS} actions in one turn"})
             continue

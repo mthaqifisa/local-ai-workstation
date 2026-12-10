@@ -46,9 +46,12 @@
   .s-done { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
   .s-failed, .s-dead, .s-cancelled { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
   .progress { color: var(--muted); max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  button.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); padding: 6px 12px; border-radius: 9px;
-               cursor: pointer; font: inherit; }
-  button.btn:hover { border-color: var(--accent); }
+  button.btn, a.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); padding: 6px 12px;
+               border-radius: 9px; cursor: pointer; font: inherit; line-height: normal; display: inline-flex;
+               align-items: center; gap: 4px; }
+  a.btn, a.btn:visited { color: var(--text); text-decoration: none; }
+  button.btn:hover, a.btn:hover { border-color: var(--accent); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.danger { color: var(--bad); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .muted { color: var(--muted); }
