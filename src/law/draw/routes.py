@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from law import registry, secrets
-from law.draw import actions, providers, render, storage
+from law.draw import actions, licence, providers, render, storage
 from law.draw.autosave import Coalescer
 from law.paths import LawPaths, display
 from law.queue.jobs import Job
@@ -73,6 +73,11 @@ class SpeakRequest(BaseModel):
 
 class LicenceKey(BaseModel):
     key: str | None = Field(default=None, max_length=4096)  # None or empty: remove the key
+
+
+def licence_state(stored: str | None) -> dict[str, Any]:
+    """What the Console shows about the tldraw keys: whether there is one, and the addresses they cover."""
+    return {"tldraw_license_key": bool(licence.keys_of(stored)), "tldraw_license_hosts": licence.covered(stored)}
 
 
 @functools.cache
@@ -128,9 +133,10 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
 
     @router.get("/config")
     def config() -> dict[str, Any]:
-        """What the board page needs at load: the owner's tldraw licence key, if they entered one (ADR-0037)."""
-        key = secrets.read(paths.env_file).get("TLDRAW_LICENSE_KEY")
-        return {"licenseKey": key} if key else {}
+        """What the board page needs at load: the owner's tldraw licence keys, if they entered any (ADR-0037). The page
+        uses the one that covers the address it is opened on."""
+        keys = licence.keys_of(secrets.read(paths.env_file).get(licence.ENV_NAME))
+        return {"licenseKeys": keys} if keys else {}
 
     @router.get("/boards")
     def list_boards() -> dict[str, Any]:
@@ -489,20 +495,24 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         return {"folder": display(folder, paths.user_home), "preset": storage.preset_of(paths, folder),
                 "presets": presets, "lan_host": lan_host(), "board_port": ports.board,
                 "board_tls_port": ports.board_tls,
-                "tldraw_license_key": bool(secrets.read(paths.env_file).get("TLDRAW_LICENSE_KEY"))}
+                **licence_state(secrets.read(paths.env_file).get(licence.ENV_NAME))}
 
     @router.put("/settings/license")
-    def set_licence(body: LicenceKey) -> dict[str, bool]:
-        """The owner's own tldraw licence key (LAW ships none, ADR-0037). Stored only in ~/LAW/state/.env; the board
-        page reads it at load, so no restart is needed."""
+    def set_licence(body: LicenceKey) -> dict[str, Any]:
+        """Add one of the owner's own tldraw licence keys (LAW ships none, ADR-0037), or remove them all with an empty
+        key. A key covers the addresses it was issued for (the Mac's .local name, a tunnel), so several can be kept; a
+        key for the same addresses replaces the old one. Stored only in ~/LAW/state/.env; the board page reads them at
+        load, so no restart is needed."""
         key = (body.key or "").strip()
         values = secrets.read(paths.env_file)
         if key:
-            values["TLDRAW_LICENSE_KEY"] = key
+            if not licence.hosts(key):
+                raise HTTPException(422, "That is not a tldraw licence key (it should start with tldraw-)")
+            values[licence.ENV_NAME] = licence.add(values.get(licence.ENV_NAME), key)
         else:
-            values.pop("TLDRAW_LICENSE_KEY", None)
+            values.pop(licence.ENV_NAME, None)
         secrets.write(paths.env_file, values)
-        return {"tldraw_license_key": bool(key)}
+        return licence_state(values.get(licence.ENV_NAME))
 
     @router.post("/settings/folder/check")
     def check_folder(body: FolderChoice) -> dict[str, Any]:

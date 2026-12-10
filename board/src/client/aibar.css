@@ -128,3 +128,13 @@
   animation: law-spin 0.8s linear infinite;
 }
 @keyframes law-spin { to { transform: rotate(360deg); } }
+
+/* A phone, or the board in the Console on a phone: AI picker and voice buttons on the first line, the question and
+   Ask on the second, so the text box is never squeezed.
+   Last in the file, so it overrides the rules above. */
+@media (max-width: 560px) {
+  .law-aibar__row { flex-wrap: wrap; }
+  .law-aibar__ai { flex: 1 1 auto; max-width: none; }
+  .law-aibar__input { order: 1; flex: 1 1 60%; }
+  .law-aibar__ask { order: 2; }
+}

@@ -63,9 +63,10 @@ async function waitFor(job: string, pollMs: number): Promise<{ text?: string; au
 
 /** What the owner said, transcribed on the Mac. */
 export async function transcribe(boardId: string, wav: ArrayBuffer, pollMs = 400): Promise<string> {
+  // A tunnel can drop a request without an answer. Sending the recording twice at worst transcribes it twice.
   const res = await lawFetch(`boards/${boardId}/listen`, {
     method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav,
-  })
+  }, { tries: 2, timeoutMs: 20000 })
   if (!res.ok) throw new Error(`LAW did not take the recording (${res.status})`)
   const { job } = (await res.json()) as { job: string }
   return ((await waitFor(job, pollMs)).text ?? '').trim()
@@ -73,9 +74,10 @@ export async function transcribe(boardId: string, wav: ArrayBuffer, pollMs = 400
 
 /** The URL of the AI's answer read aloud, made on the Mac. */
 export async function speech(boardId: string, text: string, pollMs = 400): Promise<string> {
+  // Safe to send again (it only makes audio), so a request the tunnel dropped is retried.
   const res = await lawFetch(`boards/${boardId}/speak`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }),
-  })
+  }, { tries: 3, timeoutMs: 10000 })
   if (!res.ok) throw new Error(`LAW could not read the answer aloud (${res.status})`)
   const { job } = (await res.json()) as { job: string }
   const { audio } = await waitFor(job, pollMs)
