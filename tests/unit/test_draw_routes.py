@@ -432,3 +432,31 @@ async def test_the_ipad_can_download_the_board_ca_once_caddy_made_it(client: htt
     got = await client.get("/draw/ca.crt")
     assert got.status_code == 200 and got.headers["content-type"] == "application/x-x509-ca-cert"
     assert 'filename="LAW-board-CA.crt"' in got.headers["content-disposition"] and b"BEGIN CERTIFICATE" in got.content
+
+
+async def test_the_local_ai_drafts_a_brief_and_an_approved_one_starts_a_project(client: httpx.AsyncClient) -> None:
+    board = await new_board(client)
+    draft = await client.post(f"/draw/boards/{board['id']}/brief", json={
+        "shapes": [{"id": "shape:a", "kind": "frame", "text": "Login"}], "image": PNG})
+    assert draft.status_code == 202
+    job = (await client.get(f"/jobs/{draft.json()['job']}")).json()
+    assert job["kind"] == "draw_brief" and job["payload"]["provider"] == "local"  # never a cloud AI
+    assert (await client.get(f"/draw/turns/{draft.json()['job']}")).json()["status"] == "queued"
+
+    bad = await client.post(f"/draw/boards/{board['id']}/project", json={"brief": "name: X"})
+    assert bad.status_code == 400 and "please fill in" in bad.json()["detail"]
+    assert (await client.post(f"/draw/boards/{board['id']}/project", json={
+        "brief": "name: X\nsummary: s\ndetails: d", "png": "aGVsbG8="})).status_code == 400  # not a PNG
+    brief = "name: Pocket Wallet\nsummary: An e-wallet.\ndetails:\nScreens: Login, Home."
+    await client.put(f"/draw/boards/{board['id']}/file?final=1", content=json.dumps(DOC))
+    res = await client.post(f"/draw/boards/{board['id']}/project", json={
+        "brief": brief, "mode": "code", "png": PNG, "svg": "<svg xmlns='http://www.w3.org/2000/svg'/>"})
+    assert res.status_code == 202 and res.json()["repo"] == "pocket-wallet"
+    job = (await client.get(f"/jobs/{res.json()['job']}")).json()
+    assert job["kind"] == "project_new" and job["payload"]["mode"] == "code"
+    assert job["payload"]["fields"]["name"] == "Pocket Wallet" and job["payload"]["chat"] is None  # no allow-list
+    staged = Path(job["payload"]["design"])
+    assert staged.parent == LawPaths.from_env().tmp
+    names = sorted(p.name for p in await asyncio.to_thread(lambda: list(staged.iterdir())))
+    assert names == ["board.png", "board.svg", "board.tldr"]
+    assert (await client.post("/draw/boards/nope/project", json={"brief": brief})).status_code == 404

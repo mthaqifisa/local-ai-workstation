@@ -549,3 +549,23 @@ def test_handover_command_refreshes_an_existing_handover_only(tmp_path: Path):
     (Path(p.dir) / "docs" / "handover" / "handover.md").write_text("# Overview\n")
     kinds = [s["kind"] for s in _run(rt, "project_handover", {"project": p.id}).specs]
     assert kinds == ["task_work", "proposal_render", "proposal_mail"]
+
+
+def test_a_project_started_from_a_board_gets_its_design_files(tmp_path: Path) -> None:
+    from law.queue.worker import Fatal
+
+    rt = _rt(tmp_path)
+    staged = rt.paths.tmp / "draw-design-1"
+    staged.mkdir(parents=True)
+    for name in ("board.png", "board.svg", "board.tldr"):
+        (staged / name).write_text(name)
+    _run(rt, "project_new", {"fields": projects.parse_template(CODE_FILLED), "chat": 7, "mode": "code",
+                             "design": str(staged)})
+    design = next(rt.paths.projects.iterdir()) / "docs" / "design"
+    assert sorted(p.name for p in design.iterdir()) == ["board.png", "board.svg", "board.tldr"]
+    assert not staged.exists()  # the staging folder is LAW's and is removed
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    with pytest.raises(Fatal, match="design files"):  # only LAW's own tmp folder is read
+        _run(rt, "project_new", {"fields": {**projects.parse_template(CODE_FILLED), "repo": "other"},
+                                 "chat": 7, "mode": "code", "design": str(elsewhere)})

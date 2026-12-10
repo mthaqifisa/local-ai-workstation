@@ -55,6 +55,15 @@ class TurnRequest(BaseModel):
     image: str | None = Field(default=None, max_length=MAX_IMAGE_BYTES * 4 // 3 + 4)  # PNG, base64
 
 
+class StartProject(BaseModel):
+    """The brief the owner approved, and the board as pictures for the project's docs/design/."""
+
+    brief: str = Field(min_length=1, max_length=40_000)
+    mode: Literal["project", "code"] = "project"
+    png: str = Field(default="", max_length=MAX_IMAGE_BYTES * 4 // 3 + 4)  # base64
+    svg: str = Field(default="", max_length=MAX_IMAGE_BYTES)
+
+
 MAX_VOICE_BYTES = 16 * 1024 * 1024  # 16 kHz mono 16-bit WAV: about 8 minutes
 
 
@@ -218,23 +227,28 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
                 store.update(board.id, ai="local")
         return ai_view()
 
+    async def save_png(b64: str | None) -> Path | None:
+        """The board screenshot for the AI, in LAW's tmp folder (the job deletes it after reading)."""
+        if not b64:
+            return None
+        try:
+            png = base64.b64decode(b64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(400, "the board image is not base64") from exc
+        if not png.startswith(b"\x89PNG") or len(png) > MAX_IMAGE_BYTES:
+            raise HTTPException(400, "the board image must be a PNG under 8 MB")
+        paths.tmp.mkdir(parents=True, exist_ok=True)
+        image_path = paths.tmp / f"draw-{uuid.uuid4().hex}.png"
+        await asyncio.to_thread(image_path.write_bytes, png)
+        return image_path
+
     @router.post("/boards/{board_id}/turn", status_code=202)
     async def start_turn(request: Request, board_id: str, body: TurnRequest) -> dict[str, Any]:
         """One AI turn on this board, queued as a `draw_turn` job; poll /draw/turns/{job}."""
         board = _board(board_id)
         if not ai_ready(board.ai):
             raise HTTPException(409, f"set up {providers.SPECS[board.ai].label} first")
-        image_path = None
-        if body.image:
-            try:
-                png = base64.b64decode(body.image, validate=True)
-            except (binascii.Error, ValueError) as exc:
-                raise HTTPException(400, "the board image is not base64") from exc
-            if not png.startswith(b"\x89PNG") or len(png) > MAX_IMAGE_BYTES:
-                raise HTTPException(400, "the board image must be a PNG under 8 MB")
-            paths.tmp.mkdir(parents=True, exist_ok=True)
-            image_path = paths.tmp / f"draw-{uuid.uuid4().hex}.png"
-            await asyncio.to_thread(image_path.write_bytes, png)
+        image_path = await save_png(body.image)
         job = Job(kind="draw_turn", source="draw", payload={
             "board": board_id, "provider": board.ai, "words": body.words, "shapes": body.shapes,
             "history": body.history, "image": str(image_path) if image_path else None})
@@ -295,10 +309,58 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
             raise HTTPException(404, "no audio for this job")
         return FileResponse(audio, media_type="audio/wav")
 
+    # ---- from board to project (ADR-0037 §6) ------------------------------------------------------------------
+    @router.post("/boards/{board_id}/brief", status_code=202)
+    async def draft_brief(request: Request, board_id: str, body: TurnRequest) -> dict[str, Any]:
+        """The local AI drafts a project brief from the board (never a cloud AI); poll /draw/turns/{job}."""
+        _board(board_id)
+        image_path = await save_png(body.image)
+        job = Job(kind="draw_brief", source="draw", payload={
+            "board": board_id, "provider": "local", "words": body.words, "shapes": body.shapes,
+            "history": body.history, "image": str(image_path) if image_path else None})
+        job = await request.app.state.store.submit(request.app.state.resolve(job))
+        return {"job": job.id}
+
+    @router.post("/boards/{board_id}/project", status_code=202)
+    async def start_project(request: Request, board_id: str, body: StartProject) -> dict[str, Any]:
+        """Start the project the owner approved, as `/project new` (or `/code new`) does, with the board attached."""
+        from law import projects
+
+        board = _board(board_id)
+        try:
+            fields = projects.parse_template(body.brief)
+        except projects.TemplateError as exc:
+            raise HTTPException(400, f"the brief is not ready: {exc}") from exc
+        png = b""
+        if body.png:
+            try:
+                png = base64.b64decode(body.png, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise HTTPException(400, "the board picture is not base64") from exc
+            if not png.startswith(b"\x89PNG"):
+                raise HTTPException(400, "the board picture must be a PNG")
+        staged = paths.tmp / f"draw-design-{uuid.uuid4().hex}"
+
+        def stage() -> None:
+            staged.mkdir(parents=True)
+            if png:
+                (staged / "board.png").write_bytes(png)
+            if body.svg.lstrip().startswith("<svg"):
+                (staged / "board.svg").write_text(body.svg)
+            if board.path.is_file():
+                (staged / "board.tldr").write_bytes(board.path.read_bytes())
+
+        await asyncio.to_thread(stage)
+        allowed = secrets.allowed_telegram_ids(secrets.read(paths.env_file))
+        job = Job(kind="project_new", source="draw", payload={
+            "fields": fields, "chat": min(allowed) if allowed else None, "mode": body.mode, "design": str(staged)})
+        job = await request.app.state.store.submit(request.app.state.resolve(job))
+        return {"job": job.id, "name": fields["name"], "repo": fields["repo"]}
+
     @router.get("/turns/{job_id}")
     async def get_turn(request: Request, job_id: str) -> dict[str, Any]:
         job = await request.app.state.store.get(job_id)
-        if job is None or job.kind != "draw_turn":
+        if job is None or job.kind not in {"draw_turn", "draw_brief"}:
             raise HTTPException(404, f"no board turn {job_id}")
         return {"status": job.status, "result": job.result, "error": job.error}
 

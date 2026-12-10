@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Tldraw, type Editor } from 'tldraw'
 import { getAssetUrlsByImport } from '@tldraw/assets/imports.vite'
 import { AiBar } from './AiBar'
+import { exportBoard, type BoardExport } from './tldrawPort'
 import { inlineAssets, localBookmark } from './assets'
 import { lawFetch, needsLicence, pageBase } from './base'
 
@@ -35,6 +36,8 @@ function Board({ boardId, licenseKey }: { boardId: string; licenseKey: string | 
   const onMount = (mounted: Editor): void => {
     mounted.registerExternalAssetHandler('url', localBookmark)
     ;(window as unknown as { editor: Editor }).editor = mounted // for black-box tests and debugging
+    // The Console (same origin, through /draw-board) reads the board for "Start a project" (ADR-0037 §6).
+    ;(window as unknown as { lawExport: () => Promise<BoardExport> }).lawExport = () => exportBoard(mounted)
     setEditor(mounted)
   }
   return (

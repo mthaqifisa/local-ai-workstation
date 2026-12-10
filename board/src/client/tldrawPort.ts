@@ -153,3 +153,28 @@ export async function screenshot(editor: Editor, maxSide = 1024): Promise<string
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(binary)
 }
+
+/** The whole page as SVG text, for a project's docs/design/; null when the page is empty. */
+export async function svgOf(editor: Editor): Promise<string | null> {
+  const ids = [...editor.getCurrentPageShapeIds()]
+  if (ids.length === 0) return null
+  const result = await editor.getSvgString(ids, { background: true, padding: 32 })
+  return result?.svg ?? null
+}
+
+export interface BoardExport {
+  /** Shapes as the AI is shown them (no versions). */
+  shapes: Omit<ReturnType<ReturnType<typeof tldrawPort>['list']>[number], 'version'>[]
+  /** A small PNG for the AI to look at (base64). */
+  image: string | null
+  /** A sharper PNG and the SVG for the project's docs/design/. */
+  png: string | null
+  svg: string | null
+}
+
+/** What the Console's "Start a project" needs from the board (same origin, through window.lawExport). */
+export async function exportBoard(editor: Editor): Promise<BoardExport> {
+  const shapes = tldrawPort(editor).list().map(({ version: _version, ...rest }) => rest)
+  const [image, png, svg] = await Promise.all([screenshot(editor), screenshot(editor, 2400), svgOf(editor)])
+  return { shapes, image, png, svg }
+}

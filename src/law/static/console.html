@@ -232,6 +232,7 @@
       <div class="toolbar" style="flex-wrap:wrap"><h2 id="draw-title">Draw</h2>
         <span class="saved" id="draw-saved" role="status" aria-live="polite"></span><span class="spacer"></span>
         <a class="btn" id="draw-open" target="_blank" rel="noopener" style="text-decoration:none" hidden>Open in a new tab ↗</a>
+        <button class="btn" id="draw-project" hidden>Start a project…</button>
         <button class="btn" id="draw-delete" hidden>Delete…</button></div>
       <div id="draw-warn"></div>
       <div id="draw-empty" class="card empty">Create a board, or pick one on the right.</div>
@@ -347,6 +348,18 @@
 <div class="modal" id="choice-modal" role="dialog" aria-modal="true" aria-labelledby="choice-title"><div class="card">
   <h3 id="choice-title"></h3><p id="choice-text"></p>
   <div class="toolbar" style="margin-top:16px;flex-wrap:wrap" id="choice-buttons"></div></div></div>
+<div class="modal" id="brief-modal"><div class="card" style="width:min(720px,calc(100% - 32px))"><h3>Start a project from this board</h3>
+  <p class="sub" id="brief-status" role="status" aria-live="polite"></p>
+  <textarea id="brief-text" rows="18" spellcheck="true" style="width:100%;font:13px/1.45 ui-monospace,monospace" aria-label="Project brief"></textarea>
+  <div class="toolbar" style="margin-top:12px">
+    <select id="brief-mode" aria-label="Kind of project" style="width:auto">
+      <option value="project">Full project (proposal, your go, build, handover)</option>
+      <option value="code">Code only (short plan in Telegram, your go, build)</option></select>
+    <span class="spacer"></span><button class="btn" id="brief-cancel">Cancel</button>
+    <button class="btn" id="brief-redo">Draft again</button>
+    <button class="btn primary" id="brief-go" disabled>Start the project</button></div>
+  <p class="sub" style="margin-top:8px">Drafted by the local AI on this Mac. Edit anything; nothing starts until you press
+    Start. The board goes into the project's docs/design/ (PNG, SVG, .tldr), and its gates come to you in Telegram as usual.</p></div></div>
 <div class="modal" id="del-modal"><div class="card"><h3>Delete project</h3>
   <p id="del-text"></p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="del-code" style="width:auto">
@@ -795,7 +808,7 @@ function openBoard(id) {
   drawBoard = id;
   if (id) localStorage.setItem("law.draw.board", id); else localStorage.removeItem("law.draw.board");
   const frame = $("#draw-frame");
-  $("#draw-empty").hidden = !!id; frame.hidden = !id; $("#draw-open").hidden = !id; $("#draw-delete").hidden = !id; $("#draw-ipad").hidden = !id;
+  $("#draw-empty").hidden = !!id; frame.hidden = !id; $("#draw-open").hidden = !id; $("#draw-delete").hidden = !id; $("#draw-project").hidden = !id; $("#draw-ipad").hidden = !id;
   if (!id) { $("#draw-title").textContent = "Draw"; $("#draw-saved").textContent = ""; $("#draw-warn").innerHTML = ""; return; }
   // Same origin as the Console (the API relays the board), so it also works through a tunnel or port forward.
   const url = `/draw-board/b/${id}`;
@@ -848,6 +861,51 @@ $("#draw-delete").onclick = async () => {
       : `Removed "${name}" from the list; file kept at ${r.file_kept}`);
     openBoard(null); loadDraw();
   } catch (e) { toast("Not deleted: " + e.message); }
+};
+// ---- from board to project (ADR-0037 §6) ----
+let briefBoard = null, briefExport = null;
+const boardWindow = () => $("#draw-frame").contentWindow;
+async function draftBrief() {
+  $("#brief-go").disabled = true; $("#brief-redo").disabled = true;
+  $("#brief-status").textContent = "Reading the board…";
+  try {
+    if (!boardWindow()?.lawExport) throw new Error("the board is still loading; try again in a moment");
+    briefExport = await boardWindow().lawExport();
+    if (!briefExport.shapes.length) throw new Error("the board is empty");
+    $("#brief-status").textContent = "The local AI is drafting the brief from the board (this can take a minute)…";
+    const {job} = await api(`/draw/boards/${briefBoard}/brief`, {method: "POST",
+      body: JSON.stringify({shapes: briefExport.shapes, image: briefExport.image, words: "", history: []})});
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const t = await api(`/draw/turns/${job}`);
+      if (t.status === "done") { $("#brief-text").value = t.result.brief; break; }
+      if (["failed", "dead", "cancelled"].includes(t.status)) throw new Error(t.error || t.status);
+      $("#brief-status").textContent = t.status === "queued" ? "Waiting for the local model (another job is using it)…"
+        : "The local AI is drafting the brief from the board…";
+    }
+    $("#brief-status").textContent = "Check and edit the brief, then start the project.";
+  } catch (e) {
+    $("#brief-status").textContent = "No draft: " + e.message + (($("#brief-text").value) ? "" : ". You can also write the brief yourself.");
+    if (!$("#brief-text").value) $("#brief-text").value = "name:\nrepo:\nstack:\nkind: software\nusers:\nsummary:\ndetails:\n";
+  } finally { $("#brief-go").disabled = false; $("#brief-redo").disabled = false; }
+}
+$("#draw-project").onclick = () => {
+  if (!drawBoard) return;
+  briefBoard = drawBoard; $("#brief-text").value = "";
+  $("#brief-modal").classList.add("show"); draftBrief();
+};
+$("#brief-redo").onclick = () => { $("#brief-text").value = ""; draftBrief(); };
+$("#brief-cancel").onclick = () => $("#brief-modal").classList.remove("show");
+$("#brief-go").onclick = async () => {
+  $("#brief-go").disabled = true;
+  try {
+    if (!briefExport && boardWindow()?.lawExport) briefExport = await boardWindow().lawExport();
+    const r = await api(`/draw/boards/${briefBoard}/project`, {method: "POST", body: JSON.stringify({
+      brief: $("#brief-text").value, mode: $("#brief-mode").value,
+      png: briefExport?.png || "", svg: briefExport?.svg || ""})});
+    $("#brief-modal").classList.remove("show");
+    toast(`Started ${r.name} (${r.repo}); its gates come to Telegram`);
+  } catch (e) { $("#brief-status").textContent = "Not started: " + e.message; $("#brief-go").disabled = false; }
 };
 $("#draw-name").onkeydown = (e) => { if (e.key === "Enter") $("#draw-new").click(); };
 $("#draw-folder-set").onclick = async () => {

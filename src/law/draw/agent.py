@@ -103,3 +103,52 @@ async def turn(ask: Ask, shapes: list[Shape], history: list[Said], words: str,
         answer = await ask(providers.Call(SYSTEM, f"{text}\n\n{FIX.format(error=exc)}", image_b64))
         reply = actions.parse_reply(answer)
     return actions.check(reply, {s.id for s in shapes})
+
+
+# ---- from board to project (ADR-0037 §6): the brief the owner edits and approves -------------------------------
+BRIEF_SYSTEM = """You turn a whiteboard brainstorm into a project brief for a team of AI developers.
+You see a picture of the board and a list of its shapes (screens are usually frames; arrows are flows).
+
+Write the brief as these lines, in this order, and nothing else:
+name: <a short product name>
+repo: <a folder name: lowercase letters, numbers and dashes>
+stack: <the platform and stack the board implies, or leave empty to let the team recommend one>
+kind: software
+users: <who will use it, from the board; leave empty if the board does not say>
+summary: <one or two sentences: what it is and why>
+details:
+<everything the team needs, as plain sections:
+Screens: one line per screen on the board, with its parts.
+Flows: one line per arrow or step (from -> to: what triggers it).
+Features: the features the board shows or implies.
+Open questions: what the board leaves undecided.>
+
+Describe only what is on the board or clearly implied by it; mark guesses as guesses. The team also receives the
+board itself as docs/design/board.png, board.svg and board.tldr."""
+
+BRIEF_FIX = "That brief could not be used: {error}. Write it again with exactly the lines described above."
+
+
+def clean_brief(text: str) -> str:
+    """The model's brief without code fences or words before `name:`."""
+    raw = actions.FENCE.sub("", text.strip())
+    start = raw.lower().find("name:")
+    return raw[start:].strip() if start >= 0 else raw
+
+
+async def brief(ask: Ask, shapes: list[Shape], history: list[Said], words: str, image_b64: str | None) -> str:
+    """A `/project new` brief drafted from the board; one retry when it does not parse. Raises ValueError."""
+    from law import projects
+
+    text = board_text(shapes, history, words or "Draft the project brief for what is on this board.")
+    draft = clean_brief(await ask(providers.Call(BRIEF_SYSTEM, text, image_b64)))
+    try:
+        projects.parse_template(draft)
+    except projects.TemplateError as exc:
+        draft = clean_brief(await ask(providers.Call(BRIEF_SYSTEM, f"{text}\n\n{BRIEF_FIX.format(error=exc)}",
+                                                     image_b64)))
+        try:
+            projects.parse_template(draft)
+        except projects.TemplateError as again:
+            raise ValueError(str(again)) from again
+    return draft

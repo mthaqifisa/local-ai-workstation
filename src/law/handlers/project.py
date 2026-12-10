@@ -14,7 +14,9 @@ independent review and fix rounds, then the verification gate.
 
 from __future__ import annotations
 
+import asyncio
 import re
+import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -542,6 +544,18 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         await run_cmd(ctx, ["git", "commit", "-q", "-m", "Code repo for the document"], cwd=repo, timeout_s=60)
         await ctx.progress(f"📦 code repo {display(repo)} created")
 
+    def _attach_design(staged: Path, folder: Path) -> None:
+        """A board the project was started from (Draw tab): its PNG, SVG and .tldr go to docs/design/. The staging
+        folder is LAW's own (in its tmp folder) and is removed afterwards."""
+        if not staged.resolve().is_relative_to(rt.paths.tmp.resolve()) or not staged.is_dir():
+            raise Fatal("the board's design files are missing")
+        target = folder / "docs" / "design"
+        target.mkdir(parents=True, exist_ok=True)
+        for file in sorted(staged.iterdir()):
+            if file.is_file():
+                shutil.copy2(file, target / file.name)
+        shutil.rmtree(staged, ignore_errors=True)
+
     async def project_new(ctx: Context) -> Outcome:
         p = ctx.job.payload
         mode = p.get("mode", "project")
@@ -552,6 +566,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         await _prepare_repo(ctx, project)
         if project.kind == "document":
             await _install_kit(ctx, project)
+        if p.get("design"):
+            await asyncio.to_thread(_attach_design, Path(str(p["design"])), Path(project.dir))
         store.save(project)
         await ctx.progress(f"📁 {project.dir}: " + ("planning" if mode == "code" else
                                                      "researching and writing proposal v1"))

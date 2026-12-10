@@ -220,3 +220,39 @@ async def test_a_claude_refusal_is_reported(monkeypatch: pytest.MonkeyPatch) -> 
     with pytest.raises(providers.ProviderError) as err:
         await providers.claude("k", "m", providers.Call("s", "t", None), actions.REPLY_SCHEMA)
     assert err.value.kind == "refused"
+
+
+BRIEF = "name: Pocket Wallet\nrepo: pocket-wallet\nstack:\nkind: software\nusers: adults paying at shops\n" \
+        "summary: An e-wallet for paying by QR.\ndetails:\nScreens: Login, Home, Scan.\nFlows: Login -> Home."
+
+
+async def test_a_brief_is_drafted_from_the_board_and_cleaned() -> None:
+    calls: list[providers.Call] = []
+
+    async def ask(call: providers.Call) -> str:
+        calls.append(call)
+        return f"Here is the brief:\n```\n{BRIEF}\n```"
+
+    shapes = [agent.Shape(id="shape:a", kind="frame", text="Login")]
+    text = await agent.brief(ask, shapes, [], "", "aW1n")
+    assert text.startswith("name: Pocket Wallet") and "```" not in text and text.endswith("Login -> Home.")
+    assert len(calls) == 1 and calls[0].system == agent.BRIEF_SYSTEM and calls[0].image_png_b64 == "aW1n"
+    assert '"text": "Login"' in calls[0].text and "Draft the project brief" in calls[0].text
+
+
+async def test_an_unusable_brief_is_asked_for_once_more_then_refused() -> None:
+    answers = iter(["name: X\nsummary:\n", BRIEF])
+    seen: list[str] = []
+
+    async def ask(call: providers.Call) -> str:
+        seen.append(call.text)
+        return next(answers)
+
+    assert (await agent.brief(ask, [], [], "an e-wallet", None)).startswith("name: Pocket Wallet")
+    assert "please fill in: summary, details" in seen[1]
+
+    async def never(call: providers.Call) -> str:
+        return "I like the board."
+
+    with pytest.raises(ValueError, match="please fill in"):
+        await agent.brief(never, [], [], "", None)
