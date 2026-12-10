@@ -10,7 +10,8 @@ Policy (ADR-0009):
 4. Jobs with lane "none" (pure I/O, e.g. web search) start immediately up to their slot limit.
 5. Shared heavy slots (ADR-0017): while a heavy job runs, a job marked `share_model` (a chat answer) starts beside
    it on the model already loaded; the model server batches both. A chat never waits hours behind an agent step,
-   and no second model is loaded.
+   and no second model is loaded. `share_model: "same"` (a board turn, ADR-0037) joins only its own model, since it
+   needs that model's vision.
 """
 
 from __future__ import annotations
@@ -47,9 +48,12 @@ def effective_class(job: Job, now: float, aging_s: float) -> int:
     return max(0, int(job.priority) - math.floor(job.wait_seconds(now) / aging_s))
 
 
-def can_share(job: Job) -> bool:
-    """A job that may run on whichever heavy model is loaded (see rule 5)."""
-    return job.lane == "heavy" and bool(job.payload.get("share_model"))
+def can_share(job: Job, loaded: str) -> bool:
+    """A job that may run beside the heavy job on the loaded model `loaded` (see rule 5)."""
+    share = job.payload.get("share_model")
+    if job.lane != "heavy" or not share:
+        return False
+    return share != "same" or job.resource == loaded
 
 
 def pick(queued: list[Job], running: Running, resident: str | None, cap: Capacity, now: float) -> list[Job]:
@@ -88,7 +92,7 @@ def pick(queued: list[Job], running: Running, resident: str | None, cap: Capacit
         # Shared heavy slots: chat answers join the running language model (needs no extra weights). Never a
         # media model: a chat cannot run on an image or video model.
         free_shared = cap.shared_slots - len(running.shared)
-        for job in sorted((j for j in pending if can_share(j)),
+        for job in sorted((j for j in pending if can_share(j, running.heavy.resource)),
                           key=lambda j: (effective_class(j, now, cap.aging_s), j.enqueued)):
             if free_shared <= 0:
                 break

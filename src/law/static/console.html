@@ -253,6 +253,11 @@
         <div class="sub" id="draw-folder" style="margin-top:8px"></div>
         <div class="toolbar" style="margin:10px 0 0"><span class="spacer"></span><button class="btn" id="draw-folder-set">Use this folder</button></div>
         <div class="sub">Boards are standard .tldr files (open on tldraw.com too). Every change saves itself within a second.</div></div>
+      <div class="card"><h3>Board AI</h3>
+        <div class="sub">Who draws with you. The local AI on this Mac is the default: free, and nothing leaves the Mac.
+          A cloud AI is optional, used only for drawing on boards you switch to it, and billed to your own key.</div>
+        <select id="draw-ai" style="margin-top:8px" aria-label="Board AI provider"></select>
+        <div id="draw-ai-detail" style="margin-top:8px"></div></div>
       <div class="card"><h3>tldraw licence</h3>
         <div class="sub" id="draw-lic-state"></div>
         <div class="row" style="margin-top:8px"><input id="draw-lic" type="password" autocomplete="off" placeholder="tldraw-…" aria-label="tldraw licence key">
@@ -697,7 +702,66 @@ async function loadDraw() {
   $("#draw-lic-state").textContent = settings.tldraw_license_key ? "Your key is saved (watermark kept under a hobby licence)."
     : "No key: fine on this Mac and plain-HTTP LAN links; the HTTPS link for the iPad mic needs one.";
   openBoard(drawBoard);
+  loadDrawAi();
 }
+
+// The board AI: local by default; a cloud provider is set up here only when the owner picks it.
+let drawAi = [];
+async function loadDrawAi(pick) {
+  drawAi = (await api("/draw/ai")).providers;
+  const board = drawBoard ? await api(`/draw/boards/${drawBoard}`) : null;
+  const sel = $("#draw-ai");
+  sel.innerHTML = drawAi.map((p) => `<option value="${esc(p.id)}">${p.cloud ? "☁ " : ""}${esc(p.label)}${p.cloud && !p.ready ? " (not set up)" : ""}</option>`).join("");
+  sel.value = pick || board?.ai || "local";
+  renderDrawAi(board);
+}
+function renderDrawAi(board) {
+  const p = drawAi.find((x) => x.id === $("#draw-ai").value);
+  const box = $("#draw-ai-detail");
+  if (!p) { box.innerHTML = ""; return; }
+  const using = board && board.ai === p.id;
+  if (!p.cloud) {
+    box.innerHTML = `<div class="sub">Runs on this Mac's vision model. Nothing to set up.</div>` + (board && !using
+      ? `<div class="toolbar" style="margin:8px 0 0"><span class="spacer"></span><button class="btn" id="draw-ai-use">Use for “${esc(board.name)}”</button></div>` : "");
+  } else {
+    const steps = p.setup ? `<div class="sub"><b>${esc(p.label)} is not set up yet.</b> To use it for drawing:</div>
+      <ol class="sub" style="margin:4px 0 8px;padding-left:18px">${p.setup.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : "";
+    const keyPage = p.key_page ? `<a class="sub" href="${esc(p.key_page)}" target="_blank" rel="noreferrer">Open ${esc(p.label)}'s key page ↗</a>` : "";
+    box.innerHTML = steps + keyPage + `
+      ${p.id === "custom" ? `<input id="draw-ai-url" placeholder="https://my-server.example/v1" style="margin-top:8px" value="${esc(p.custom_url || "")}" aria-label="Service URL">` : ""}
+      <input id="draw-ai-key" type="password" autocomplete="off" style="margin-top:8px" placeholder="${p.key ? "Key saved (" + esc(p.key) + "); paste to replace" : "Paste your API key"}" aria-label="${esc(p.label)} API key">
+      <input id="draw-ai-model" list="draw-ai-models" style="margin-top:8px" placeholder="Model" value="${esc(p.model || "")}" aria-label="Model">
+      <datalist id="draw-ai-models"></datalist>
+      <div class="toolbar" style="margin:8px 0 0">${p.key ? '<button class="btn" id="draw-ai-forget">Remove key</button>' : ""}<span class="spacer"></span>
+        <button class="btn primary" id="draw-ai-save">${p.ready ? "Save" : "Check and save"}</button>
+        ${p.ready && board && !using ? `<button class="btn" id="draw-ai-use">Use for “${esc(board.name)}”</button>` : ""}</div>
+      <div class="sub" style="margin-top:6px">${using ? "This board uses it. " : ""}Each turn sends the board's words, shape list and a screenshot to ${esc(p.label)}.</div>`;
+    $("#draw-ai-save").onclick = async () => {
+      const body = {model: $("#draw-ai-model").value};
+      if ($("#draw-ai-key").value) body.key = $("#draw-ai-key").value;
+      if ($("#draw-ai-url")) body.custom_url = $("#draw-ai-url").value;
+      try {
+        const r = await api(`/draw/ai/${p.id}`, {method: "PUT", body: JSON.stringify(body)});
+        $("#draw-ai-key").value = "";
+        $("#draw-ai-models").innerHTML = r.models.map((m) => `<option value="${esc(m)}">`).join("");
+        toast(`${p.label} saved` + (r.models.length ? ` · ${r.models.length} models offered to this key` : ""));
+        loadDrawAi(p.id);
+      } catch (e) { toast("Not saved: " + e.message); }
+    };
+    if ($("#draw-ai-forget")) $("#draw-ai-forget").onclick = async () => {
+      const c = await askChoice(`Remove the ${p.label} key?`, "It is deleted from ~/LAW/state/.env on this Mac. Boards using it go back to the local AI.",
+        [{label: "Keep", value: "no"}, {label: "Remove", value: "yes", primary: true}]);
+      if (c !== "yes") return;
+      await api(`/draw/ai/${p.id}`, {method: "DELETE"}); toast(`${p.label} key removed`); loadDrawAi("local");
+    };
+  }
+  if ($("#draw-ai-use")) $("#draw-ai-use").onclick = async () => {
+    try { await api(`/draw/boards/${board.id}`, {method: "PATCH", body: JSON.stringify({ai: p.id})});
+          toast(`“${board.name}” now draws with ${p.label}; reload the board to see it`); loadDrawAi(p.id); }
+    catch (e) { toast("Not changed: " + e.message); }
+  };
+}
+$("#draw-ai").onchange = async () => renderDrawAi(drawBoard ? await api(`/draw/boards/${drawBoard}`) : null);
 function renderDrawList(boards) {
   $("#draw-list").innerHTML = boards.length ? boards.map((b) =>
     `<button class="btn ${b.id === drawBoard ? "active" : ""}" data-board="${esc(b.id)}"><b>${esc(b.name)}</b>

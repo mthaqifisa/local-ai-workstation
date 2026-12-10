@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import functools
 import io
 import json
 import subprocess
+import uuid
 from typing import Any
 
 import segno
@@ -14,9 +17,10 @@ from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from law import registry, secrets
-from law.draw import storage
+from law.draw import providers, storage
 from law.draw.autosave import Coalescer
 from law.paths import LawPaths, display
+from law.queue.jobs import Job
 
 
 class NewBoard(BaseModel):
@@ -26,6 +30,25 @@ class NewBoard(BaseModel):
 class BoardPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     dismiss_warning: bool = False
+    ai: providers.ProviderId | None = None
+
+
+class AiSetup(BaseModel):
+    """A cloud provider's setup, entered only when the owner chooses that provider. Omitted fields stay."""
+
+    key: str | None = Field(default=None, max_length=4096)
+    model: str | None = Field(default=None, max_length=200)
+    custom_url: str | None = Field(default=None, max_length=1024, pattern=r"^(https?://\S+)?$")
+
+
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+
+
+class TurnRequest(BaseModel):
+    words: str = Field(default="", max_length=8000)
+    shapes: list[dict[str, Any]] = Field(default_factory=list, max_length=5000)
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=40)
+    image: str | None = Field(default=None, max_length=MAX_IMAGE_BYTES * 4 // 3 + 4)  # PNG, base64
 
 
 class LicenceKey(BaseModel):
@@ -97,10 +120,113 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
     @router.patch("/boards/{board_id}")
     def patch_board(board_id: str, body: BoardPatch) -> dict[str, Any]:
         _board(board_id)
+        if body.ai is not None and providers.SPECS[body.ai].cloud and not ai_ready(body.ai):
+            raise HTTPException(409, f"set up {providers.SPECS[body.ai].label} first (key and model)")
         board = store.rename(board_id, body.name) if body.name else store.get(board_id)
         if body.dismiss_warning:
             board = store.update(board_id, outside_change=None)
+        if body.ai is not None:
+            board = store.update(board_id, ai=body.ai)
         return store.show(board)
+
+    # ---- the board AI ------------------------------------------------------
+    def ai_ready(provider: providers.ProviderId) -> bool:
+        spec = providers.SPECS[provider]
+        if not spec.cloud:
+            return True
+        settings = store.ai_settings()
+        has_model = bool(settings.models.get(provider) or spec.suggested_model)
+        has_url = provider != "custom" or bool(settings.custom_url)
+        return bool(providers.key_for(paths, provider)) and has_model and has_url
+
+    def ai_view() -> dict[str, Any]:
+        settings = store.ai_settings()
+        env = secrets.read(paths.env_file)
+        rows = []
+        for pid, spec in providers.SPECS.items():
+            key = env.get(spec.key_name) if spec.key_name else None
+            row: dict[str, Any] = {"id": pid, "label": spec.label, "cloud": spec.cloud, "ready": ai_ready(pid),
+                                   "key": providers.mask(key) if key else None,
+                                   "model": settings.models.get(pid) or spec.suggested_model,
+                                   "key_page": spec.key_page}
+            if not row["ready"]:
+                row["setup"] = providers.setup_steps(pid)
+            if pid == "custom":
+                row["custom_url"] = settings.custom_url
+            rows.append(row)
+        return {"providers": rows}
+
+    @router.get("/ai")
+    def get_ai() -> dict[str, Any]:
+        """The AI choices. Local needs nothing; a cloud provider is set up only when the owner picks it."""
+        return ai_view()
+
+    @router.put("/ai/{provider}")
+    async def setup_ai(provider: providers.ProviderId, body: AiSetup) -> dict[str, Any]:
+        spec = providers.SPECS[provider]
+        if not spec.cloud:
+            raise HTTPException(400, "the local AI needs no setup")
+        if body.custom_url is not None and provider != "custom":
+            raise HTTPException(400, "only the custom provider takes a URL")
+        key = (body.key or "").strip() or providers.key_for(paths, provider)
+        base = (body.custom_url or store.ai_settings().custom_url) if provider == "custom" else spec.base_url
+        models: list[str] = []
+        if body.key is not None and key and base:  # a new key is checked against the provider before it is kept
+            try:
+                models = await providers.list_models(base, key, spec.label)
+            except providers.ProviderError as exc:
+                raise HTTPException(400 if exc.kind in ("auth", "bad_model") else 502, str(exc)) from exc
+        model = (body.model or "").strip()
+        if model and models and model not in models:
+            raise HTTPException(400, f"{spec.label} does not offer {model} to this key")
+        if body.key is not None:
+            await asyncio.to_thread(providers.set_key, paths, provider, body.key)
+        if body.model is not None or body.custom_url is not None:
+            await asyncio.to_thread(store.set_ai, provider=provider if body.model is not None else None,
+                                    model=body.model, custom_url=body.custom_url)
+        return {**ai_view(), "models": models}
+
+    @router.delete("/ai/{provider}")
+    def forget_ai(provider: providers.ProviderId) -> dict[str, Any]:
+        """Remove a cloud provider's key and model; its boards go back to the local AI."""
+        if not providers.SPECS[provider].cloud:
+            raise HTTPException(400, "the local AI cannot be removed")
+        providers.set_key(paths, provider, None)
+        store.set_ai(provider=provider, model="", custom_url="" if provider == "custom" else None)
+        for board in store.list():
+            if board.ai == provider:
+                store.update(board.id, ai="local")
+        return ai_view()
+
+    @router.post("/boards/{board_id}/turn", status_code=202)
+    async def start_turn(request: Request, board_id: str, body: TurnRequest) -> dict[str, Any]:
+        """One AI turn on this board, queued as a `draw_turn` job; poll /draw/turns/{job}."""
+        board = _board(board_id)
+        if not ai_ready(board.ai):
+            raise HTTPException(409, f"set up {providers.SPECS[board.ai].label} first")
+        image_path = None
+        if body.image:
+            try:
+                png = base64.b64decode(body.image, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise HTTPException(400, "the board image is not base64") from exc
+            if not png.startswith(b"\x89PNG") or len(png) > MAX_IMAGE_BYTES:
+                raise HTTPException(400, "the board image must be a PNG under 8 MB")
+            paths.tmp.mkdir(parents=True, exist_ok=True)
+            image_path = paths.tmp / f"draw-{uuid.uuid4().hex}.png"
+            await asyncio.to_thread(image_path.write_bytes, png)
+        job = Job(kind="draw_turn", source="draw", payload={
+            "board": board_id, "provider": board.ai, "words": body.words, "shapes": body.shapes,
+            "history": body.history, "image": str(image_path) if image_path else None})
+        job = await request.app.state.store.submit(request.app.state.resolve(job))
+        return {"job": job.id, "provider": board.ai, "cloud": providers.SPECS[board.ai].cloud}
+
+    @router.get("/turns/{job_id}")
+    async def get_turn(request: Request, job_id: str) -> dict[str, Any]:
+        job = await request.app.state.store.get(job_id)
+        if job is None or job.kind != "draw_turn":
+            raise HTTPException(404, f"no board turn {job_id}")
+        return {"status": job.status, "result": job.result, "error": job.error}
 
     @router.delete("/boards/{board_id}")
     def forget_board(board_id: str) -> dict[str, Any]:

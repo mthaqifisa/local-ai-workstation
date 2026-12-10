@@ -10,6 +10,10 @@ GENERATED = ("LAW_SERVICE_KEY", "WEBUI_SECRET_KEY", "SEARXNG_SECRET", "PORTAINER
 # LAW_REPORT_EMAIL is personal rather than secret, but it must stay out of the public repo too.
 # TLDRAW_LICENSE_KEY: the owner's own tldraw licence for the Draw tab (optional; LAW ships none, ADR-0037).
 USER_PROVIDED = ("LAW_TELEGRAM_TOKEN", "LAW_TELEGRAM_USER_IDS", "HF_TOKEN", "LAW_REPORT_EMAIL", "TLDRAW_LICENSE_KEY")
+# Paid cloud keys for the Draw tab's board AI (ADR-0037). Opt-in only: set when the owner picks a cloud provider (Draw
+# tab or `law secrets set`), never taken from the shell environment, so having e.g. ANTHROPIC_API_KEY exported for
+# other tools does not switch anything in LAW to a paid service.
+OPT_IN = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "LAW_BOARD_CUSTOM_KEY")
 
 
 def read(path: Path) -> dict[str, str]:
@@ -38,7 +42,8 @@ def write(path: Path, values: dict[str, str]) -> None:
 
 
 def ensure(path: Path, *, imported: dict[str, str] | None = None) -> tuple[dict[str, str], list[str]]:
-    """Fill generated keys, take user values from `imported` or the environment.
+    """Fill generated keys, take user values from `imported` or the environment (opt-in keys only from `imported`,
+    i.e. a secrets file the owner exported from their other Mac).
 
     Returns (values, changed_keys). Existing values are never replaced unless explicitly imported.
     """
@@ -48,8 +53,8 @@ def ensure(path: Path, *, imported: dict[str, str] | None = None) -> tuple[dict[
         if not values.get(key):
             values[key] = _secrets.token_urlsafe(32)
             changed.append(key)
-    for key in USER_PROVIDED:
-        new = (imported or {}).get(key) or os.environ.get(key)
+    for key in USER_PROVIDED + OPT_IN:
+        new = (imported or {}).get(key) or (os.environ.get(key) if key in USER_PROVIDED else None)
         if new and values.get(key) != new:
             values[key] = new
             changed.append(key)

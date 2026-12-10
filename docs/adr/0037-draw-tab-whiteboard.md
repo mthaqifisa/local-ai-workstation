@@ -64,14 +64,30 @@ The board AI is chosen per board, switchable mid-session:
   instead of swapping 30-40 GB. Thinking is off for board turns to keep them interactive.
 - **Claude, OpenAI, Gemini, or any OpenAI-compatible URL**, with the user's own key.
 
-This is the first hosted AI in LAW. The owner's standing rule is free and local; cloud providers are allowed here only
-as an explicit owner exception, under these conditions: off by default, no key shipped, keys only in
-`~/LAW/state/.env` (0600, never shown in full again), only text and the board screenshot leave the Mac (speech stays
-local: Whisper in, Kokoro out), a cloud badge and per-board call count are always visible, and a failed cloud call
-offers to switch to local.
+This is the first hosted AI in LAW. The owner's standing rule is free and open source; the owner allowed cloud
+providers here only, on 2026-12-10, because no free local model yet draws together with a person as well: **cloud AI
+is for drawing turns only**. Voice (Whisper in, Kokoro out), the project brief of section 6 and everything else stay
+local, free and open source. The conditions:
 
-Board turns are a new job kind, `draw_turn`, in the existing Valkey queue at interactive priority. Local turns use the
-heavy lane and may share a loaded model only if that model has vision; cloud turns use the no-model lane.
+- Every board starts on the local AI. A cloud provider is used only on a board the owner switches to it.
+- LAW asks for a cloud key only when the owner picks that provider; until then the Draw tab shows step-by-step setup
+  notes (the provider's own key page, what is sent, what it costs). Nothing is set up in `law install`.
+- No key is shipped. Keys live only in `~/LAW/state/.env` (0600), are checked with the provider before they are kept,
+  and are shown again only as their last 4 characters. They are never written to the repo, `draw.json` or board files.
+  The cloud keys (`secrets.OPT_IN`) are never imported from the shell environment, so a key exported for other tools
+  does not switch anything in LAW to a paid service; a secrets file exported from the owner's other Mac restores them.
+- Only the board's words, shape list and screenshot leave the Mac. A cloud badge with the model and the board's turn
+  count is always visible, and a failed cloud call offers to switch the board to local; it is never retried.
+
+Board turns are a new job kind, `draw_turn`, in the existing Valkey queue at interactive priority. Local turns run on
+the designer role's vision model on the heavy lane with thinking off, and share a running slot only when that slot
+already holds the same model (`share_model: "same"`, a scheduler rule added for this); cloud turns use the no-model
+lane. Claude is called through the official Anthropic SDK (structured JSON output, low effort, server-side refusal
+fallbacks); OpenAI, Gemini (its OpenAI-compatible endpoint) and custom services through chat completions.
+
+The AI returns canvas-neutral actions (create, connect, update, move, label, delete). LAW validates them against the
+shapes the AI was shown; the board page applies them through one canvas module (`tldrawPort.ts`) as one undo step,
+tags them `meta.by = "ai"`, and leaves alone any shape the owner changed after the AI looked or is editing.
 
 ### 4. HTTPS on the LAN for the iPad mic
 
@@ -86,7 +102,15 @@ P5 wires existing tools and forbids custom UIs. No existing open-source app offe
 LAW adds a thin editor page (tldraw's own editor, unchanged, plus a mic button and an AI status line) and a Console tab.
 Everything else is reused: tldraw's editor and sync, Whisper, Kokoro, oMLX, the queue, Caddy.
 
-### 6. Storage
+### 6. From board to project (owner request, 2026-12-10)
+
+When the brainstorm is done, the owner can start a LAW project from the board: the board AI drafts the project
+brief (name, goal, screens, flows, features) from the shapes and the screenshot, the owner edits or approves it in the
+Draw tab, and LAW starts the project exactly as `/project new` does, with the board saved into the project's
+`docs/design/` as PNG, SVG and `.tldr`. Nothing starts without the owner's approval, and the project then follows the
+usual proposal, go/no-go and build gates.
+
+### 7. Storage
 
 The native LAW API writes the `.tldr` files, not the container, so any folder works (iCloud Drive included) with no
 extra Colima mounts. The room server sends snapshots to the API, coalesced to one write per second plus one when the
