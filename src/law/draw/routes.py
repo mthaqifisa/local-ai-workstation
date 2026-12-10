@@ -12,12 +12,13 @@ import subprocess
 import uuid
 from typing import Any
 
+import httpx
 import segno
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from law import registry, secrets
-from law.draw import providers, storage
+from law.draw import actions, providers, storage
 from law.draw.autosave import Coalescer
 from law.paths import LawPaths, display
 from law.queue.jobs import Job
@@ -71,6 +72,14 @@ def board_links(paths: LawPaths, board_id: str) -> dict[str, str]:
     ports = registry.load(paths.registry_file).ports
     host = lan_host()
     return {"http": f"http://{host}:{ports.board}/b/{board_id}", "https": f"https://{host}:{ports.board_tls}/b/{board_id}"}
+
+
+class DrawActions(BaseModel):
+    """A turn drawn from outside the page (`law draw apply`, used by Claude Code): the board AI's actions."""
+
+    say: str = Field(default="", max_length=4000)
+    actions: list[dict[str, Any]] = Field(max_length=actions.MAX_ACTIONS * 2)
+    seen: dict[str, str] | None = Field(default=None, description="shape id -> version from `law draw show`")
 
 
 class FolderChoice(BaseModel):
@@ -227,6 +236,57 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         if job is None or job.kind != "draw_turn":
             raise HTTPException(404, f"no board turn {job_id}")
         return {"status": job.status, "result": job.result, "error": job.error}
+
+    # ---- drawing from outside the page (Claude Code via `law draw`) ---------
+    def board_http(request: Request) -> httpx.AsyncClient:
+        """The law-board container, where the live rooms are. Tests put a mock client in app.state.board_http."""
+        client: httpx.AsyncClient | None = getattr(request.app.state, "board_http", None)
+        if client is None:
+            port = registry.load(paths.registry_file).ports.board
+            client = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=30)
+            request.app.state.board_http = client
+        return client
+
+    async def board_call(request: Request, method: str, path: str, body: Any = None) -> Any:
+        try:
+            res = await board_http(request).request(method, path, json=body)
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, "the board server is not running (`law install --only compose` starts it)") \
+                from exc
+        if res.status_code >= 400:
+            try:
+                detail = res.json().get("detail", res.text)
+            except ValueError:
+                detail = res.text
+            raise HTTPException(res.status_code, detail)
+        return res.json()
+
+    @router.get("/boards/{board_id}/shapes")
+    async def shapes(request: Request, board_id: str) -> dict[str, Any]:
+        """The board's shapes as the AI sees them, live from its room (opened if no one has the board open)."""
+        _board(board_id)
+        result: dict[str, Any] = await board_call(request, "GET", f"/rooms/{board_id}/shapes")
+        return result
+
+    @router.post("/boards/{board_id}/actions")
+    async def draw_actions(request: Request, board_id: str, body: DrawActions) -> dict[str, Any]:
+        """Check a turn of actions like the board AI's, then draw the valid ones into the live board."""
+        _board(board_id)
+        live = (await board_call(request, "GET", f"/rooms/{board_id}/shapes"))["shapes"]
+        checked = actions.check(actions.Reply(say=body.say, actions=body.actions), {s["id"] for s in live})
+        seen = body.seen if body.seen is not None else {s["id"]: s["version"] for s in live}
+        drawn: dict[str, Any] = {"applied": 0, "skipped": [], "turn": None}
+        if checked.actions:
+            drawn = await board_call(request, "POST", f"/rooms/{board_id}/actions",
+                                     {"actions": checked.actions, "seen": seen})
+        return {**drawn, "rejected": checked.rejected}
+
+    @router.post("/boards/{board_id}/undo")
+    async def undo(request: Request, board_id: str) -> dict[str, Any]:
+        """Take back the last turn drawn from outside the page (the page's own undo cannot see those)."""
+        _board(board_id)
+        result: dict[str, Any] = await board_call(request, "POST", f"/rooms/{board_id}/undo")
+        return result
 
     @router.delete("/boards/{board_id}")
     def forget_board(board_id: str) -> dict[str, Any]:

@@ -25,6 +25,9 @@ app.add_typer(svc, name="services")
 board_cli = typer.Typer(no_args_is_help=True, help="project boards (the Console's Projects tab)")
 app.add_typer(models_cli, name="models")
 app.add_typer(board_cli, name="board")
+draw_cli = typer.Typer(no_args_is_help=True, help="drawing boards (the Console's Draw tab): read and draw on them, "
+                                                   "e.g. from Claude Code")
+app.add_typer(draw_cli, name="draw")
 con = Console()
 err = Console(stderr=True)
 
@@ -337,6 +340,106 @@ def board_note(project: str, text: Annotated[list[str], typer.Argument()],
         err.print(f"[red]{r.json().get('detail', r.text)}[/red]")
         raise typer.Exit(1)
     con.print(f"noted on {project} {ticket or '(the ticket in progress)'}: {r.json()['id']}")
+
+
+# ---- drawing boards (`law draw`: lets Claude Code, or a script, draw with the owner; ADR-0037) ----------------------
+def _draw(method: str, path: str, body: Any = None) -> Any:
+    try:
+        r = httpx.request(method, f"{_server()}/draw{path}", json=body, timeout=60)
+    except httpx.HTTPError as exc:
+        err.print(f"[red]the LAW API is not reachable: {exc}[/red]")
+        raise typer.Exit(1) from exc
+    if r.status_code >= 400:
+        try:
+            detail = r.json().get("detail", r.text)
+        except ValueError:
+            detail = r.text
+        err.print(f"[red]{detail}[/red]")
+        raise typer.Exit(1)
+    return r.json()
+
+
+def _draw_board(name: str) -> dict[str, Any]:
+    """A board by id or by name (case ignored)."""
+    boards: list[dict[str, Any]] = _draw("GET", "/boards")["boards"]
+    for b in boards:
+        if name in (b["id"], b["name"]) or name.casefold() == b["name"].casefold():
+            return b
+    err.print(f"[red]no board {name!r}; boards: {', '.join(b['name'] for b in boards) or 'none'}[/red]")
+    raise typer.Exit(1)
+
+
+@draw_cli.command("list")
+def draw_list() -> None:
+    """The boards, with their links (open them on the Mac or the iPad to watch the drawing live)."""
+    for b in _draw("GET", "/boards")["boards"]:
+        links = _draw("GET", f"/boards/{b['id']}/links")
+        con.print(f"{b['name']}  [dim]{b['id']}  {links['http']}[/dim]")
+
+
+@draw_cli.command("new")
+def draw_new(name: Annotated[list[str], typer.Argument()]) -> None:
+    """Make a new board and print its link."""
+    b = _draw("POST", "/boards", {"name": " ".join(name)})
+    con.print(f"{b['name']}  [dim]{b['id']}  {_draw('GET', f'/boards/{b['id']}/links')['http']}[/dim]")
+
+
+@draw_cli.command("show")
+def draw_show(board: str,
+              as_json: Annotated[bool, typer.Option("--json", help="full shapes with versions, for `law draw apply`")]
+              = False) -> None:
+    """What is on a board now: every shape with its id, kind, page position, size and text."""
+    import json
+
+    b = _draw_board(board)
+    shapes: list[dict[str, Any]] = _draw("GET", f"/boards/{b['id']}/shapes")["shapes"]
+    if as_json:
+        con.print_json(json.dumps({"board": b["id"], "shapes": shapes}))
+        return
+    con.print(f"[bold]{b['name']}[/bold] ({len(shapes)} shapes; x grows right, y grows down)")
+    for s in shapes:
+        size = f" {s['w']:.0f}x{s['h']:.0f}" if "w" in s and "h" in s else ""
+        link = f" {s.get('from', '?')} -> {s.get('to', '?')}" if s["kind"] == "arrow" else ""
+        text = " ".join(str(s.get("text", "")).split())[:80]
+        con.print(f"  {s['id']}  {s['kind']} at {s['x']:.0f},{s['y']:.0f}{size}{link}"
+                  + (f"  \"{text}\"" if text else "") + ("  [dim](ai)[/dim]" if s.get("by") == "ai" else ""))
+
+
+@draw_cli.command("apply")
+def draw_apply(board: str,
+               file: Annotated[str, typer.Argument(help="JSON file with {\"actions\": [...]} (- reads stdin)")] = "-",
+               ) -> None:
+    """Draw one turn of board-AI actions (create, connect, update, move, label, delete) on a live board.
+
+    Actions are checked like the board AI's (at most 60 a turn); x/y are page coordinates; `create` takes
+    "in": "<frame id or ref>" to put a shape inside a frame. Pass "seen" from `law draw show --json` to leave
+    alone any shape the owner changed since. Everyone with the board open sees the turn at once.
+    """
+    import json
+    import sys
+
+    raw = sys.stdin.read() if file == "-" else Path(file).read_text(encoding="utf-8")
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise typer.BadParameter(f"not JSON: {exc}") from exc
+    body = data if isinstance(data, dict) else {"actions": data}
+    b = _draw_board(board)
+    out = _draw("POST", f"/boards/{b['id']}/actions", body)
+    con.print(f"drew {out['applied']} change(s) on {b['name']}" + (f" (turn {out['turn']})" if out.get("turn") else ""))
+    for s in out.get("skipped", []):
+        err.print(f"[yellow]  skipped {s['action'].get('op')}: {s['reason']}[/yellow]")
+    for r in out.get("rejected", []):
+        err.print(f"[yellow]  rejected {r['action'].get('op', '?')}: {r['reason']}[/yellow]")
+
+
+@draw_cli.command("undo")
+def draw_undo(board: str) -> None:
+    """Take back the last turn drawn with `law draw apply` (shapes the owner changed since are kept)."""
+    b = _draw_board(board)
+    out = _draw("POST", f"/boards/{b['id']}/undo")
+    con.print(f"undid turn {out['turn']} on {b['name']}: {out['undone']} change(s) taken back"
+              + (f", {out['kept']} kept because the owner changed them" if out["kept"] else ""))
 
 
 @app.command("api")

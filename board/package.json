@@ -20,6 +20,7 @@
     "@tldraw/assets": "5.7.0",
     "@tldraw/sync": "5.7.0",
     "@tldraw/sync-core": "5.7.0",
+    "@tldraw/utils": "5.7.0",
     "fastify": "5.12.8",
     "react": "19.3.1",
     "react-dom": "19.3.1",

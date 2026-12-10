@@ -347,8 +347,19 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const toast = (msg) => { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2600); };
+// A tunnel or port forward (e.g. VS Code's) can hold a request without ever answering. Reads get a time limit and
+// are sent again; writes are sent once, with a longer limit, so nothing is done twice.
 async function api(path, opts = {}) {
-  const r = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts});
+  const read = (opts.method || "GET").toUpperCase() === "GET";
+  const tries = read ? 3 : 1, limit = read ? 12000 : 120000;
+  let r, last;
+  for (let i = 0; i < tries && !r; i++) {
+    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), limit);
+    try { r = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts, signal: abort.signal}); }
+    catch (e) { last = e; }
+    finally { clearTimeout(timer); }
+  }
+  if (!r) throw new Error("LAW did not answer" + (last && last.name !== "AbortError" ? ": " + last.message : ""));
   if (!r.ok) throw new Error((await r.text()).slice(0, 300));
   return r.headers.get("content-type")?.includes("json") ? r.json() : r.text();
 }
@@ -775,7 +786,8 @@ function openBoard(id) {
   const frame = $("#draw-frame");
   $("#draw-empty").hidden = !!id; frame.hidden = !id; $("#draw-open").hidden = !id; $("#draw-ipad").hidden = !id;
   if (!id) { $("#draw-title").textContent = "Draw"; $("#draw-saved").textContent = ""; $("#draw-warn").innerHTML = ""; return; }
-  const url = `${location.protocol}//${location.hostname}:${drawCfg.board_port}/b/${id}`;
+  // Same origin as the Console (the API relays the board), so it also works through a tunnel or port forward.
+  const url = `/draw-board/b/${id}`;
   if (frame.dataset.src !== url) { frame.src = url; frame.dataset.src = url; }
   $("#draw-open").href = url;
   api(`/draw/boards/${id}/links`).then((l) => { $("#draw-link").textContent = l.http; $("#draw-qr").src = `/draw/boards/${id}/qr.svg`; });

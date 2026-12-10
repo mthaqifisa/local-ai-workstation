@@ -134,6 +134,9 @@ def create_app(
             yield
         finally:
             await app.state.draw_saver.flush()  # a board snapshot waiting for its window is written before exit
+            board_http = getattr(app.state, "board_http", None)
+            if board_http is not None:
+                await board_http.aclose()
             if not injected:
                 await app.state.store.close()
 
@@ -145,6 +148,9 @@ def create_app(
     from law.draw import routes as draw_routes
 
     draw_routes.mount(app, paths)
+    from law.draw import proxy as draw_proxy
+
+    draw_proxy.mount(app, lambda: f"http://{reg.network.loopback}:{registry.load(paths.registry_file).ports.board}")
 
     # ---- messages to the owner -------------------------------------------
     @app.post("/send")

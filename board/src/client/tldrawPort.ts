@@ -8,7 +8,7 @@ import {
   type TLShape,
   type TLShapeId,
 } from 'tldraw'
-import type { CanvasPort, CanvasShape, Color, Kind, Tag } from './actions'
+import type { CanvasPort, CanvasShape, Color, Kind, Tag } from '../shared/actions.js'
 
 const GEO: Partial<Record<Kind, string>> = { box: 'rectangle', ellipse: 'ellipse', diamond: 'diamond', cloud: 'cloud' }
 const KIND_OF_GEO: Record<string, string> = { rectangle: 'box', ellipse: 'ellipse', diamond: 'diamond', cloud: 'cloud' }
@@ -73,17 +73,21 @@ export function tldrawPort(editor: Editor): CanvasPort {
     create(a, tag) {
       const id = createShapeId()
       const meta = { by: 'ai', turn: tag.turn }
+      // Inside a frame, a shape's x/y are the frame's own; the AI always speaks page coordinates.
+      const parent = a.in === undefined ? undefined : record(a.in)
+      const at = parent ? editor.getPointInShapeSpace(parent, { x: a.x, y: a.y }) : { x: a.x, y: a.y }
+      const place = { x: at.x, y: at.y, ...(parent ? { parentId: parent.id } : {}) }
       const geo = GEO[a.kind]
       if (geo) {
-        editor.createShape({ id, type: 'geo', x: a.x, y: a.y, meta,
+        editor.createShape({ id, type: 'geo', ...place, meta,
           props: { geo, w: a.w, h: a.h, color: a.color, richText: toRichText(a.text) } } as never)
       } else if (a.kind === 'note') {
-        editor.createShape({ id, type: 'note', x: a.x, y: a.y, meta,
+        editor.createShape({ id, type: 'note', ...place, meta,
           props: { color: a.color, richText: toRichText(a.text) } } as never)
       } else if (a.kind === 'frame') {
-        editor.createShape({ id, type: 'frame', x: a.x, y: a.y, meta, props: { w: a.w, h: a.h, name: a.text } } as never)
+        editor.createShape({ id, type: 'frame', ...place, meta, props: { w: a.w, h: a.h, name: a.text } } as never)
       } else {
-        editor.createShape({ id, type: 'text', x: a.x, y: a.y, meta,
+        editor.createShape({ id, type: 'text', ...place, meta,
           props: { color: a.color, richText: toRichText(a.text), w: a.w, autoSize: true } } as never)
       }
       return id

@@ -7,7 +7,9 @@ export type Color =
   | 'orange' | 'yellow' | 'violet' | 'light-violet'
 
 export type Action =
-  | { op: 'create'; ref: string; kind: Kind; x: number; y: number; w: number; h: number; text: string; color: Color }
+  | { op: 'create'; ref: string; kind: Kind; x: number; y: number; w: number; h: number; text: string; color: Color
+      /** A frame to put the shape inside (id or earlier ref); x/y stay page coordinates. */
+      in?: string }
   | { op: 'update'; id: string; text?: string; color?: Color; w?: number; h?: number }
   | { op: 'move'; id: string; x: number; y: number }
   | { op: 'connect'; ref?: string; from: string; to: string; text: string; color: Color }
@@ -81,9 +83,15 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
         continue
       }
       switch (action.op) {
-        case 'create':
-          refs.set(action.ref, port.create(action, tag))
+        case 'create': {
+          const parent = action.in === undefined ? undefined : resolve(action.in)
+          if (parent !== undefined && port.version(parent) === null) {
+            skipped.push({ action, reason: 'its frame is gone' })
+            continue
+          }
+          refs.set(action.ref, port.create(parent === undefined ? action : { ...action, in: parent }, tag))
           break
+        }
         case 'connect': {
           const id = port.connect(resolve(action.from), resolve(action.to), action.text, action.color, tag)
           if (action.ref) refs.set(action.ref, id)

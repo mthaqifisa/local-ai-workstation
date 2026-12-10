@@ -31,7 +31,7 @@ Answer with one JSON object and nothing else:
 
 Actions (use only these):
 {"op":"create","ref":"<new id>","kind":"box|ellipse|diamond|cloud|text|note|frame","x":0,"y":0,"w":200,"h":100,
- "text":"<words>","color":"<color>"}
+ "text":"<words>","color":"<color>","in":"<optional frame id or ref to put it inside>"}
 {"op":"connect","from":"<id or ref>","to":"<id or ref>","text":"<optional label>"}
 {"op":"update","id":"<id>","text":"<words>","color":"<color>","w":200,"h":100}   (any of text/color/w/h)
 {"op":"move","id":"<id>","x":0,"y":0}
@@ -39,6 +39,7 @@ Actions (use only these):
 {"op":"delete","id":"<id>"}
 Colors: black, grey, blue, light-blue, green, light-green, red, light-red, orange, yellow, violet, light-violet.
 A "ref" is your own new id (e.g. "login", "step2") so later actions in the same answer can connect to it.
+Use a frame for each screen of an app sketch and put its parts "in" it; x/y are always board coordinates.
 If the owner only asks a question, answer in "say" with an empty "actions" list. At most 60 actions."""
 
 
