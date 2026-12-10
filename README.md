@@ -12,8 +12,8 @@ is a different model family from the writer, so the system never grades its own 
 | Use it from | How |
 |---|---|
 | **Telegram** (main channel) | Message your bot: text, voice notes, photos; `/help` lists every command (`/image`, `/video`, `/music`, `/code`, `/project`, `/rnd`, `/bugfix`, `/qa`, `/note`, …). Replies show live thinking |
-| **Terminal** | `law ask "…"`, `law code "…"`, `law image "…"`, `law tts "…"`, `law stt file.wav`, `law music "…"`, `law jobs`, `law api <Class>`, `law qa <project>`, `law bugfix <project> [bug]`, `law board show <project>`, `law send <file>` |
-| **Browser** (on the Mac; from other devices use the Mac's address, printed by `law doctor`) | Open WebUI chat `http://127.0.0.1:3000` · LAW Console `http://127.0.0.1:8100` (live stats, agents, project boards, services, jobs, personas, settings) · dashboard `http://127.0.0.1:3010` · Docker (Portainer, user `admin`, password `PORTAINER_ADMIN_PASSWORD` in `~/LAW/state/.env`) `http://127.0.0.1:9000` |
+| **Terminal** | `law ask "…"`, `law code "…"`, `law image "…"`, `law tts "…"`, `law stt file.wav`, `law music "…"`, `law jobs`, `law api <Class>`, `law qa <project>`, `law bugfix <project> [bug]`, `law board show <project>`, `law draw list|show|apply|undo`, `law send <file>` |
+| **Browser** (on the Mac; from other devices use the Mac's address, printed by `law doctor`) | Open WebUI chat `http://127.0.0.1:3000` · LAW Console `http://127.0.0.1:8100` (live stats, agents, project boards, the **Draw** whiteboard, services, jobs, personas, settings) · dashboard `http://127.0.0.1:3010` · Docker (Portainer, user `admin`, password `PORTAINER_ADMIN_PASSWORD` in `~/LAW/state/.env`) `http://127.0.0.1:9000` |
 | **Any OpenAI/Anthropic client** | `http://127.0.0.1:8000/v1` |
 
 **Agents do the work, end to end.** Describe a product and a team of agents writes the proposal and a plan you
@@ -21,6 +21,11 @@ approve on Telegram, builds it ticket by ticket, tests the running product, fixe
 (`/project`, or `/code` for code only). The same team writes consultant-grade proposals (`/proposal`), reports,
 research papers and books (`/rnd`), operates apps on your Mac (`/agent operator`), and makes images, video, songs
 and short films. Every project's progress shows live on the Console's board.
+
+**Draw with an AI.** The Console's **Draw** tab is a shared whiteboard (tldraw): sketch with the Apple Pencil on the
+iPad or the mouse on the Mac, and ask the board AI to add screens, flows and notes on the same board, by typing or by
+holding the mic button (see [Draw tab](#draw-tab)). When the idea is ready, **Start a project…** turns the board into
+a project brief you approve.
 
 Every request goes through one durable job queue with a scheduler that knows how much memory each model needs.
 Big models are swapped in and out as needed, so you can use 30–45 GB models one at a time on 64 GB.
@@ -220,6 +225,8 @@ Every port LAW opens, from `settings/registry.yaml` (`ports:`). "LAN" means `0.0
 |---|---|---|---|
 | 3000 | Open WebUI (chat, RAG, voice) | LAN | Browsers on any device |
 | 3010 | Homepage dashboard | LAN | Browsers; embedded in the Console's Services tab |
+| 3020 | Draw board (tldraw sync server, `law-board` container) | LAN | The Draw tab, the iPad |
+| 3021 | Draw board over HTTPS (Caddy, its own local certificate) | LAN | The iPad's mic (Safari needs HTTPS) |
 | 6379 | Valkey (job queue) | loopback | LAW API and worker only |
 | 8000 | Caddy, the LAN front door to the LLM API | LAN | OpenAI/Anthropic clients, VS Code, Claude Code, apps the agents build |
 | 8001 | oMLX (LLM, VLM, embeddings, rerank) | loopback | Caddy, the worker and OpenCode |
@@ -309,6 +316,34 @@ saves the token and IDs to a file you keep privately; on the new Mac run `./inst
 
 **Troubleshooting:** no reply → `law services logs telegram`. "Conflict: terminated by other getUpdates request" means another program
 is still using the same bot (step 3).
+
+## Draw tab
+
+A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Draw** tab, make a board, and draw.
+**Open on the iPad** gives a QR code; both screens show the same board live. Boards save themselves as standard
+`.tldr` files (in `~/LAW/boards`, or Downloads, iCloud Drive or any folder you choose), which also open in tldraw.com.
+
+- **The board AI** reads the board (its shapes and a picture of it) and answers with drawing actions (add, move,
+  label, connect, delete), which LAW checks before they reach the board. Each AI turn can be undone in one step.
+- **Local by default, cloud only by choice.** The AI runs on this Mac (the `designer` role's vision model). In the
+  Draw tab you may add a cloud AI for drawing only (Claude, OpenAI, Gemini or any OpenAI-compatible
+  service): its key goes to `~/LAW/state/.env`, never the repo, each board chooses its AI, and the tab counts the
+  cloud calls. Nothing else in LAW uses it. Voice and project briefs always stay on this Mac.
+- **Voice.** Hold 🎙 to talk (Whisper on this Mac turns it into text; the recording is deleted after); turn on 🔊 to
+  hear the AI's answer (Kokoro, also local). Browsers allow the mic only on secure pages: on the Mac use
+  `http://127.0.0.1:8100`; for the iPad see the HTTPS steps in the Draw tab and the RUNBOOK.
+- **Claude Code at the board.** In a Claude Code session on this Mac, `law draw show <board> --json` reads a board
+  and `law draw apply <board> actions.json` draws on it live (checked the same way); `law draw undo <board>` takes
+  the last turn back. It uses your own Claude Code sign-in; LAW never sees it.
+- **Start a project…** The local AI drafts a `/project` brief (name, users, screens, flows, features, open
+  questions) from the board; you edit it, choose full project or code only, and press Start. The board goes into
+  the project's `docs/design/` as PNG, SVG and `.tldr`, and the gates come to Telegram as usual.
+- **Delete…** removes a board from the list (file kept) or moves its file to `~/LAW/trash`.
+
+**Licence.** The editor is [tldraw](https://tldraw.dev) under its own licence: free on `localhost` and plain-HTTP
+LAN addresses. On an HTTPS address (the iPad's mic link, a VS Code tunnel) tldraw shows the board only with a
+licence key for that address; a free hobby key is on tldraw.dev. Paste it in the Draw tab (it goes to
+`~/LAW/state/.env`). LAW ships no key and does not work around the check.
 
 ## Use this Mac as an offline AI server for other machines
 
@@ -420,6 +455,7 @@ Apps the agents build may call LAW at runtime (the development rules tell them h
 | `<project>/qa/` | QA's regression pack: black-box checks of the product, re-run every QA round (written by QA only) | With the project |
 | LAW Console → **Projects** | A Jira-style board per project, built from what the agents record (stages and their logs, the coder's `PLAN.md` tickets and commits, `BUGS.md`): proposal, QA, development, bug fixes, your approvals, with notes | — |
 | LAW Console, any tab | A pop-up for each approval waiting for you (a project's Go / No go or All good / Needs changes, a lead note's Approve / Drop) that stays until you answer it, here or in Telegram, or hide it; the header shows how many are waiting | — |
+| `~/LAW/boards/` (or the folder you chose) | Draw tab boards, as `.tldr` files | Copy them, or pick iCloud Drive |
 | `<project>/docs/proposal/` or `~/LAW/outputs/docs/` | `/proposal` research, Markdown source, diagrams, wireframes, PDF | With the project |
 
 Disk use is bounded: the LLM's SSD prompt cache is capped by `machine.llm_ssd_cache_gb` in

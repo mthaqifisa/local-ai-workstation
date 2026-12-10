@@ -1,7 +1,7 @@
 {
   "stage": "F-draw-tab",
-  "task": "6b. Start a project from a board",
-  "status": "built and tested; live start left to the owner",
+  "task": "7. Docs",
+  "status": "done",
   "files_touched": [
     "board/src/server/roomPort.ts",
     "board/src/server/rooms.ts",
@@ -23,6 +23,6 @@
     "law install --only compose",
     "law services restart api"
   ],
-  "next_step": "Step 7 docs (README, ARCHITECTURE, RUNBOOK: iPad certificate, law draw, tunnels, tldraw key), then step 8 black-box QA",
-  "timestamp": "2026-12-11T06:00:16+08:00"
+  "next_step": "Step 8: black-box QA of the Draw tab (ADR-0018), then an end-to-end check through Tony when the Telegram connection is back",
+  "timestamp": "2026-12-11T06:01:14+08:00"
 }

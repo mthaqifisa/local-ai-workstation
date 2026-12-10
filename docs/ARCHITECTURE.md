@@ -20,7 +20,9 @@ flowchart TB
     webui[Open WebUI :3000]
     home[Homepage :3010]
     caddy[Caddy :8000<br/>LLM front door]
-    api[law API :8100]
+    api[law API :8100<br/>Console · /draw-board relay]
+    board[law-board :3020<br/>tldraw sync]
+    caddytls[Caddy :3021<br/>board over HTTPS]
     comfy[ComfyUI :8188]
     searx[SearXNG :8888]
   end
@@ -41,12 +43,25 @@ flowchart TB
   agents --> caddy
   caddy --> omlx
   webui --> caddy
+  api --> board
+  caddytls --> board
+  board -- saves .tldr --> api
   webui --> searx
   webui --> comfy
   classDef client fill:#eef,stroke:#88a
 ```
 
-Open WebUI, SearXNG and Homepage run in a small Colima VM (4 CPU, 4 GB). Everything that needs the GPU runs natively.
+Open WebUI, SearXNG, Homepage and the Draw board run in a small Colima VM (4 CPU, 4 GB). Everything that needs the GPU runs natively.
+
+## Draw tab (ADR-0037)
+
+The browser runs tldraw's editor; `law-board` keeps each open board in a tldraw sync room and sends snapshots to
+the API, which writes the `.tldr` file (so any folder works, iCloud Drive included). The Console loads the board
+through the API's `/draw-board` relay, so one port (8100) is enough, even through a tunnel. An AI turn is a job:
+`draw_turn` (the local vision model, or the cloud AI the owner chose for that board) returns canvas-neutral actions,
+checked in Python (`law.draw.actions`) and applied by the editor in the browser, or by `law-board` itself for
+`law draw apply`. Voice is two ordinary jobs, `stt` (Whisper) and `tts` (Kokoro); `draw_brief` drafts a project
+brief, always locally.
 
 ## Request flow
 
