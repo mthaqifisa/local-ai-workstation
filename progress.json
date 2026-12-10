@@ -1,22 +1,20 @@
 {
   "stage": "F-draw-tab",
-  "task": "2. law-board container",
+  "task": "3. Board storage + autosave",
   "status": "done",
   "files_touched": [
-    "board/",
-    "compose.yaml",
-    "settings/registry.yaml",
-    "src/law/registry.py",
-    "src/law/install/steps.py",
-    "src/law/doctor.py",
-    "tests/unit/test_install_steps.py",
-    "tests/unit/test_doctor.py"
+    "src/law/draw/__init__.py",
+    "src/law/draw/storage.py",
+    "src/law/draw/autosave.py",
+    "src/law/draw/routes.py",
+    "src/law/api.py",
+    "tests/unit/test_draw_storage.py",
+    "tests/unit/test_draw_routes.py"
   ],
   "commands": [
-    "npm run build && npx vitest run (board/)",
     "pytest tests/unit",
-    "law install --only compose"
+    "law services restart api"
   ],
-  "next_step": "Step 3: law.draw storage + autosave (/draw/boards routes, atomic .tldr writes, folder setting in ~/LAW/state/draw.json)",
-  "timestamp": "2026-12-10T20:03:00+08:00"
+  "next_step": "Step 4: Draw tab in console.html (board list, new board, iframe, QR + LAN link, AI picker placeholder wired in step 5, storage setting, Saved indicator), hidden in read-only public Console",
+  "timestamp": "2026-12-10T20:08:10+08:00"
 }

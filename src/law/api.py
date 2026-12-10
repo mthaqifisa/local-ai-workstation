@@ -133,6 +133,7 @@ def create_app(
         try:
             yield
         finally:
+            await app.state.draw_saver.flush()  # a board snapshot waiting for its window is written before exit
             if not injected:
                 await app.state.store.close()
 
@@ -141,6 +142,9 @@ def create_app(
     from law import console
 
     console.mount(app, f"http://{reg.network.loopback}:{reg.ports.llm_internal}", paths)
+    from law.draw import routes as draw_routes
+
+    draw_routes.mount(app, paths)
 
     # ---- messages to the owner -------------------------------------------
     @app.post("/send")
