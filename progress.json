@@ -1,28 +1,14 @@
 {
   "stage": "F-draw-tab",
-  "task": "Draw tab: UI polish and proposal-style mockups",
-  "status": "done; Tony end-to-end passed",
+  "task": "Draw tab: tldraw licence check",
+  "status": "done",
   "files_touched": [
-    "board/src/server/roomPort.ts",
-    "board/src/server/rooms.ts",
-    "board/src/server/server.ts",
-    "board/src/server/saver.ts",
-    "board/src/shared/actions.ts",
-    "board/src/client/base.ts",
-    "board/src/client/App.tsx",
-    "src/law/cli.py",
-    "src/law/draw/proxy.py",
-    "src/law/draw/routes.py",
-    "src/law/draw/storage.py",
-    "src/law/static/console.html",
-    "docs/adr/0037-draw-tab-whiteboard.md"
+    "PROGRESS.md",
+    "progress.json"
   ],
   "commands": [
-    "uv add websockets",
-    "law install --only law-venv",
-    "law install --only compose",
-    "law services restart api"
+    "headless Chromium load of the HTTPS board"
   ],
-  "next_step": "Owner: tldraw hobby key; then decide on pushing feature/draw-tab",
-  "timestamp": "2026-12-11T06:36:06+08:00"
+  "next_step": "Owner: iPad mic test; decide push/merge of feature/draw-tab",
+  "timestamp": "2026-12-11T07:32"
 }
