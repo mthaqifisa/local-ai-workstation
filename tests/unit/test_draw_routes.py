@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -14,6 +15,7 @@ import pytest
 
 from law import secrets
 from law.api import create_app
+from law.draw import licence
 from law.paths import LawPaths
 from law.queue.store import JobStore
 
@@ -89,9 +91,12 @@ async def test_page_config_gives_the_licence_key_only_when_set(client: httpx.Asy
     paths = LawPaths.from_env()
     assert (await client.get("/draw/config")).json() == {}
     assert (await client.get("/draw/settings")).json()["tldraw_license_key"] is False
-    secrets.write(paths.env_file, {"TLDRAW_LICENSE_KEY": "tldraw-test-key"})
-    assert (await client.get("/draw/config")).json() == {"licenseKey": "tldraw-test-key"}
-    assert (await client.get("/draw/settings")).json()["tldraw_license_key"] is True  # never the key itself
+    secrets.write(paths.env_file, {"TLDRAW_LICENSE_KEY": f"{fake_key('my-mac.local')} {fake_key('t.example.com')}"})
+    assert (await client.get("/draw/config")).json() == {
+        "licenseKeys": [fake_key("my-mac.local"), fake_key("t.example.com")]}
+    settings = (await client.get("/draw/settings")).json()
+    assert settings["tldraw_license_key"] is True  # never the keys themselves
+    assert settings["tldraw_license_hosts"] == ["my-mac.local", "t.example.com"]
 
 
 async def test_folder_change_check_create_and_move(client: httpx.AsyncClient) -> None:
@@ -145,16 +150,34 @@ async def test_lan_links_and_qr_code(client: httpx.AsyncClient, monkeypatch: pyt
     assert (await client.get("/console/config")).json()["board_port"] == 3020
 
 
-async def test_the_licence_key_is_saved_and_removed_from_the_secrets_file(client: httpx.AsyncClient) -> None:
+async def test_licence_keys_are_added_replaced_and_removed_in_the_secrets_file(client: httpx.AsyncClient) -> None:
     paths = LawPaths.from_env()
     secrets.write(paths.env_file, {"HF_TOKEN": "keep-me"})
-    assert (await client.put("/draw/settings/license", json={"key": " tldraw-abc "})).json() == {
-        "tldraw_license_key": True}
+    mac, tunnel, renewed = fake_key("*.my-mac.local"), fake_key("t.example.com"), fake_key("*.my-mac.local", 2)
+    assert (await client.put("/draw/settings/license", json={"key": f" {mac} "})).json() == {
+        "tldraw_license_key": True, "tldraw_license_hosts": ["*.my-mac.local"]}
+    await client.put("/draw/settings/license", json={"key": tunnel})  # a second address keeps the first key
+    await client.put("/draw/settings/license", json={"key": renewed})  # the same addresses: replaced
     values = secrets.read(paths.env_file)
-    assert values == {"HF_TOKEN": "keep-me", "TLDRAW_LICENSE_KEY": "tldraw-abc"}
+    assert values == {"HF_TOKEN": "keep-me", "TLDRAW_LICENSE_KEY": f"{tunnel} {renewed}"}
     assert paths.env_file.stat().st_mode & 0o777 == 0o600
+    bad = await client.put("/draw/settings/license", json={"key": "my password"})
+    assert bad.status_code == 422 and "not a tldraw licence key" in bad.json()["detail"]
     await client.put("/draw/settings/license", json={"key": ""})
     assert secrets.read(paths.env_file) == {"HF_TOKEN": "keep-me"}
+
+
+def test_licence_hosts_are_read_from_the_key_and_junk_gives_none() -> None:
+    assert licence.hosts(fake_key("A.Example.com", "b.example.com")) == ["a.example.com", "b.example.com"]
+    assert licence.hosts("tldraw-abc") == [] and licence.hosts("x/bm90IGpzb24=.sig") == []
+    assert licence.keys_of(" a, b  a\nc ") == ["a", "b", "c"]
+
+def fake_key(*hosts_or_serial: str | int) -> str:
+    """A key shaped like tldraw's (prefix/base64 JSON.signature) for the given hosts; not a real key."""
+    hosts = [h for h in hosts_or_serial if isinstance(h, str)]
+    serial = next((n for n in hosts_or_serial if isinstance(n, int)), 1)
+    data = base64.b64encode(json.dumps([f"id-{serial}", hosts, 73, "2027-12-11"]).encode()).decode()
+    return f"tldraw-2026/{data}.c2ln"
 
 
 # ---- the board AI ------------------------------------------------------------

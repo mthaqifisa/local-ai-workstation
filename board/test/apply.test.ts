@@ -182,6 +182,23 @@ describe('needsLicence', () => {
   })
 })
 
+describe('keyFor', () => {
+  // Shaped like tldraw keys (prefix/base64 JSON.signature); not real keys.
+  const fake = (...hosts: string[]): string => `tldraw-2026/${btoa(JSON.stringify(['id', hosts, 73, '2027-12-11']))}.c2ln`
+  it('picks the key issued for this address, the way tldraw matches hosts', async () => {
+    const { keyFor, licenceHosts } = await import('../src/client/base.js')
+    const mac = fake('*.my-mac.local')
+    const tunnel = fake('x-8100.asse.devtunnels.ms')
+    expect(licenceHosts(mac)).toEqual(['*.my-mac.local'])
+    expect(licenceHosts('tldraw-abc')).toEqual([])
+    expect(keyFor('my-mac.local', [tunnel, mac])).toBe(mac) // *.host also covers the bare host (www.)
+    expect(keyFor('ipad.my-mac.local', [mac])).toBe(mac)
+    expect(keyFor('x-8100.asse.devtunnels.ms', [mac, tunnel])).toBe(tunnel)
+    expect(keyFor('x-8100.asse.devtunnels.ms', [mac])).toBeUndefined() // the blank board the owner saw
+    expect(keyFor('notexample.com', [fake('*.example.com')])).toBeUndefined() // a look-alike name is not covered
+  })
+})
+
 describe('pictures', () => {
   const PNG = 'data:image/png;base64,iVBORw0KGgo='
   it('places a rendered picture, in a frame made earlier in the turn, and lets arrows use its ref', () => {

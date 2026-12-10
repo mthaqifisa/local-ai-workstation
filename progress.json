@@ -1,14 +1,25 @@
 {
   "stage": "F-draw-tab",
-  "task": "Draw tab: tldraw licence check",
+  "task": "Draw tab: per-address tldraw keys, voice retries, phone layout",
   "status": "done",
   "files_touched": [
-    "PROGRESS.md",
-    "progress.json"
+    "src/law/draw/licence.py",
+    "src/law/draw/routes.py",
+    "src/law/static/console.html",
+    "board/src/client/base.ts",
+    "board/src/client/App.tsx",
+    "board/src/client/voice.ts",
+    "board/src/client/aibar.css",
+    "tests/unit/test_draw_routes.py",
+    "board/test/apply.test.ts",
+    "docs/RUNBOOK.md"
   ],
   "commands": [
-    "headless Chromium load of the HTTPS board"
+    "pytest",
+    "vitest",
+    "law install --only compose",
+    "headless phone check"
   ],
-  "next_step": "Owner: iPad mic test; decide push/merge of feature/draw-tab",
-  "timestamp": "2026-12-11T07:32"
+  "next_step": "Owner: hobby key for the tunnel host; iPad mic test; push/merge decision",
+  "timestamp": "2026-12-11T07:40"
 }
