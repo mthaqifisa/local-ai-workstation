@@ -135,7 +135,8 @@ async def test_lan_links_and_qr_code(client: httpx.AsyncClient, monkeypatch: pyt
     board = await new_board(client)
     links = (await client.get(f"/draw/boards/{board['id']}/links")).json()
     assert links == {"http": f"http://my-mac.local:3020/b/{board['id']}",
-                     "https": f"https://my-mac.local:3021/b/{board['id']}"}
+                     "https": f"https://my-mac.local:3021/b/{board['id']}",
+                     "ca": "http://my-mac.local:3020/law/ca.crt"}
     qr = await client.get(f"/draw/boards/{board['id']}/qr.svg")
     assert qr.status_code == 200 and qr.headers["content-type"] == "image/svg+xml" and b"<svg" in qr.content
     assert (await client.get("/draw/boards/nope/qr.svg")).status_code == 404
@@ -361,3 +362,73 @@ async def test_deleting_a_board_keeps_its_file_or_moves_it_to_law_trash(
     assert (await client.delete(f"/draw/boards/{never_saved['id']}?file=trash")).json()["file_trashed"] is None
     assert (await client.delete(f"/draw/boards/{never_saved['id']}")).status_code == 404
     assert (await client.delete(f"/draw/boards/{kept['id']}?file=shred")).status_code in (404, 422)
+
+
+# ---- voice ----------------------------------------------------------------------------------------------------
+def tiny_wav() -> bytes:
+    import io
+    import wave
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x00" * 1600)
+    return buf.getvalue()
+
+
+async def test_push_to_talk_queues_a_transcription_of_a_wav_kept_only_in_law_tmp(
+        client: httpx.AsyncClient, sandbox: Path) -> None:
+    from law.queue.jobs import Status
+
+    board = await new_board(client)
+    assert (await client.post(f"/draw/boards/{board['id']}/listen", content=b"not audio")).status_code == 400
+    res = await client.post(f"/draw/boards/{board['id']}/listen", content=tiny_wav(),
+                            headers={"content-type": "audio/wav"})
+    assert res.status_code == 202
+    store = client._transport.app.state.store  # type: ignore[attr-defined]
+    job = await store.get(res.json()["job"])
+    assert job.kind == "stt" and job.source == "draw" and job.payload["delete_audio"] is True
+    assert Path(job.payload["audio"]).parent == sandbox / "LAW" / "cache" / "tmp"
+    assert (await client.get(f"/draw/voice/{job.id}")).json() == {"status": "queued", "error": None}
+    await store.finish(job, Status.DONE, result={"text": "add a login screen", "file": "x.txt"})
+    assert (await client.get(f"/draw/voice/{job.id}")).json()["text"] == "add a login screen"
+
+
+async def test_replies_are_spoken_and_only_law_outputs_are_served(client: httpx.AsyncClient, sandbox: Path) -> None:
+    from law.queue.jobs import Job, Status
+
+    board = await new_board(client)
+    assert (await client.post(f"/draw/boards/{board['id']}/speak", json={"text": ""})).status_code == 422
+    res = await client.post(f"/draw/boards/{board['id']}/speak", json={"text": "I added a login screen."})
+    store = client._transport.app.state.store  # type: ignore[attr-defined]
+    job = await store.get(res.json()["job"])
+    assert job.kind == "tts" and job.payload == {"text": "I added a login screen."}
+    wav = sandbox / "LAW" / "outputs" / "audio" / "reply.wav"
+    wav.parent.mkdir(parents=True, exist_ok=True)
+    wav.write_bytes(tiny_wav())
+    await store.finish(job, Status.DONE, result={"audio": str(wav)})
+    status = (await client.get(f"/draw/voice/{job.id}")).json()
+    assert status["audio"] == f"voice/{job.id}/audio"
+    audio = await client.get(f"/draw/voice/{job.id}/audio")
+    assert audio.status_code == 200 and audio.headers["content-type"] == "audio/wav" and audio.content[:4] == b"RIFF"
+
+    outside = sandbox / "secret.wav"
+    outside.write_bytes(tiny_wav())
+    other = await store.submit(Job(kind="tts", source="draw", payload={"text": "x"}))
+    await store.finish(other, Status.DONE, result={"audio": str(outside)})
+    assert (await client.get(f"/draw/voice/{other.id}/audio")).status_code == 404
+    not_draw = await store.submit(Job(kind="tts", source="cli", payload={"text": "x"}))
+    assert (await client.get(f"/draw/voice/{not_draw.id}")).status_code == 404
+
+
+async def test_the_ipad_can_download_the_board_ca_once_caddy_made_it(client: httpx.AsyncClient, sandbox: Path) -> None:
+    missing = await client.get("/draw/ca.crt")
+    assert missing.status_code == 404 and "law install --only services" in missing.json()["detail"]
+    root = sandbox / "LAW" / "data" / "caddy" / "pki" / "authorities" / "local" / "root.crt"
+    root.parent.mkdir(parents=True)
+    root.write_text("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
+    got = await client.get("/draw/ca.crt")
+    assert got.status_code == 200 and got.headers["content-type"] == "application/x-x509-ca-cert"
+    assert 'filename="LAW-board-CA.crt"' in got.headers["content-disposition"] and b"BEGIN CERTIFICATE" in got.content

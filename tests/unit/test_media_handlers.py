@@ -141,3 +141,15 @@ async def test_video_length_and_animation_input(run: Any) -> None:
     run.silent()
     with pytest.raises(Fatal, match="produced no file"):
         await run.call("video", {"prompt": "x"})
+
+
+async def test_a_board_recording_is_deleted_after_transcription_but_never_a_file_outside_law_tmp(run: Any) -> None:
+    run.rt.paths.tmp.mkdir(parents=True, exist_ok=True)
+    upload = run.rt.paths.tmp / "draw-voice-1.wav"
+    upload.write_text("wav")
+    assert (await run.call("stt", {"audio": str(upload), "delete_audio": True}))["text"] == "transcribed words"
+    assert not upload.exists()
+    mine = run.tmp / "owner-memo.wav"
+    mine.write_text("wav")
+    await run.call("stt", {"audio": str(mine), "delete_audio": True})
+    assert mine.exists()

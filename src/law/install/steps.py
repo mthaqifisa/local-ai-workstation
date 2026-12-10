@@ -492,9 +492,22 @@ class Services:
         return agents
 
     def caddyfile(self) -> str:
-        reg = self.c.reg
+        """oMLX's public port, and the drawing board over HTTPS for the iPad's mic (ADR-0037 §4).
+
+        The board's certificate comes from Caddy's own local CA, kept in ~/LAW/data/caddy; nothing is added to the
+        Mac's trust store (no sudo). The iPad trusts the CA once, from the Draw tab's download. auto_https only
+        skips redirects: certificates are still issued for the one https site.
+        """
+        reg, p = self.c.reg, self.c.paths
+        host = lan_hostname(self.c.sys)
         return (
-            "{\n\tadmin off\n\tauto_https off\n}\n\n"
+            f"{{\n\tadmin off\n\tauto_https disable_redirects\n\tskip_install_trust\n"
+            f"\tstorage file_system {p.data / 'caddy'}\n}}\n\n"
+            f"https://{host}:{reg.ports.board_tls} {{\n"
+            f"\tbind {reg.network.bind}\n"
+            "\ttls internal\n"
+            f"\treverse_proxy {reg.network.loopback}:{reg.ports.board}\n"
+            "}\n\n"
             f"http://:{reg.ports.llm_public} {{\n"
             f"\tbind {reg.network.bind}\n"
             f"\treverse_proxy {reg.network.loopback}:{reg.ports.llm_internal} {{\n"
@@ -517,13 +530,20 @@ class Services:
 
     def apply(self) -> None:
         cf = self.c.paths.config / "Caddyfile"
-        cf.write_text(self.caddyfile())
+        text = self.caddyfile()
+        caddy_changed = not cf.exists() or cf.read_text() != text
+        cf.write_text(text)
         worker = self.c.reg.services["worker"].label or "com.law6.worker"
+        caddy = self.c.reg.services["caddy"].label or "com.law6.caddy"
         for agent in self.agents():
             if agent.label == worker and self._defer_worker(agent):
                 continue
+            updated = launchd.needs_update(self.c.paths, agent, self.c.stamp)
             launchd.apply(self.c.paths, agent, self.c.stamp, self.c.sys)
             record_owned(self.c.paths, "launchd", agent.label)
+            # Caddy runs with its admin API off, so it reads the Caddyfile only at start: a new file needs a restart.
+            if agent.label == caddy and caddy_changed and not updated and self.c.sys.launchd_loaded(caddy):
+                self.c.sys.launchd_kickstart(caddy)
 
     def _defer_worker(self, agent: launchd.Agent) -> bool:
         """Never restart the worker in the middle of an agent step. With jobs running, a code-only change is

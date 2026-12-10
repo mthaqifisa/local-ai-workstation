@@ -142,7 +142,14 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         cmd = [_bin(rt, spec.tool), "--model", spec.model, "--audio", p["audio"],
                "--output-path", str(stem), "--format", fmt]
         await ctx.progress("transcribing")
-        await run_cmd(ctx, cmd, env={"HF_HOME": str(rt.paths.models / "hf")})
+        try:
+            await run_cmd(ctx, cmd, env={"HF_HOME": str(rt.paths.models / "hf")})
+        finally:
+            # A recording uploaded for this job only (the Draw tab's push-to-talk) is not kept. Only files in LAW's
+            # tmp folder are ever removed this way.
+            audio = Path(p["audio"])
+            if p.get("delete_audio") and audio.resolve().is_relative_to(rt.paths.tmp.resolve()):
+                audio.unlink(missing_ok=True)
         produced = sorted(stem.parent.glob(f"{stem.name}*"))
         if not produced:
             raise Fatal("transcription produced no file")

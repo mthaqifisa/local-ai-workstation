@@ -1,7 +1,7 @@
 {
   "stage": "F-draw-tab",
-  "task": "5b. law draw, board relay through the API port, delete boards",
-  "status": "done",
+  "task": "6. Voice (Whisper in, Kokoro out)",
+  "status": "built; iPad mic test pending",
   "files_touched": [
     "board/src/server/roomPort.ts",
     "board/src/server/rooms.ts",
@@ -23,6 +23,6 @@
     "law install --only compose",
     "law services restart api"
   ],
-  "next_step": "Step 6: voice (push-to-talk on the board: Whisper stt in, Kokoro tts out, local; mic works on localhost and on HTTPS pages with a tldraw key; Caddy HTTPS on ports.board_tls + CA download for the iPad)",
-  "timestamp": "2026-12-10T22:12:22+08:00"
+  "next_step": "Owner: tldraw hobby key for the .local HTTPS host (and the tunnel host) -> test push-to-talk on the iPad; then 6b (project from board), 7 docs, 8 QA",
+  "timestamp": "2026-12-10T22:19:10+08:00"
 }

@@ -183,8 +183,19 @@ def test_services_write_the_proxy_config_and_install_every_launchd_agent(sandbox
     caddy = (c.paths.config / "Caddyfile").read_text()
     assert f"http://:{c.reg.ports.llm_public}" in caddy and f"{c.reg.ports.llm_internal}" in caddy
     assert "admin off" in caddy and "flush_interval -1" in caddy  # streams pass through unbuffered
+    # the board over HTTPS for the iPad mic: Caddy's local CA, kept under ~/LAW, never in the Mac's trust store
+    assert f":{c.reg.ports.board_tls} {{" in caddy and "tls internal" in caddy and "skip_install_trust" in caddy
+    assert f"reverse_proxy {c.reg.network.loopback}:{c.reg.ports.board}" in caddy
+    assert f"storage file_system {c.paths.data / 'caddy'}" in caddy and "auto_https disable_redirects" in caddy
     assert all(launchd.plist_path(c.paths, label).exists() for label in labels)
     assert set(labels) <= sys.loaded and services.plan() == []
+    kicks = lambda: [x for x in sys.calls if x[:2] == ["launchctl", "kickstart"]]  # noqa: E731
+    assert kicks() == []  # first install: Caddy starts with the file
+    monkeypatch.setattr(steps, "lan_hostname", lambda _sys: "my-mac.local")  # the Mac was renamed
+    assert services.plan() == [f"write {c.paths.config / 'Caddyfile'}"]
+    services.apply()
+    assert len(kicks()) == 1 and kicks()[0][-1].endswith("com.law6.caddy")  # no admin API: restarted to read it
+    assert "https://my-mac.local:" in (c.paths.config / "Caddyfile").read_text() and services.plan() == []
     sys.loaded.discard(labels[0])  # an agent someone unloaded
     assert services.plan() == [f"load launchd agent {labels[0]}"]
     monkeypatch.setattr(steps, "wait_port", lambda port, seconds: port != c.reg.ports.law_api)

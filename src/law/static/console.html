@@ -245,7 +245,17 @@
       <div class="card" id="draw-ipad" hidden><h3>Open on the iPad</h3>
         <img class="qr" id="draw-qr" alt="QR code of this board's link">
         <div class="sub mono" id="draw-link" style="overflow-wrap:anywhere;text-align:center"></div>
-        <div class="sub" style="margin-top:8px">Scan with the iPad camera, or type the link in Safari. Both screens show the same board live.</div></div>
+        <div class="sub" style="margin-top:8px">Scan with the iPad camera, or type the link in Safari. Both screens show the same board live.</div>
+        <details style="margin-top:8px"><summary class="sub">Talk to the AI from the iPad (mic)</summary>
+          <div class="sub" style="margin-top:6px">Safari allows the mic only on a secure page, so the iPad needs the board's
+            HTTPS link: <span class="mono" id="draw-https" style="overflow-wrap:anywhere"></span>
+            <ol style="margin:6px 0;padding-left:18px">
+              <li>On the iPad, open <span class="mono" id="draw-ca-link"></span> in Safari and allow the download.</li>
+              <li>Settings → General → VPN &amp; Device Management → Caddy Local Authority → Install.</li>
+              <li>Settings → General → About → Certificate Trust Settings → turn on Caddy Local Authority.</li>
+              <li>tldraw shows the board on an HTTPS address only with your licence key for that address (below).
+                Without one, use the plain link above and talk from this Mac instead.</li>
+            </ol>The certificate comes from this Mac only and is used for nothing else.</div></details></div>
       <div class="card"><h3>Where boards are saved</h3>
         <select id="draw-preset" aria-label="Save location">
           <option value="law">LAW default</option><option value="downloads">Downloads</option>
@@ -791,7 +801,10 @@ function openBoard(id) {
   const url = `/draw-board/b/${id}`;
   if (frame.dataset.src !== url) { frame.src = url; frame.dataset.src = url; }
   $("#draw-open").href = url;
-  api(`/draw/boards/${id}/links`).then((l) => { $("#draw-link").textContent = l.http; $("#draw-qr").src = `/draw/boards/${id}/qr.svg`; });
+  api(`/draw/boards/${id}/links`).then((l) => {
+    $("#draw-link").textContent = l.http; $("#draw-qr").src = `/draw/boards/${id}/qr.svg`;
+    $("#draw-https").textContent = l.https; $("#draw-ca-link").textContent = l.ca;
+  });
   refreshDrawStatus();
 }
 async function refreshDrawStatus() {
