@@ -61,6 +61,11 @@ export function buildServer(opts: ServerOptions): { app: FastifyInstance; rooms:
     const result = await roomCall(boardId, reply, () => rooms.apply(boardId, body.actions as Action[], seen))
     return result === undefined ? reply : result
   })
+  app.post('/rooms/:boardId/drop', async (req, reply) => {
+    const { boardId } = req.params as { boardId: string }
+    if (!isBoardId(boardId)) return reply.code(404).send({ detail: 'no such board' })
+    return { dropped: await rooms.drop(boardId) }
+  })
   app.post('/rooms/:boardId/undo', async (req, reply) => {
     const { boardId } = req.params as { boardId: string }
     const result = await roomCall(boardId, reply, () => rooms.undo(boardId))

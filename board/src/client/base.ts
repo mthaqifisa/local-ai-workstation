@@ -36,3 +36,13 @@ export async function lawFetch(path: string, init: RequestInit = {}, opts: { tim
   }
   throw new Error(`LAW did not answer (${String(last)})`)
 }
+
+/**
+ * tldraw renders on an HTTPS page that is not this machine (a tunnel, port forward or the iPad's HTTPS address)
+ * only with a licence key for that address (ADR-0037 §2). Say so instead of leaving a blank page.
+ */
+export function needsLicence(loc: { protocol: string; hostname: string }, licenseKey: string | undefined): boolean {
+  const host = loc.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  const loopback = host === 'localhost' || host === '::1' || /^127(?:\.\d{1,3}){3}$/.test(host)
+  return loc.protocol === 'https:' && !loopback && !licenseKey
+}

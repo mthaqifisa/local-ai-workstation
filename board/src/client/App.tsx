@@ -4,7 +4,7 @@ import { Tldraw, type Editor } from 'tldraw'
 import { getAssetUrlsByImport } from '@tldraw/assets/imports.vite'
 import { AiBar } from './AiBar'
 import { inlineAssets, localBookmark } from './assets'
-import { lawFetch, pageBase } from './base'
+import { lawFetch, needsLicence, pageBase } from './base'
 
 // Fonts, icons and translations are bundled and served by law-board: the editor never loads them from a CDN.
 const assetUrls = getAssetUrlsByImport()
@@ -45,6 +45,22 @@ function Board({ boardId, licenseKey }: { boardId: string; licenseKey: string | 
   )
 }
 
+function LicenceNote() {
+  const plain = `http://<this Mac's name>.local:3020${location.pathname.replace(/^.*(\/b\/[^/]+)\/?$/, '$1')}`
+  return (
+    <div style={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', background: '#f6f6f6',
+      font: '15px/1.5 system-ui, sans-serif', color: '#222', zIndex: 1000 }}>
+      <div style={{ maxWidth: 520, padding: 24 }}>
+        <b>This board needs a tldraw licence key at this address.</b>
+        <p>tldraw shows its editor on an HTTPS address that is not this computer (a tunnel, a port forward, the
+          iPad's HTTPS link) only with a licence key for that address. LAW ships no key.</p>
+        <p>Either get a free hobby key at tldraw.dev for this address and paste it in the LAW Console under
+          Draw → tldraw licence, or open the board over plain HTTP on your network: <code>{plain}</code></p>
+      </div>
+    </div>
+  )
+}
+
 export function App() {
   const boardId = boardIdFromPath(location.pathname)
   const [config, setConfig] = useState<PageConfig | null>(null)
@@ -55,5 +71,6 @@ export function App() {
     return <p style={{ font: '16px system-ui', padding: 24 }}>Open a board from the LAW Console's Draw tab.</p>
   }
   if (!config) return null
+  if (needsLicence(location, config.licenseKey)) return <LicenceNote />
   return <Board boardId={boardId} licenseKey={config.licenseKey} />
 }
