@@ -214,7 +214,7 @@ def test_compose_pulls_missing_images_one_by_one_with_retries_then_starts(sandbo
     sys = Docker({("docker-compose", "-f"): Result(0, ""), ("docker", "image", "inspect", "searxng:1"): Result(0, ""),
                   ("docker", "image", "inspect"): Result(1, "")})
     sys.answers = {**{("docker-compose", "-f", str(REPO / "compose.yaml"), "config", "--images"):
-                      Result(0, "openwebui:1\nsearxng:1\nhomepage:1\n")}, **sys.answers}
+                      Result(0, "openwebui:1\nsearxng:1\nhomepage:1\nlaw6-board:local\n")}, **sys.answers}
     c = _ctx(sandbox, sys)
     c.paths.config.mkdir(parents=True, exist_ok=True)
     compose = steps.Compose(c)
@@ -222,7 +222,7 @@ def test_compose_pulls_missing_images_one_by_one_with_retries_then_starts(sandbo
     assert "docker compose up -d" in planned and any(p.startswith("write homepage/") for p in planned)
     compose.apply()
     assert pulls == {"openwebui:1": 2, "homepage:1": 2}  # searxng:1 was already there; each retried once
-    assert any(cmd[-3:] == ["up", "-d", "--remove-orphans"] for cmd in sys.calls)
+    assert any(cmd[-4:] == ["up", "-d", "--build", "--remove-orphans"] for cmd in sys.calls)
     assert (c.paths.state / "compose.stamp").exists()
     assert (c.paths.config / "homepage" / "services.yaml").is_file()
 
@@ -238,3 +238,39 @@ def test_compose_pulls_missing_images_one_by_one_with_retries_then_starts(sandbo
     b_ctx.paths.config.mkdir(parents=True, exist_ok=True)
     with pytest.raises(RuntimeError, match="bad yaml"):
         steps.Compose(b_ctx).apply()
+
+
+def test_compose_runs_the_draw_board_and_rebuilds_it_when_its_sources_change(sandbox: Path) -> None:
+    c = _ctx(sandbox, ScriptedSys({("docker-compose", "-f"): Result(0, "")}))
+    compose = steps.Compose(c)
+    env = compose.env()
+    assert env["BOARD_PORT"] == str(c.reg.ports.board) and env["LAW_API_PORT"] == str(c.reg.ports.law_api)
+    assert "law-board" in steps.COMPOSE_SERVICES
+    tile = compose.homepage_files()["services.yaml"]
+    assert "Draw (whiteboard)" in tile and f":{c.reg.ports.board}/healthz" in tile and "/console#draw" in tile
+
+    src = sandbox / "board"
+    (src / "src").mkdir(parents=True)
+    (src / "src" / "a.ts").write_text("one")
+    (src / "node_modules" / "x").mkdir(parents=True)
+    (src / "node_modules" / "x" / "i.js").write_text("ignored")
+    first = steps.tree_digest(src)
+    (src / "node_modules" / "x" / "i.js").write_text("changed but ignored")
+    (src / "dist").mkdir()
+    (src / "dist" / "out.js").write_text("build output")
+    assert steps.tree_digest(src) == first
+    (src / "src" / "a.ts").write_text("two")
+    assert steps.tree_digest(src) != first
+    assert steps.tree_digest(sandbox / "missing") == ""
+
+
+def test_compose_yaml_builds_law_board_from_the_repo() -> None:
+    import yaml
+
+    svc = yaml.safe_load((REPO / "compose.yaml").read_text())["services"]["law-board"]
+    assert svc["build"] == "./board" and svc["image"].startswith(steps.LOCAL_IMAGE_PREFIX)
+    assert svc["ports"] == ["0.0.0.0:${BOARD_PORT:-3020}:3020"]  # LAN, no login (ADR-0006)
+    dockerfile = (REPO / "board" / "Dockerfile").read_text()
+    froms = [line for line in dockerfile.splitlines() if line.startswith("FROM ")]
+    assert froms and all("@sha256:" in line for line in froms)  # base image pinned by digest
+    assert (REPO / "board" / "package-lock.json").is_file()

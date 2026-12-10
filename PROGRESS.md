@@ -413,7 +413,7 @@ Owner's Telegram chat 10-23/24: a BCG-level PDF report request ran 24 + 31 min i
 
 ### Draw tab: AI co-drawing whiteboard (owner brief 2026-12-10; brief kept outside the repo; branch feature/draw-tab)
 - [x] 1. ADR-0037 (tldraw vs Excalidraw, hobby licence, cloud AI exception, HTTPS for the iPad mic, P5 deviation)
-- [ ] 2. law-board container + registry port + compose + Homepage tile + law doctor
+- [x] 2. law-board container + registry port + compose + Homepage tile + law doctor
 - [ ] 3. Board storage + autosave in the LAW API
 - [ ] 4. Draw tab in the Console (hidden from the public Console)
 - [ ] 5. Board agent job + provider adapters
@@ -421,3 +421,4 @@ Owner's Telegram chat 10-23/24: a BCG-level PDF report request ran 24 + 31 min i
 - [ ] 7. Docs (README, ARCHITECTURE, RUNBOOK)
 - [ ] 8. Black-box QA (ADR-0018)
 - 2026-12-10 Owner approved the plan: code in law.draw and /draw/* routes ("board" is the project ticket board), ADR-0037 (0035/0036 taken), default board AI Qwen4 35B-A3B (vision, usually loaded, shares its slot), AI acts only when asked and skips a shape the owner changed since its snapshot, iPad mic over Caddy HTTPS. ADR-0037 written from tldraw.dev's licence pages (read 2026-12-10): on an HTTPS LAN page the editor renders only with a valid key, so the iPad mic needs the owner's hobby key; without one, voice comes from the MacBook tab.
+- 2026-12-10 Step 2: law-board image (board/: tldraw 5.7.0 editor + @tldraw/sync-core rooms on Fastify, from tldraw's simple-server example; node:24-alpine pinned by digest, npm lockfile). Rooms load and save through the LAW API (/draw/boards/<id>/file), at most one save a second plus a final one when the last client leaves or on SIGTERM; the page's /law/* calls are forwarded to the API's /draw/*; fonts/icons bundled (no CDN), images inline as data URLs, bookmarks not unfurled. Registry ports.board 3020 / board_tls 3021, compose service law-board (up --build, rebuilt when board/ sources change), Homepage tile, law doctor row. Tests: 16 vitest, 962 pytest; ruff, mypy --strict clean. Live: law install --only compose -> container healthy on :3020, re-run 0 changes, doctor all healthy.

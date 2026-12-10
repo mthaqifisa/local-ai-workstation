@@ -51,6 +51,8 @@ class Ports(_Strict):
     searxng: int
     comfyui: int
     valkey: int
+    board: int       # Draw tab: tldraw editor + sync rooms (law-board container, ADR-0037)
+    board_tls: int   # the same board over HTTPS (Caddy, internal CA): Safari gives the mic only to secure pages
 
     @model_validator(mode="after")
     def _unique(self) -> Ports:

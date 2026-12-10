@@ -1,0 +1,39 @@
+{
+  "name": "law-board",
+  "description": "LAW Draw tab: tldraw editor and self-hosted @tldraw/sync room server (ADR-0037).",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.server.json && vite build",
+    "start": "node dist/server/server.js",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/static": "8.3.0",
+    "@fastify/websocket": "11.3.8",
+    "@tldraw/assets": "5.7.0",
+    "@tldraw/sync": "5.7.0",
+    "@tldraw/sync-core": "5.7.0",
+    "fastify": "5.12.8",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tldraw": "5.7.0",
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.2",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

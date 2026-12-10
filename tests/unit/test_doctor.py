@@ -28,7 +28,7 @@ def mac(sandbox: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     state: dict[str, Any] = {"down": set(), "versions": {"opencode": reg.pins.opencode, "omlx": reg.pins.omlx},
                              "queue": {"queued": 1, "running": 0}}
     port_names = {getattr(reg.ports, n): n for n in ("valkey", "llm_internal", "llm_public", "law_api", "open_webui",
-                                                      "searxng", "homepage", "portainer", "comfyui")}
+                                                      "searxng", "homepage", "portainer", "comfyui", "board")}
     monkeypatch.setattr(doctor, "_port_up", lambda port, host="127.0.0.1": port_names.get(port) not in state["down"])
     monkeypatch.setattr(doctor, "_automation_ok", lambda: False)
     monkeypatch.setattr(doctor, "_screen_ok", lambda p: True)
@@ -55,6 +55,7 @@ def test_a_healthy_mac(mac: Any) -> None:
     ok, out = mac.run()
     assert ok and "all healthy" in out and "2 allowed id(s)" in out and "queued=1 running=0" in out
     assert "http://192.168.1.20:" in out and "not granted" in out  # Automation off only informs
+    assert "Draw board" in out and f"http://192.168.1.20:{mac.reg.ports.board}" in out
 
 
 def test_optional_services_may_be_down(mac: Any) -> None:
@@ -64,6 +65,7 @@ def test_optional_services_may_be_down(mac: Any) -> None:
 
 @pytest.mark.parametrize("break_it,shown", [
     (lambda m: m.state["down"].add("llm_internal"), "down"),
+    (lambda m: m.state["down"].add("board"), "down"),
     (lambda m: m.state["versions"].update(omlx="0.0.1"), "mismatch"),
     (lambda m: m.state.update(queue=None), "unreachable"),
     (lambda m: next(iter((m.paths.llm_models).glob("*/.law-complete"))).unlink(), "missing"),

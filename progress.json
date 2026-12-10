@@ -1,15 +1,22 @@
 {
   "stage": "F-draw-tab",
-  "task": "1. ADR-0037",
+  "task": "2. law-board container",
   "status": "done",
   "files_touched": [
-    "docs/adr/0037-draw-tab-whiteboard.md",
-    "PROGRESS.md",
-    "progress.json"
+    "board/",
+    "compose.yaml",
+    "settings/registry.yaml",
+    "src/law/registry.py",
+    "src/law/install/steps.py",
+    "src/law/doctor.py",
+    "tests/unit/test_install_steps.py",
+    "tests/unit/test_doctor.py"
   ],
   "commands": [
-    "git checkout -b feature/draw-tab"
+    "npm run build && npx vitest run (board/)",
+    "pytest tests/unit",
+    "law install --only compose"
   ],
-  "next_step": "Step 2: law-board container (board/ Node app, compose, registry ports.board, Homepage tile, doctor)",
-  "timestamp": "2026-12-10T19:55:15+08:00"
+  "next_step": "Step 3: law.draw storage + autosave (/draw/boards routes, atomic .tldr writes, folder setting in ~/LAW/state/draw.json)",
+  "timestamp": "2026-12-10T20:03:00+08:00"
 }

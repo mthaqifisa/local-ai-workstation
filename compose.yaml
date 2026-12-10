@@ -60,6 +60,17 @@ services:
       - ${LAW_HOME}/docker/portainer:/data
     secrets: [portainer_admin]
 
+  # Draw tab (ADR-0037): tldraw editor + @tldraw/sync rooms, built from ./board (base image pinned by digest in its
+  # Dockerfile, npm packages by package-lock.json). Board files are written by the native LAW API, not here.
+  law-board:
+    build: ./board
+    image: law6-board:local
+    restart: unless-stopped
+    stop_grace_period: 15s  # rooms save their last change on SIGTERM
+    ports: ["0.0.0.0:${BOARD_PORT:-3020}:3020"]
+    environment:
+      LAW_API: http://host.lima.internal:${LAW_API_PORT:-8100}
+
 secrets:
   portainer_admin:
     environment: PORTAINER_ADMIN_PASSWORD
