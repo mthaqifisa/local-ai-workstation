@@ -1,21 +1,15 @@
 {
-  "stage": "E-enhance-v6.1",
-  "task": "/stopall and /resume; Tony stops for real",
+  "stage": "F-draw-tab",
+  "task": "1. ADR-0037",
   "status": "done",
-  "next_step": "HabitSpend stopped by the owner; /resume continues it (needs a healthy simulator: Mac restart recommended)",
-  "timestamp": "2026-12-08T12:26:43+08:00",
   "files_touched": [
-    "src/law/telegram_bot.py",
-    "settings/roles.yaml",
-    "tests/unit/test_telegram_commands.py",
-    "docs/index.html",
+    "docs/adr/0037-draw-tab-whiteboard.md",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "pytest -q tests",
-    "law services restart worker|api|telegram",
-    "Tony: /cancel f7ff01ab1a24",
-    "Tony: /stopall"
-  ]
+    "git checkout -b feature/draw-tab"
+  ],
+  "next_step": "Step 2: law-board container (board/ Node app, compose, registry ports.board, Homepage tile, doctor)",
+  "timestamp": "2026-12-10T19:55:15+08:00"
 }
