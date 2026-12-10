@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import functools
+import io
 import json
+import subprocess
 from typing import Any
 
+import segno
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from law import secrets
+from law import registry, secrets
 from law.draw import storage
 from law.draw.autosave import Coalescer
 from law.paths import LawPaths, display
@@ -22,6 +26,28 @@ class NewBoard(BaseModel):
 class BoardPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     dismiss_warning: bool = False
+
+
+class LicenceKey(BaseModel):
+    key: str | None = Field(default=None, max_length=4096)  # None or empty: remove the key
+
+
+@functools.cache
+def lan_host() -> str:
+    """This Mac's Bonjour name (<name>.local), so a link works from the iPad; 'localhost' if macOS has none."""
+    try:
+        out = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=5,
+                             check=False).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        out = ""
+    return f"{out}.local" if out else "localhost"
+
+
+def board_links(paths: LawPaths, board_id: str) -> dict[str, str]:
+    """The board's address on the LAN: plain HTTP, and HTTPS (needed for the iPad mic, ADR-0037)."""
+    ports = registry.load(paths.registry_file).ports
+    host = lan_host()
+    return {"http": f"http://{host}:{ports.board}/b/{board_id}", "https": f"https://{host}:{ports.board_tls}/b/{board_id}"}
 
 
 class FolderChoice(BaseModel):
@@ -83,6 +109,20 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         board = store.forget(board_id)
         return {"forgotten": board.id, "file_kept": display(board.path, paths.user_home)}
 
+    @router.get("/boards/{board_id}/links")
+    def links(board_id: str) -> dict[str, str]:
+        _board(board_id)
+        return board_links(paths, board_id)
+
+    @router.get("/boards/{board_id}/qr.svg")
+    def qr(board_id: str, secure: bool = False) -> Response:
+        """A QR code of the board's LAN link, drawn here (no web service sees the address)."""
+        _board(board_id)
+        url = board_links(paths, board_id)["https" if secure else "http"]
+        out = io.BytesIO()
+        segno.make(url, error="m").save(out, kind="svg", scale=5, border=2, dark="#000", light="#fff")
+        return Response(out.getvalue(), media_type="image/svg+xml")
+
     @router.get("/boards/{board_id}/file")
     async def read_file(board_id: str) -> Response:
         """The board's `.tldr` for the board server; 204 for a board never saved."""
@@ -115,9 +155,24 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         folder = store.folder()
         presets = {p: display(storage.preset_folder(paths, p), paths.user_home)
                    for p in storage.PRESETS if p != "custom"}
+        ports = registry.load(paths.registry_file).ports
         return {"folder": display(folder, paths.user_home), "preset": storage.preset_of(paths, folder),
-                "presets": presets,
+                "presets": presets, "lan_host": lan_host(), "board_port": ports.board,
+                "board_tls_port": ports.board_tls,
                 "tldraw_license_key": bool(secrets.read(paths.env_file).get("TLDRAW_LICENSE_KEY"))}
+
+    @router.put("/settings/license")
+    def set_licence(body: LicenceKey) -> dict[str, bool]:
+        """The owner's own tldraw licence key (LAW ships none, ADR-0037). Stored only in ~/LAW/state/.env; the board
+        page reads it at load, so no restart is needed."""
+        key = (body.key or "").strip()
+        values = secrets.read(paths.env_file)
+        if key:
+            values["TLDRAW_LICENSE_KEY"] = key
+        else:
+            values.pop("TLDRAW_LICENSE_KEY", None)
+        secrets.write(paths.env_file, values)
+        return {"tldraw_license_key": bool(key)}
 
     @router.post("/settings/folder/check")
     def check_folder(body: FolderChoice) -> dict[str, Any]:

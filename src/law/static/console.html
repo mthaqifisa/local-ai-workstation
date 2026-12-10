@@ -151,6 +151,26 @@
   @media (prefers-reduced-motion: no-preference) { .ask.new { animation: ask-in .35s ease-out both; } }
   @keyframes ask-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
   html[data-readonly] :is(#asks, #asks-bell) { display: none !important; }
+  /* Draw tab (ADR-0037): never on the read-only public Console, which has no /draw routes either. */
+  html[data-readonly] :is(nav button[data-tab="draw"], section#draw) { display: none !important; }
+  main:has(#draw.active) { max-width: none; }  /* the canvas gets the whole window width */
+  #draw.active { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
+  #draw .draw-main { display: flex; flex-direction: column; min-width: 0; }
+  #draw-frame { width: 100%; height: calc(100vh - 190px); min-height: 480px; border: 1px solid var(--line);
+                border-radius: var(--radius); background: #fff; }
+  #draw .draw-side { display: grid; gap: 16px; align-content: start; }
+  #draw .draw-side .card h3 { margin-bottom: 10px; }
+  .board-list { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+  .board-list button { text-align: left; width: 100%; }
+  .board-list button.active { border-color: var(--accent); }
+  .saved { font-size: 12.5px; color: var(--muted); }
+  .saved.bad { color: var(--bad); font-weight: 600; }
+  .warnline { background: color-mix(in srgb, var(--warn) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+              color: var(--text); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; display: flex; gap: 10px; align-items: center; }
+  .qr { display: block; width: 168px; height: 168px; margin: 6px auto; background: #fff; border-radius: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input { flex: 1; }
+  @media (max-width: 980px) { #draw.active { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -163,6 +183,7 @@
     <button data-tab="overview" class="active">Overview</button>
     <button data-tab="agents">Agents</button>
     <button data-tab="projects">Projects</button>
+    <button data-tab="draw">Draw</button>
     <button data-tab="services">Services</button>
     <button data-tab="jobs">Jobs</button>
     <button data-tab="storage">Storage</button>
@@ -204,6 +225,40 @@
     <div class="sub" id="proj-line" style="margin:-6px 0 14px"></div>
     <div id="proj-notes"></div>
     <div class="board" id="board"><div class="card empty" style="grid-column:1/-1">Loading…</div></div>
+  </section>
+
+  <section id="draw">
+    <div class="draw-main">
+      <div class="toolbar" style="flex-wrap:wrap"><h2 id="draw-title">Draw</h2>
+        <span class="saved" id="draw-saved" role="status" aria-live="polite"></span><span class="spacer"></span>
+        <a class="btn" id="draw-open" target="_blank" rel="noopener" style="text-decoration:none" hidden>Open in a new tab ↗</a></div>
+      <div id="draw-warn"></div>
+      <div id="draw-empty" class="card empty">Create a board, or pick one on the right.</div>
+      <iframe id="draw-frame" title="Board" allow="microphone; clipboard-read; clipboard-write" hidden></iframe>
+    </div>
+    <div class="draw-side">
+      <div class="card"><h3>Boards</h3>
+        <div class="row"><input id="draw-name" placeholder="New board name" maxlength="200" aria-label="New board name">
+          <button class="btn primary" id="draw-new">New</button></div>
+        <div class="board-list" id="draw-list" style="margin-top:10px"></div></div>
+      <div class="card" id="draw-ipad" hidden><h3>Open on the iPad</h3>
+        <img class="qr" id="draw-qr" alt="QR code of this board's link">
+        <div class="sub mono" id="draw-link" style="overflow-wrap:anywhere;text-align:center"></div>
+        <div class="sub" style="margin-top:8px">Scan with the iPad camera, or type the link in Safari. Both screens show the same board live.</div></div>
+      <div class="card"><h3>Where boards are saved</h3>
+        <select id="draw-preset" aria-label="Save location">
+          <option value="law">LAW default</option><option value="downloads">Downloads</option>
+          <option value="icloud">iCloud Drive</option><option value="custom">Another folder…</option></select>
+        <input id="draw-path" placeholder="~/Documents/Boards" style="margin-top:8px" hidden aria-label="Folder">
+        <div class="sub" id="draw-folder" style="margin-top:8px"></div>
+        <div class="toolbar" style="margin:10px 0 0"><span class="spacer"></span><button class="btn" id="draw-folder-set">Use this folder</button></div>
+        <div class="sub">Boards are standard .tldr files (open on tldraw.com too). Every change saves itself within a second.</div></div>
+      <div class="card"><h3>tldraw licence</h3>
+        <div class="sub" id="draw-lic-state"></div>
+        <div class="row" style="margin-top:8px"><input id="draw-lic" type="password" autocomplete="off" placeholder="tldraw-…" aria-label="tldraw licence key">
+          <button class="btn" id="draw-lic-save">Save</button></div>
+        <div class="sub" style="margin-top:8px">Optional: your own free hobby key from tldraw.dev (LAW ships none). Stored only in ~/LAW/state/.env.</div></div>
+    </div>
   </section>
 
   <section id="services">
@@ -273,6 +328,9 @@
     <h4>Logs</h4><div class="filters" id="d-filters"></div><ul class="logs" id="d-logs" style="margin-top:8px"></ul>
   </div>
 </aside>
+<div class="modal" id="choice-modal" role="dialog" aria-modal="true" aria-labelledby="choice-title"><div class="card">
+  <h3 id="choice-title"></h3><p id="choice-text"></p>
+  <div class="toolbar" style="margin-top:16px;flex-wrap:wrap" id="choice-buttons"></div></div></div>
 <div class="modal" id="del-modal"><div class="card"><h3>Delete project</h3>
   <p id="del-text"></p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="del-code" style="width:auto">
@@ -319,7 +377,26 @@ document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
   if (b.dataset.tab === "projects") loadProjects();
   if (b.dataset.tab === "services") loadServices();
   if (b.dataset.tab === "storage") loadStorage();
+  if (b.dataset.tab === "draw") loadDraw();
+  history.replaceState(null, "", "#" + b.dataset.tab);
 });
+// A link such as /console#draw (the Homepage tile) opens that tab.
+window.addEventListener("load", () => {
+  const tab = document.querySelector(`nav button[data-tab="${CSS.escape(location.hash.slice(1))}"]`);
+  if (tab && getComputedStyle(tab).display !== "none") tab.click();
+});
+// In-page choice (never the browser's confirm(), which blocks the page): resolves to the chosen value or null.
+function askChoice(title, text, buttons) {
+  return new Promise((resolve) => {
+    $("#choice-title").textContent = title; $("#choice-text").textContent = text;
+    $("#choice-buttons").innerHTML = '<span class="spacer"></span>' + buttons.map((b, i) =>
+      `<button class="btn ${b.primary ? "primary" : ""}" data-choice="${i}">${esc(b.label)}</button>`).join("");
+    const done = (v) => { $("#choice-modal").classList.remove("show"); resolve(v); };
+    $("#choice-buttons").querySelectorAll("[data-choice]").forEach((x) => x.onclick = () => done(buttons[+x.dataset.choice].value));
+    $("#choice-modal").onclick = (e) => { if (e.target.id === "choice-modal") done(null); };
+    $("#choice-modal").classList.add("show");
+  });
+}
 
 // ---- overview ----
 async function refreshSystem() {
@@ -605,6 +682,95 @@ async function loadStorage() {
 $("#r-save").onclick = async () => {
   const body = Object.fromEntries(RKEYS.map((k) => [k, parseInt($("#r-" + k).value, 10)]));
   try { await api("/settings/storage", {method: "PUT", body: JSON.stringify(body)}); toast("Saved"); }
+  catch (e) { toast("Not saved: " + e.message); }
+};
+
+// ---- draw (ADR-0037) ----
+let drawBoard = localStorage.getItem("law.draw.board"), drawCfg = null;
+const hhmmss = (t) => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false});
+async function loadDraw() {
+  drawCfg = drawCfg || await api("/console/config");
+  const [list, settings] = await Promise.all([api("/draw/boards"), api("/draw/settings")]);
+  if (!list.boards.some((b) => b.id === drawBoard)) drawBoard = list.boards[0]?.id || null;
+  renderDrawList(list.boards);
+  showFolder(settings);
+  $("#draw-lic-state").textContent = settings.tldraw_license_key ? "Your key is saved (watermark kept under a hobby licence)."
+    : "No key: fine on this Mac and plain-HTTP LAN links; the HTTPS link for the iPad mic needs one.";
+  openBoard(drawBoard);
+}
+function renderDrawList(boards) {
+  $("#draw-list").innerHTML = boards.length ? boards.map((b) =>
+    `<button class="btn ${b.id === drawBoard ? "active" : ""}" data-board="${esc(b.id)}"><b>${esc(b.name)}</b>
+      <div class="sub">${b.last_saved ? "saved " + ago(b.last_saved) + " ago" : "not saved yet"} · ${esc(b.folder)}</div></button>`).join("")
+    : '<div class="sub">No boards yet.</div>';
+  $("#draw-list").querySelectorAll("[data-board]").forEach((x) => x.onclick = () => { openBoard(x.dataset.board); loadDraw(); });
+}
+function openBoard(id) {
+  drawBoard = id;
+  if (id) localStorage.setItem("law.draw.board", id); else localStorage.removeItem("law.draw.board");
+  const frame = $("#draw-frame");
+  $("#draw-empty").hidden = !!id; frame.hidden = !id; $("#draw-open").hidden = !id; $("#draw-ipad").hidden = !id;
+  if (!id) { $("#draw-title").textContent = "Draw"; $("#draw-saved").textContent = ""; $("#draw-warn").innerHTML = ""; return; }
+  const url = `${location.protocol}//${location.hostname}:${drawCfg.board_port}/b/${id}`;
+  if (frame.dataset.src !== url) { frame.src = url; frame.dataset.src = url; }
+  $("#draw-open").href = url;
+  api(`/draw/boards/${id}/links`).then((l) => { $("#draw-link").textContent = l.http; $("#draw-qr").src = `/draw/boards/${id}/qr.svg`; });
+  refreshDrawStatus();
+}
+async function refreshDrawStatus() {
+  if (!drawBoard) return;
+  let b;
+  try { b = await api(`/draw/boards/${drawBoard}`); } catch { return; }
+  $("#draw-title").textContent = b.name;
+  const saved = $("#draw-saved");
+  saved.classList.toggle("bad", !!b.save_error);
+  saved.textContent = b.save_error ? "Not saved: " + b.save_error : b.last_saved ? "Saved " + hhmmss(b.last_saved) : "Not saved yet";
+  patch($("#draw-warn"), b.outside_change ? `<div class="warnline"><span style="flex:1">⚠ ${esc(b.outside_change)}</span>
+    <button class="btn" id="draw-dismiss">OK</button></div>` : "");
+  const dismiss = $("#draw-dismiss");
+  if (dismiss) dismiss.onclick = async () => { await api(`/draw/boards/${drawBoard}`, {method: "PATCH", body: JSON.stringify({dismiss_warning: true})}); refreshDrawStatus(); };
+}
+setInterval(() => { if ($("#draw").classList.contains("active") && !document.hidden) refreshDrawStatus(); }, 1000);
+function showFolder(settings) {
+  $("#draw-preset").value = settings.preset;
+  $("#draw-path").hidden = settings.preset !== "custom";
+  if (settings.preset === "custom") $("#draw-path").value = settings.folder;
+  $("#draw-folder").textContent = "Now: " + settings.folder;
+}
+$("#draw-preset").onchange = () => { $("#draw-path").hidden = $("#draw-preset").value !== "custom"; };
+$("#draw-new").onclick = async () => {
+  const name = $("#draw-name").value.trim();
+  if (!name) { $("#draw-name").focus(); return; }
+  try { const b = await api("/draw/boards", {method: "POST", body: JSON.stringify({name})}); $("#draw-name").value = ""; drawBoard = b.id; loadDraw(); }
+  catch (e) { toast("Not created: " + e.message); }
+};
+$("#draw-name").onkeydown = (e) => { if (e.key === "Enter") $("#draw-new").click(); };
+$("#draw-folder-set").onclick = async () => {
+  const choice = {preset: $("#draw-preset").value, path: $("#draw-path").value || null};
+  let check;
+  try { check = await api("/draw/settings/folder/check", {method: "POST", body: JSON.stringify(choice)}); }
+  catch (e) { toast("Folder not usable: " + e.message); return; }
+  if (!check.exists) {
+    const go = await askChoice("Create the folder?", `${check.folder} does not exist yet.`,
+      [{label: "Cancel", value: null}, {label: "Create it", value: true, primary: true}]);
+    if (!go) return;
+    choice.create = true;
+  } else if (!check.writable) { toast(`LAW cannot write to ${check.folder}`); return; }
+  if (check.boards_to_move) {
+    const move = await askChoice("Existing boards", `Move your ${check.boards_to_move} existing board(s) to ${check.folder}, or keep them where they are and save only new boards there?`,
+      [{label: "Cancel", value: null}, {label: "Keep them", value: "keep"}, {label: "Move them", value: "move", primary: true}]);
+    if (!move) return;
+    choice.move = move === "move";
+  }
+  try {
+    const r = await api("/draw/settings/folder", {method: "PUT", body: JSON.stringify(choice)});
+    toast(`New boards go to ${r.folder}` + (r.moved.length ? ` · moved ${r.moved.length}` : "") + (r.failed.length ? ` · not moved: ${r.failed.join("; ")}` : ""));
+  } catch (e) { toast("Not changed: " + e.message); }
+  loadDraw();
+};
+$("#draw-lic-save").onclick = async () => {
+  try { const r = await api("/draw/settings/license", {method: "PUT", body: JSON.stringify({key: $("#draw-lic").value})});
+        $("#draw-lic").value = ""; toast(r.tldraw_license_key ? "Key saved; reload the board to use it" : "Key removed"); loadDraw(); }
   catch (e) { toast("Not saved: " + e.message); }
 };
 
