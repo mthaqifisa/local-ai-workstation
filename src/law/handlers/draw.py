@@ -133,4 +133,22 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                          "offer_local": True, "provider": provider, "cloud_calls": boards.get(board_id).cloud_calls})
         return Done({**checked.model_dump(), "provider": provider, "cloud_calls": boards.get(board_id).cloud_calls})
 
-    return {"draw_turn": draw_turn}
+    async def draw_brief(ctx: Context) -> Outcome:
+        """The project brief drafted from a board, always by the local AI (the owner edits it before anything runs)."""
+        p = ctx.job.payload
+        try:
+            Boards(rt.paths).get(str(p.get("board", "")))
+        except KeyError as exc:
+            raise Fatal(str(exc)) from exc
+        shapes = [agent.Shape.model_validate(s) for s in p.get("shapes", [])]
+        history = [agent.Said.model_validate(h) for h in p.get("history", [])]
+        image = await asyncio.to_thread(_read_image, p.get("image"))
+        model = ctx.job.resource.removeprefix("llm:") or rt.model_id(DRAW_ROLE)
+        await ctx.progress("📝 drafting the project brief on this Mac")
+        try:
+            text = await agent.brief(local_ask(rt, model), shapes, history, str(p.get("words", "")), image)
+        except ValueError as exc:
+            raise Fatal(f"the local AI could not draft a usable brief: {exc}") from exc
+        return Done({"brief": text})
+
+    return {"draw_turn": draw_turn, "draw_brief": draw_brief}

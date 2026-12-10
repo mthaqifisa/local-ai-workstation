@@ -38,7 +38,7 @@ def handlers(rt: Runtime) -> dict[str, Handler]:
 
 def resolver(rt: Runtime) -> Any:
     def resolve(job: Job) -> Job:
-        if job.kind == "draw_turn":
+        if job.kind in ("draw_turn", "draw_brief"):
             return draw.resolve(rt, job)
         if job.kind in NO_MODEL:
             job.resource, job.lane, job.mem_gb = "", "none", 0.0
