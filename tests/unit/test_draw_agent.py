@@ -320,3 +320,64 @@ def test_arrows_may_name_screens_listed_after_them() -> None:
     out = actions.check(reply(acts=[screen("home"), {"op": "connect", "from": "home", "to": "scan"}, screen("scan"),
                                     {"op": "delete", "id": "shape:old"}]), {"shape:old"})
     assert out.rejected == [] and [a["op"] for a in out.actions] == ["mockup", "mockup", "connect", "delete"]
+
+
+def test_the_tng_turn_a_frame_named_as_the_op_and_listed_after_its_contents_is_drawn() -> None:
+    """2026-12-11 owner's TnG turn: {"op":"frame"} after the boxes inside it lost the whole process diagram."""
+    turn = [
+        {"op": "create", "ref": "start", "kind": "ellipse", "x": 100, "y": 1200, "text": "Start", "in": "flow"},
+        {"op": "box", "ref": "home", "x": 300, "y": 1200, "text": "Wallet home", "in": "flow"},
+        {"op": "frame", "ref": "flow", "x": 0, "y": 1000, "w": 2200, "h": 600, "text": "Top up flow", "color": "blue"},
+        {"op": "connect", "from": "start", "to": "home", "text": ""},
+    ]
+    checked = actions.check(actions.Reply(say="", actions=turn), set())
+    assert checked.rejected == []
+    assert [(a["op"], a.get("kind"), a.get("ref")) for a in checked.actions] == [
+        ("create", "frame", "flow"), ("create", "ellipse", "start"), ("create", "box", "home"),
+        ("connect", None, None)]
+
+
+def test_a_page_goes_first_once_a_turn() -> None:
+    turn = [{"op": "create", "ref": "a", "kind": "box", "x": 0, "y": 0}, {"op": "page", "name": "TnG top up"},
+            {"op": "page", "name": "Again"}]
+    checked = actions.check(actions.Reply(say="", actions=turn), set())
+    assert checked.actions[0] == {"op": "page", "name": "TnG top up"} and checked.actions[1]["ref"] == "a"
+    assert checked.rejected == [{"action": {"op": "page", "name": "Again"}, "reason": "one page a turn"}]
+
+
+def _image(ref: str, x: float, y: float, **extra: Any) -> dict[str, Any]:
+    return {"op": "image", "ref": ref, "x": x, "y": y, "w": 390, "h": 844, "src": "data:image/png;base64,", **extra}
+
+
+def test_a_new_drawing_moves_clear_of_the_board_and_keeps_its_layout() -> None:
+    board = [{"id": "shape:s1", "kind": "image", "x": 0, "y": 0, "w": 390, "h": 844},
+             {"id": "shape:s2", "kind": "image", "x": 650, "y": -100, "w": 390, "h": 844},
+             {"id": "shape:a", "kind": "arrow", "x": 0, "y": 5000, "w": 10, "h": 10}]  # arrows do not count
+    drawn = [_image("tng1", 100, 50), _image("tng2", 750, 50),
+             {"op": "create", "ref": "f", "kind": "frame", "x": 0, "y": 1000, "w": 800, "h": 300},
+             {"op": "create", "ref": "b", "kind": "box", "x": 20, "y": 1020, "w": 200, "h": 100, "in": "f"},
+             {"op": "connect", "from": "tng1", "to": "tng2", "text": "Next"},
+             {"op": "move", "id": "shape:s1", "x": 5, "y": 5}]
+    out = actions.clear_of(actions.Checked(say="", actions=drawn, rejected=[]), board).actions
+    dy = 844 + actions.CLEAR_GAP - 50  # below the lowest shape (s1 ends at 844), from the drawing's top
+    # the drawing's left edge (the frame, x=0) lines up with the board's (x=0), so nothing moves sideways
+    assert [(a["x"], a["y"]) for a in out[:4]] == [(100, 50 + dy), (750, 50 + dy), (0, 1000 + dy), (20, 1020 + dy)]
+    assert out[4:] == drawn[4:]  # arrows bind to shapes; the owner's own move is untouched
+
+
+def test_a_frame_with_its_parts_inside_counts_as_a_drawing() -> None:
+    board = [{"id": "shape:s1", "kind": "box", "x": 0, "y": 0, "w": 800, "h": 844}]
+    drawn = [{"op": "create", "ref": "f", "kind": "frame", "x": 0, "y": 100, "w": 900, "h": 400},
+             {"op": "create", "ref": "s", "kind": "ellipse", "x": 100, "y": 200, "w": 150, "h": 80, "in": "f"}]
+    out = actions.clear_of(actions.Checked(say="", actions=drawn, rejected=[]), board).actions
+    assert [a["y"] for a in out] == [844 + actions.CLEAR_GAP, 944 + actions.CLEAR_GAP]
+
+
+def test_a_drawing_in_empty_space_a_single_note_or_a_new_page_stays_put() -> None:
+    board = [{"id": "shape:s1", "kind": "image", "x": 0, "y": 0, "w": 390, "h": 844}]
+    far = [_image("x", 2000, 0)]
+    note = [{"op": "create", "ref": "n", "kind": "note", "x": 10, "y": 10, "w": 200, "h": 200}]
+    paged = [{"op": "page", "name": "P2"}, _image("x", 0, 0)]
+    for drawn in (far, note, paged):
+        checked = actions.Checked(say="", actions=drawn, rejected=[])
+        assert actions.clear_of(checked, board).actions == drawn

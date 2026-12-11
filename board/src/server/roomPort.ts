@@ -112,7 +112,8 @@ export function roomPort(store: RecordStore): CanvasPort & { record(): TurnRecor
     const r = store.get(id)
     return isShape(r) ? r : null
   }
-  const pageId = (): string => store.getAll().find((r) => r.typeName === 'page')?.id ?? 'page:page'
+  let current: string | null = null // a page opened by this turn's `page` action
+  const pageId = (): string => current ?? store.getAll().find((r) => r.typeName === 'page')?.id ?? 'page:page'
   /** The shape's top-left on the page: its own x/y plus its parents' (rotation is not applied). */
   const origin = (s: ShapeRec): { x: number; y: number } => {
     const parent = shape(s.parentId)
@@ -206,6 +207,19 @@ export function roomPort(store: RecordStore): CanvasPort & { record(): TurnRecor
 
     editingId() {
       return null // the room does not know what a page is editing; versions still catch the owner's changes
+    },
+
+    page(name) {
+      const pages = store.getAll().filter((r) => r.typeName === 'page')
+      const found = pages.find((p) => p.name === name)
+      if (found) {
+        current = found.id
+        return
+      }
+      const top = pages.map((p) => String(p.index)).sort().at(-1)
+      const id = randomId('page:')
+      put({ id, typeName: 'page', name, index: getIndexAbove((top ?? null) as IndexKey | null), meta: {} })
+      current = id
     },
 
     create(a, tag) {

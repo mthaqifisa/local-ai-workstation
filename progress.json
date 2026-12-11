@@ -1,27 +1,25 @@
 {
   "stage": "F-draw-tab",
-  "task": "Port forwarding in LAW (devtunnel, Console, Tony, installer)",
+  "task": "Draw tab: new page, no overlap, frames, iPhone read-aloud",
   "status": "done",
   "files_touched": [
-    "src/law/tunnel.py",
-    "src/law/tunnel_api.py",
-    "src/law/api.py",
-    "src/law/telegram_bot.py",
-    "src/law/cli.py",
-    "src/law/install/steps.py",
-    "Brewfile",
-    "src/law/static/console.html",
-    "tests/unit/test_tunnel.py",
-    "tests/unit/test_public_console.py",
-    "README.md",
-    "docs/RUNBOOK.md",
-    "docs/index.html"
+    "board/src/shared/actions.ts",
+    "board/src/client/tldrawPort.ts",
+    "board/src/server/roomPort.ts",
+    "board/src/client/voice.ts",
+    "src/law/draw/actions.py",
+    "src/law/draw/agent.py",
+    "src/law/draw/routes.py",
+    "src/law/handlers/draw.py",
+    "tests/unit/test_draw_agent.py",
+    "board/test/apply.test.ts",
+    "board/test/roomPort.test.ts"
   ],
   "commands": [
     "pytest",
-    "PUT /tunnel/ports/8100",
-    "/portforward default via Tony"
+    "vitest",
+    "docker compose up -d --build law-board"
   ],
-  "next_step": "Owner: push OK; iPad mic test",
-  "timestamp": "2026-12-11T11:34"
+  "next_step": "Owner retries the TnG request on the iPhone; push OK",
+  "timestamp": "2026-12-11T11:49"
 }

@@ -15,6 +15,7 @@ export type Action =
   | { op: 'connect'; ref?: string; from: string; to: string; text: string; color: Color }
   | { op: 'label'; id: string; text: string }
   | { op: 'delete'; id: string }
+  | { op: 'page'; name: string }
   /** A picture LAW rendered (a mockup's HTML, law/draw/render.py), as a PNG data URL; never a link. */
   | { op: 'image'; ref: string; x: number; y: number; w: number; h: number; src: string; name: string; in?: string }
 
@@ -42,6 +43,8 @@ export interface CanvasPort {
   list(): CanvasShape[]
   version(id: string): string | null
   editingId(): string | null
+  /** Open the page with this name (made when there is none); later actions of the turn draw there. */
+  page(name: string): void
   create(action: Extract<Action, { op: 'create' }>, tag: Tag): string
   image(action: Extract<Action, { op: 'image' }>, tag: Tag): string
   connect(from: string, to: string, text: string, color: Color, tag: Tag): string
@@ -79,7 +82,7 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
   }
   port.transaction(() => {
     for (const action of actions) {
-      const targets = action.op === 'create' || action.op === 'image' ? []
+      const targets = action.op === 'create' || action.op === 'image' || action.op === 'page' ? []
         : action.op === 'connect' ? [action.from, action.to] : [action.id]
       const reason = targets.map(blocked).find((r) => r !== null)
       if (reason) {
@@ -118,6 +121,9 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
           break
         case 'delete':
           port.remove(resolve(action.id))
+          break
+        case 'page':
+          port.page(action.name)
           break
       }
       for (const id of targets) touched.add(resolve(id))

@@ -8,6 +8,7 @@ function fakeCanvas(initial: { id: string; text?: string }[]) {
   let next = 0
   let editing: string | null = null
   let transactions = 0
+  const pages: string[] = []
   const bump = (id: string): void => {
     const s = shapes.get(id)
     if (s) s.v += 1
@@ -16,6 +17,7 @@ function fakeCanvas(initial: { id: string; text?: string }[]) {
     list: (): CanvasShape[] => [...shapes].map(([id, s]) => ({ id, kind: 'box', x: s.x, y: s.y, text: s.text, version: `${s.v}` })),
     version: (id) => (shapes.has(id) ? `${shapes.get(id)!.v}` : null),
     editingId: () => editing,
+    page: (name) => void pages.push(name),
     create: (a, tag) => {
       const id = `shape:${++next}`
       shapes.set(id, { text: a.text, x: a.x, y: a.y, v: 1, by: tag.turn, ...(a.in ? { from: a.in } : {}) })
@@ -46,7 +48,7 @@ function fakeCanvas(initial: { id: string; text?: string }[]) {
     },
   }
   return {
-    port, shapes,
+    port, shapes, pages,
     seen: (): Map<string, string> => new Map(port.list().map((s) => [s.id, s.version])),
     edit: (id: string | null) => { editing = id },
     transactions: () => transactions,
@@ -179,6 +181,15 @@ describe('needsLicence', () => {
     expect(needsLicence({ protocol: 'http:', hostname: 'my-mac.local' }, undefined)).toBe(false)
     expect(needsLicence({ protocol: 'https:', hostname: 'localhost' }, undefined)).toBe(false)
     expect(needsLicence({ protocol: 'https:', hostname: '127.0.0.1' }, undefined)).toBe(false)
+  })
+})
+
+describe('pages', () => {
+  it('opens the named page before drawing the rest of the turn there', () => {
+    const c = fakeCanvas([])
+    const out = applyActions(c.port, [{ op: 'page', name: 'TnG top up' }, create('a', 'Home')], c.seen(), { turn: 't' })
+    expect(out.applied).toBe(2)
+    expect(c.pages).toEqual(['TnG top up'])
   })
 })
 

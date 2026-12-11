@@ -66,6 +66,22 @@ describe('roomPort', () => {
     expect((await list(again)).length).toBe(7)
   })
 
+  it('a page action opens a new page that holds the rest of the turn, and undo takes both away', async () => {
+    const room = newRoom()
+    const r = await turn(room, [{ op: 'page', name: 'TnG top up' }, box('a', 0, 'Home')] as Action[])
+    expect(r.applied).toBe(2)
+    const records = Object.values(room.getCurrentSnapshot().documents).map((d) => d.state as unknown as { [k: string]: unknown })
+    const page = records.find((x) => x.typeName === 'page' && x.name === 'TnG top up')!
+    expect(page).toBeDefined()
+    expect(records.find((x) => x.typeName === 'shape')).toMatchObject({ parentId: page.id })
+    const again = new TLSocketRoom({ initialSnapshot: room.getCurrentSnapshot() }) // passes schema validation
+    expect((await list(again)).length).toBe(1)
+    await room.updateStore((store) => void undoTurn(store as unknown as RecordStore, r.record))
+    const left = Object.values(room.getCurrentSnapshot().documents).map((d) => d.state as unknown as { typeName: string })
+    expect(left.filter((x) => x.typeName === 'page').length).toBe(1)
+    expect(left.filter((x) => x.typeName === 'shape')).toEqual([])
+  })
+
   it('rejects a record the schema does not allow, so nothing half-written reaches the board', async () => {
     const room = newRoom()
     await expect(turn(room, [{ ...box('a', 0, 'x'), color: 'neon' } as unknown as Action])).rejects.toThrow()

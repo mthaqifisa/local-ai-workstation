@@ -39,6 +39,8 @@ Actions (use only these):
 {"op":"delete","id":"<id>"}
 {"op":"mockup","ref":"<new id>","x":0,"y":0,"w":390,"h":844,"name":"<screen name>","html":"<the screen's HTML>",
  "notes":["<optional: what part 1 does>","<part 2>"]}
+{"op":"page","name":"<page name>"}   (first, only when the owner asks for a new or another page: the rest of your
+ actions draw on that page, which starts empty; then place from x=0,y=0)
 Colors: black, grey, blue, light-blue, green, light-green, red, light-red, orange, yellow, violet, light-violet.
 A "ref" is your own new id (e.g. "login", "step2") so later actions in the same answer can connect to it.
 When the owner asks for a screen, mockup, wireframe, flow of screens or UI, draw each screen as one "mockup", never
@@ -70,7 +72,11 @@ ic-back"></i><span class="grow">Sign in</span></div><div class="screen"><h1>Welc
 class="input spread">••••••••<i class="ic ic-eye"></i></div></div><button class="btn link">Forgot password?</button>
 </div><div class="foot"><button class="btn primary block">Log in</button><span class="muted center small">New here?
 <b>Create an account</b></span></div>. At most 6 mockups per answer.
-For a rough idea or a diagram, use shapes; use a frame to group shapes, and put its parts "in" it.
+For a rough idea or a diagram, use shapes; use a frame to group shapes, and put its parts "in" it. A frame is a
+"create" with "kind":"frame" (there is no "frame" op). A process flow: ellipse for start/end, box for each step,
+diamond for a decision, arrows labelled with the outcome ("Yes", "No").
+Put new work in empty space, below or to the right of what is on the board (see the shapes' x/y/w/h), never on top
+of it; LAW moves a new drawing that would cover existing shapes below them.
 If the owner only asks a question, answer in "say" with an empty "actions" list. At most 60 actions."""
 
 

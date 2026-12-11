@@ -1,7 +1,7 @@
 // Voice at the board (ADR-0037): push-to-talk is recorded in the browser and sent to LAW as a 16 kHz mono WAV, which
 // Whisper transcribes on the Mac (`stt` job); the AI's answer is read aloud by Kokoro (`tts` job). Nothing leaves
 // the Mac, whichever AI draws.
-import { lawFetch, pageBase } from './base'
+import { lawFetch } from './base'
 import { encodeWav, mixDown, resample, SPEECH_RATE } from './wav'
 
 export { micProblem } from './wav'
@@ -82,7 +82,13 @@ export async function speech(boardId: string, text: string, pollMs = 400): Promi
   const { job } = (await res.json()) as { job: string }
   const { audio } = await waitFor(job, pollMs)
   if (!audio) throw new Error('no audio came back')
-  return `${pageBase()}/law/${audio}`
+  // Fetched by the page and played from memory: on iOS the audio element's own request to a private tunnel goes
+  // without the sign-in cookie and gets the sign-in page back ("The operation is not supported").
+  const file = await lawFetch(audio, {}, { timeoutMs: 20000 })
+  if (!file.ok) throw new Error(`LAW did not send the audio (${file.status})`)
+  const blob = await file.blob()
+  if (!blob.type.startsWith('audio/')) throw new Error('the answer came back as something other than audio')
+  return URL.createObjectURL(blob)
 }
 
 /**
@@ -97,7 +103,11 @@ export class Speaker {
     void this.element.play().catch(() => undefined)
   }
 
+  private last: string | null = null
+
   async play(url: string): Promise<void> {
+    if (this.last) URL.revokeObjectURL(this.last) // the previous answer's audio, kept in memory until now
+    this.last = url.startsWith('blob:') ? url : null
     this.element.src = url
     await this.element.play()
   }

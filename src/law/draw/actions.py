@@ -103,7 +103,16 @@ class Delete(_Action):
     id: Ref
 
 
-Action = Annotated[Create | Update | Move | Connect | Label | Delete | Mockup, Field(discriminator="op")]
+class Page(_Action):
+    """Open the page with this name (made when there is none); the rest of the turn draws there. At most one a turn,
+    always applied first."""
+
+    op: Literal["page"]
+    name: Annotated[str, Field(min_length=1, max_length=80)]
+
+
+Action = Annotated[Create | Update | Move | Connect | Label | Delete | Mockup | Page, Field(discriminator="op")]
+KINDS: tuple[str, ...] = Kind.__args__  # type: ignore[attr-defined]
 
 
 class Reply(BaseModel):
@@ -114,7 +123,7 @@ class Reply(BaseModel):
     actions: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_ACTIONS * 2)
 
 
-_ACTION: TypeAdapter[Create | Update | Move | Connect | Label | Delete | Mockup] = TypeAdapter(Action)
+_ACTION: TypeAdapter[Create | Update | Move | Connect | Label | Delete | Mockup | Page] = TypeAdapter(Action)
 
 # A JSON schema the providers can enforce (structured output); each action is checked again below either way.
 REPLY_SCHEMA: dict[str, Any] = {
@@ -122,7 +131,8 @@ REPLY_SCHEMA: dict[str, Any] = {
     "properties": {
         "say": {"type": "string"},
         "actions": {"type": "array", "items": {"type": "object", "properties": {
-            "op": {"type": "string", "enum": ["create", "update", "move", "connect", "label", "delete", "mockup"]},
+            "op": {"type": "string",
+                   "enum": ["create", "update", "move", "connect", "label", "delete", "mockup", "page"]},
             "ref": {"type": "string"}, "id": {"type": "string"}, "kind": {"type": "string"},
             "x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"},
             "text": {"type": "string"}, "color": {"type": "string"},
@@ -171,10 +181,20 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
     mockups = 0
     ok: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
-    # New shapes first: models often connect screens before listing the last one. Their own order is kept otherwise.
-    raws = reply.actions[:MAX_ACTIONS * 2]
-    makes = [r for r in raws if isinstance(r, dict) and r.get("op") in ("create", "mockup")]
-    raws = makes + [r for r in raws if not (isinstance(r, dict) and r.get("op") in ("create", "mockup"))]
+    # A page first, then new shapes (frames before what goes in them): models often connect screens before listing
+    # the last one, or list a frame after its contents. Their own order is kept otherwise.
+    raws = [_normalise(r) for r in reply.actions[:MAX_ACTIONS * 2]]
+
+    def rank(r: Any) -> int:
+        op = r.get("op") if isinstance(r, dict) else None
+        if op == "page":
+            return 0
+        if op == "create" and r.get("kind") == "frame":
+            return 1
+        return 2 if op in ("create", "mockup") else 3
+
+    raws = sorted(raws, key=rank)  # stable: the model's order within each group
+    pages = 0
     for raw in raws:
         if len(ok) >= MAX_ACTIONS:
             rejected.append({"action": raw, "reason": f"more than {MAX_ACTIONS} actions in one turn"})
@@ -186,6 +206,11 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
             where = ".".join(str(p) for p in err["loc"][1:]) or "action"
             rejected.append({"action": raw, "reason": f"{where}: {err['msg']}"})
             continue
+        if isinstance(action, Page):
+            pages += 1
+            if pages > 1:
+                rejected.append({"action": raw, "reason": "one page a turn"})
+                continue
         if isinstance(action, Mockup):
             mockups += 1
             if mockups > MAX_MOCKUPS:
@@ -193,7 +218,8 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
                                  "reason": f"more than {MAX_MOCKUPS} mockups in one turn"})
                 continue
         targets = ([action.from_, action.to] if isinstance(action, Connect)
-                   else ([action.in_] if action.in_ else []) if isinstance(action, Create | Mockup) else [action.id])
+                   else ([action.in_] if action.in_ else []) if isinstance(action, Create | Mockup)
+                   else [] if isinstance(action, Page) else [action.id])
         missing = [t for t in targets if t not in known or t in deleted]
         if missing:
             rejected.append({"action": raw, "reason": f"unknown shape id {missing[0]}"})
@@ -208,3 +234,43 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
             deleted.add(action.id)
         ok.append(action.model_dump(by_alias=True, exclude_none=True))
     return Checked(say=reply.say.strip(), actions=ok, rejected=rejected)
+
+
+def _normalise(raw: Any) -> Any:
+    """Models sometimes name the shape as the op ({"op": "frame", ...}, {"op": "box", ...}): that is a create."""
+    if isinstance(raw, dict) and raw.get("op") in KINDS:
+        return {**raw, "op": "create", "kind": raw["op"]}
+    return raw
+
+
+CLEAR_GAP = 300  # between what is on the board and a new drawing moved below it
+
+
+def clear_of(checked: Checked, shapes: list[dict[str, Any]]) -> Checked:
+    """Move a new drawing (pictures, or three or more new shapes) into empty space when it would cover what is on the
+    board: the whole group keeps its layout and goes below the existing work, lined up with its left edge. A single
+    note or label stays where the AI put it (it may be meant to sit on a screen), and a turn on a new page is left
+    alone (the page is empty)."""
+    if any(a.get("op") == "page" for a in checked.actions):
+        return checked
+    made = [a for a in checked.actions if a.get("op") in ("create", "image", "mockup")]
+    top = [a for a in made if "in" not in a]
+    drawing = len(made) >= 3 or any(a.get("op") in ("image", "mockup") or a.get("kind") == "frame" for a in top)
+    old = [(float(s["x"]), float(s["y"]), float(s["w"]), float(s["h"])) for s in shapes
+           if s.get("w") and s.get("h") and s.get("kind") != "arrow"]
+    new = [(float(a["x"]), float(a["y"]), float(a.get("w", 200)), float(a.get("h", 100))) for a in top]
+    if not drawing or not old or not new:
+        return checked
+    pad = 40
+
+    def hits(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+        return a[0] < b[0] + b[2] + pad and b[0] < a[0] + a[2] + pad and a[1] < b[1] + b[3] + pad and \
+            b[1] < a[1] + a[3] + pad
+
+    if not any(hits(n, o) for n in new for o in old):
+        return checked
+    dx = min(o[0] for o in old) - min(n[0] for n in new)
+    dy = max(o[1] + o[3] for o in old) + CLEAR_GAP - min(n[1] for n in new)
+    ids = {id(a) for a in made}  # frames' contents move with them: their x/y are page coordinates too
+    moved = [{**a, "x": a["x"] + dx, "y": a["y"] + dy} if id(a) in ids else a for a in checked.actions]
+    return checked.model_copy(update={"actions": moved})
