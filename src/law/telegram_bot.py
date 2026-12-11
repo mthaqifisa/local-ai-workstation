@@ -344,7 +344,7 @@ class LawBot:
         @dp.message(Command("say"))
         async def say(message: Message, command: CommandObject) -> None:
             if self._ok(message) and command.args:
-                await self._job(message, "tts", {"text": command.args}, file_field="voice")
+                await self._job(message, "tts", {"text": command.args, "ephemeral": True}, file_field="voice")
 
         @dp.message(Command("search"))
         async def search(message: Message, command: CommandObject) -> None:
@@ -412,8 +412,8 @@ class LawBot:
             media = message.voice or message.audio
             if media is None:
                 return
-            path = await self._download(media.file_id, "ogg", "audio")
-            await self._job(message, "stt", {"audio": path}, then="ask")
+            path = await self._download(media.file_id, "ogg", "audio", keep=False)
+            await self._job(message, "stt", {"audio": path, "delete_audio": True}, then="ask")
 
         @dp.message(F.photo)
         async def photo(message: Message) -> None:
@@ -711,11 +711,14 @@ class LawBot:
             return
         await self._submit(chat, "project_step", {"project": pid, "action": action, "note": note, "chat": chat})
 
-    async def _download(self, file_id: str, ext: str, folder: str) -> str:
+    async def _download(self, file_id: str, ext: str, folder: str, *, keep: bool = True) -> str:
+        """A file the owner sent; `keep=False` (a voice note) goes to LAW's tmp folder and is removed once used."""
         file = await self.bot.get_file(file_id)
         if not file.file_path:
             raise RuntimeError("Telegram returned no file path")
-        dest = LawPaths.from_env().outputs / folder / "telegram" / f"tg-{file_id[:16]}.{ext}"
+        paths = LawPaths.from_env()
+        base = paths.outputs / folder / "telegram" if keep else paths.tmp / "voice"
+        dest = base / f"tg-{file_id[:16]}.{ext}"
         dest.parent.mkdir(parents=True, exist_ok=True)
         await self.bot.download_file(file.file_path, str(dest))
         return str(dest)
@@ -857,6 +860,7 @@ class LawBot:
                 await self.bot.send_document(chat, path, caption=f"📧 also emailed to {result.get('emailed', 'you')}")
             elif field == "voice":
                 await self.bot.send_audio(chat, path, title="Tony")
+                await asyncio.to_thread(forget_spoken, Path(source), LawPaths.from_env().tmp)
             else:
                 await self.bot.send_audio(chat, path)
             return
@@ -1190,6 +1194,12 @@ STOP_ASK = re.compile(r"^\s*(?:please\s+)?(?:stop|halt|pause)\b.{0,40}\b(?:all|e
                       r"everything|activit(?:y|ies))\b", re.IGNORECASE)
 
 # (command, menu description, help example) — one table drives the "/" menu, /help and the handlers above.
+def forget_spoken(audio: Path, tmp: Path) -> None:
+    """A spoken reply is not kept once sent (owner 2026-12-12); only a file in LAW's tmp folder is ever removed."""
+    if audio.resolve().is_relative_to(tmp.resolve()):
+        audio.unlink(missing_ok=True)
+
+
 COMMANDS: list[tuple[str, str, str]] = [
     ("help", "Everything Tony can do", "/help"),
     ("rnd", "Start a book, report or research paper as a project in ~/RnD (template)", "/rnd init"),
