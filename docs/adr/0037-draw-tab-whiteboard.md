@@ -64,7 +64,8 @@ finds no key for its address, or its key is a trial ending within three days, LA
 owner's name and email (`TLDRAW_NAME`, `TLDRAW_EMAIL` in `~/LAW/state/.env`), reads tldraw's reply in the Mac's Mail
 app (the owner's own accounts, through AppleScript; no mail password stored), saves the key and tells the owner
 through Tony (`law.draw.keyfetch`, job `tldraw_key`, one attempt). This is asking tldraw, not working around its check:
-tldraw decides what it sends. Automatic requests are at most one a week per address, and when tldraw answers a
+tldraw decides what it sends. LAW sends at most one request a day in all (any address, any reason, the owner's
+button too; a failed form or a missing email counts), automatic ones at most one a week per address, and when tldraw answers a
 trial-ending request with another trial key LAW keeps it but stops asking on its own; the owner can ask again from the
 Console. On 2026-12-11 tldraw answered a hobby request for a tunnel host with a 14-day evaluation key for any host.
 

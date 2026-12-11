@@ -35,6 +35,9 @@ EMAIL_KEY = "TLDRAW_EMAIL"
 TRIAL_WARN_DAYS = 3  # a trial key this close to its end makes the page ask for a key
 WAITING_S = 6 * 3600  # a request younger than this is still waiting for its email
 AUTO_GAP_S = 7 * 24 * 3600  # automatic requests for one address at least this far apart
+# Owner 2026-12-11: at most one request to tldraw a day, whatever the address or reason (the owner's own button too),
+# so nothing can loop: a failed form or a missing email counts as that day's request.
+DAILY_GAP_S = 24 * 3600
 MAIL_POLL_S = 120.0
 MAIL_WAIT_S = 5.5 * 3600  # within the worker's 6 h job limit
 # prefix/base64 JSON.signature: an ECDSA P-256 signature is 64 bytes, 86 base64 characters (plus '==' when padded).
@@ -87,10 +90,15 @@ def refusal(paths: LawPaths, host: str, reason: Reason, now: float | None = None
     values = secrets.read(paths.env_file)
     if not values.get(NAME_KEY, "").strip() or not values.get(EMAIL_KEY, "").strip():
         return f"set {NAME_KEY} and {EMAIL_KEY} (law secrets) so LAW can fill tldraw's form"
-    entry = load(paths).get(host, {})
+    requests = load(paths)
+    entry = requests.get(host, {})
     asked = float(entry.get("requested", 0))
     if entry.get("status") == "waiting" and now - asked < WAITING_S:
         return "LAW already asked tldraw and is waiting for its email"
+    last = max((float(e.get("requested", 0)) for e in requests.values()), default=0.0)
+    if now - last < DAILY_GAP_S:
+        after = time.strftime("%Y-%m-%d %H:%M", time.localtime(last + DAILY_GAP_S))
+        return f"LAW asks tldraw at most once a day; the next request can go after {after}"
     if reason == "owner":
         return None
     if entry.get("status") == "trial-again":
