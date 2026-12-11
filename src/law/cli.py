@@ -122,6 +122,24 @@ def send(files: Annotated[list[Path] | None, typer.Argument(help="files to send 
 
 
 @app.command()
+def tunnel(port: Annotated[str, typer.Argument(help="port number, or 'default' for the Console (8100)")] = "default",
+           stop: Annotated[bool, typer.Option("--stop", help="stop hosting (the address is kept)")] = False) -> None:
+    """Forward a port of this Mac through LAW's private dev tunnel, without VS Code; prints its address."""
+    from law import tunnel as tun
+
+    t = tun.Tunnel(_paths())
+    if stop:
+        con.print("tunnel stopped" if t.stop() else "the tunnel was not running")
+        return
+    try:
+        fwd = t.forward(tun.parse_port(port))
+    except tun.TunnelError as exc:
+        err.print(f"[red]{exc}[/]")
+        raise typer.Exit(1) from exc
+    con.print(f"port {fwd.port} {'was already forwarded' if fwd.already else 'forwarded'}: {fwd.url}")
+
+
+@app.command()
 def agent(role: str, task: Annotated[list[str], typer.Argument()],
           directory: Annotated[str | None, typer.Option("--dir")] = None, quiet: bool = False) -> None:
     """Run a role as a coding/operating agent (OpenCode) in a directory."""

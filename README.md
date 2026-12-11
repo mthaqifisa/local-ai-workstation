@@ -11,8 +11,8 @@ is a different model family from the writer, so the system never grades its own 
 
 | Use it from | How |
 |---|---|
-| **Telegram** (main channel) | Message your bot: text, voice notes, photos; `/help` lists every command (`/image`, `/video`, `/music`, `/code`, `/project`, `/rnd`, `/bugfix`, `/qa`, `/note`, `/stopall`, `/resume`, …). Replies show live thinking |
-| **Terminal** | `law ask "…"`, `law code "…"`, `law image "…"`, `law tts "…"`, `law stt file.wav`, `law music "…"`, `law jobs`, `law api <Class>`, `law qa <project>`, `law bugfix <project> [bug]`, `law board show <project>`, `law draw list|show|apply|undo`, `law send <file>` |
+| **Telegram** (main channel) | Message your bot: text, voice notes, photos; `/help` lists every command (`/image`, `/video`, `/music`, `/code`, `/project`, `/rnd`, `/bugfix`, `/qa`, `/note`, `/stopall`, `/resume`, `/portforward`, …). Replies show live thinking |
+| **Terminal** | `law ask "…"`, `law code "…"`, `law image "…"`, `law tts "…"`, `law stt file.wav`, `law music "…"`, `law jobs`, `law api <Class>`, `law qa <project>`, `law bugfix <project> [bug]`, `law board show <project>`, `law draw list|show|apply|undo`, `law tunnel [port]`, `law send <file>` |
 | **Browser** (on the Mac; from other devices use the Mac's address, printed by `law doctor`) | Open WebUI chat `http://127.0.0.1:3000` · LAW Console `http://127.0.0.1:8100` (live stats, agents, project boards, the **Draw** whiteboard, services, jobs, personas, settings) · dashboard `http://127.0.0.1:3010` · Docker (Portainer, user `admin`, password `PORTAINER_ADMIN_PASSWORD` in `~/LAW/state/.env`) `http://127.0.0.1:9000` |
 | **Any OpenAI/Anthropic client** | `http://127.0.0.1:8000/v1` |
 
@@ -348,8 +348,9 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
 - **Voice.** Hold 🎙 to talk (Whisper on this Mac turns it into text; the recording is deleted after); turn on 🔊 to
   hear the AI's answer (Kokoro, also local). Browsers allow the mic only on secure pages: on the Mac use
   `http://127.0.0.1:8100`; for the iPad see the HTTPS steps in the Draw tab and the RUNBOOK.
-- **Phones and tunnels.** The board also works through the Console's own port, so a VS Code dev tunnel of port 8100
-  is enough (`/draw-board`). A tunnel sometimes holds a request without answering: the page retries reads, the
+- **Phones and tunnels.** The board also works through the Console's own port, so one tunnel of port 8100 is enough
+  (`/draw-board`). `/portforward default` in Telegram opens that tunnel without VS Code and sends you the link (a
+  private dev tunnel with a fixed address; see the RUNBOOK). A tunnel sometimes holds a request without answering: the page retries reads, the
   recording and the read-aloud request. On a narrow screen the AI bar puts the question on its own line.
 - **Claude Code at the board.** In a Claude Code session on this Mac, `law draw show <board> --json` reads a board
   and `law draw apply <board> actions.json` draws on it live (checked the same way); `law draw undo <board>` takes

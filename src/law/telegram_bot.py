@@ -437,6 +437,11 @@ class LawBot:
             if self._ok(message):
                 await self._stop_all(message.chat.id)
 
+        @dp.message(Command("portforward"))
+        async def port_forward(message: Message, command: CommandObject) -> None:
+            if self._ok(message):
+                await self._port_forward(message.chat.id, command.args or "")
+
         @dp.message(F.text)
         async def text(message: Message) -> None:
             if not self._ok(message) or not message.text:
@@ -585,6 +590,22 @@ class LawBot:
         task = asyncio.create_task(self._deliver(follow, reply, again=True))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    async def _port_forward(self, chat: int, arg: str) -> None:
+        """`/portforward <port>|default`: make a port of this Mac reachable through LAW's private dev tunnel (no VS
+        Code needed) and send its address (owner 2026-12-11, law.tunnel)."""
+        from law import tunnel
+
+        try:
+            port = tunnel.parse_port(arg)
+            await self._send(chat, f"🔌 Checking the tunnel for port {port}…")
+            fwd = await asyncio.to_thread(tunnel.Tunnel(LawPaths.from_env()).forward, port)
+        except tunnel.TunnelError as exc:
+            await self._send(chat, f"⚠️ Port forward failed: {exc}")
+            return
+        state = "was already forwarded" if fwd.already else "is forwarded now"
+        await self._send(chat, f"✅ Port {fwd.port} {state}:\n{fwd.url}\n\nOpen it in a browser signed in to your "
+                               "GitHub account (the tunnel is private to you).")
 
     async def _stop_all(self, chat: int) -> None:
         """`/stopall`: cancel every running job and remember them for `/resume` (owner 2026-12-08)."""
@@ -1196,6 +1217,8 @@ COMMANDS: list[tuple[str, str, str]] = [
      "details with Retry / Skip / Restart buttons", "/jobs lan-chat"),
     ("cancel", "Stop a job (newest if no id)", "/cancel"),
     ("stopall", "Stop every running job (work so far is kept); /resume starts them again", "/stopall"),
+    ("portforward", "Open a port of this Mac to you over the internet (private dev tunnel, no VS Code needed) and "
+     "send its link; default = the LAW Console (8100)", "/portforward default"),
     ("scrap", "Delete a project from LAW: its jobs, board and record; its folder goes to LAW's trash "
      "(asks first)", "/scrap office-chat"),
     ("retry", "Run a failed job again from the step that failed (earlier work is kept)", "/retry 8f22ebbaef49"),

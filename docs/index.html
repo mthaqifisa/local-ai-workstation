@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="699a2130beb1bdf6ac9fc12a58821e6a7c1caa8f49d607c6b530942509822aad">
+  <meta name="law-docs-source" content="94eaebbadb3867436d007a4b2f8740417d8a38a449ddb3a9f9a31e5cd4d25236">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -369,7 +369,7 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1091</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">1096</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-12-11 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">38</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
@@ -503,8 +503,8 @@ family from the writer, so the system never grades its own work.</p>
 lists every command (<code>/image</code>, <code>/video</code>,
 <code>/music</code>, <code>/code</code>, <code>/project</code>,
 <code>/rnd</code>, <code>/bugfix</code>, <code>/qa</code>,
-<code>/note</code>, <code>/stopall</code>, <code>/resume</code>, …).
-Replies show live thinking</td>
+<code>/note</code>, <code>/stopall</code>, <code>/resume</code>,
+<code>/portforward</code>, …). Replies show live thinking</td>
 </tr>
 <tr>
 <td><strong>Terminal</strong></td>
@@ -516,7 +516,7 @@ Replies show live thinking</td>
 <code>law bugfix &lt;project&gt; [bug]</code>,
 <code>law board show &lt;project&gt;</code>,
 <code>law draw list|show|apply|undo</code>,
-<code>law send &lt;file&gt;</code></td>
+<code>law tunnel [port]</code>, <code>law send &lt;file&gt;</code></td>
 </tr>
 <tr>
 <td><strong>Browser</strong> (on the Mac; from other devices use the
@@ -1246,11 +1246,13 @@ answer (Kokoro, also local). Browsers allow the mic only on secure
 pages: on the Mac use <code>http://127.0.0.1:8100</code>; for the iPad
 see the HTTPS steps in the Draw tab and the RUNBOOK.</li>
 <li><strong>Phones and tunnels.</strong> The board also works through
-the Console’s own port, so a VS Code dev tunnel of port 8100 is enough
-(<code>/draw-board</code>). A tunnel sometimes holds a request without
-answering: the page retries reads, the recording and the read-aloud
-request. On a narrow screen the AI bar puts the question on its own
-line.</li>
+the Console’s own port, so one tunnel of port 8100 is enough
+(<code>/draw-board</code>). <code>/portforward default</code> in
+Telegram opens that tunnel without VS Code and sends you the link (a
+private dev tunnel with a fixed address; see the RUNBOOK). A tunnel
+sometimes holds a request without answering: the page retries reads, the
+recording and the read-aloud request. On a narrow screen the AI bar puts
+the question on its own line.</li>
 <li><strong>Claude Code at the board.</strong> In a Claude Code session
 on this Mac, <code>law draw show &lt;board&gt; --json</code> reads a
 board and <code>law draw apply &lt;board&gt; actions.json</code> draws
@@ -1869,6 +1871,19 @@ address</td>
 the board comes through the API. Tunnels drop some requests, so the page
 retries reads. An <code>https://</code> tunnel needs the tldraw key for
 its host</td>
+</tr>
+<tr>
+<td>Reach the Mac from anywhere without VS Code</td>
+<td>Once: <code>brew install --cask devtunnel</code> and
+<code>devtunnel user login -g</code> (GitHub). Then
+<code>/portforward default</code> in Telegram (or
+<code>/portforward 3000</code>, or <code>law tunnel [port]</code> on the
+Mac): LAW checks whether its tunnel already serves the port, starts the
+host if not (launchd <code>com.law6.tunnel</code>, kept alive, not
+started at login) and Tony sends the link. The tunnel is private to your
+GitHub account and keeps the same address, so a tldraw key for it keeps
+working. <code>law tunnel --stop</code> stops it; after a Mac restart
+send <code>/portforward</code> again</td>
 </tr>
 <tr>
 <td>Let Claude Code draw</td>
