@@ -5,7 +5,7 @@ import { getAssetUrlsByImport } from '@tldraw/assets/imports.vite'
 import { AiBar } from './AiBar'
 import { exportBoard, type BoardExport } from './tldrawPort'
 import { inlineAssets, localBookmark } from './assets'
-import { keyFor, lawFetch, needsLicence, pageBase } from './base'
+import { keyFor, lawFetch, needsLicence, pageBase, trialEnding } from './base'
 
 // Fonts, icons and translations are bundled and served by law-board: the editor never loads them from a CDN.
 const assetUrls = getAssetUrlsByImport()
@@ -48,7 +48,39 @@ function Board({ boardId, licenseKey }: { boardId: string; licenseKey: string | 
   )
 }
 
+interface KeyRequest {
+  asked: boolean
+  why?: string
+  status?: string
+}
+
+/** Ask LAW to get a tldraw key for this address (it fills tldraw's form and reads the email, law.draw.keyfetch). */
+async function askForKey(reason: 'missing' | 'trial-ending'): Promise<KeyRequest | null> {
+  try {
+    const res = await lawFetch('licence/request', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ host: location.hostname, reason }),
+    }, { tries: 2, timeoutMs: 15000 })
+    return res.ok ? ((await res.json()) as KeyRequest) : null
+  } catch {
+    return null
+  }
+}
+
+function requestNote(request: KeyRequest | null): string {
+  if (!request) return 'LAW could not be reached to ask tldraw for a key.'
+  if (request.asked || request.status === 'waiting') {
+    return 'LAW is asking tldraw for a key for this address and will message you on Telegram when it is saved; ' +
+      'then reload this page.'
+  }
+  return `LAW did not ask tldraw for a key: ${request.why ?? 'unknown reason'}.`
+}
+
 function LicenceNote({ hasKeys }: { hasKeys: boolean }) {
+  const [request, setRequest] = useState<KeyRequest | null | undefined>(undefined)
+  useEffect(() => {
+    void askForKey('missing').then(setRequest)
+  }, [])
   const plain = `http://<this Mac's name>.local:3020${location.pathname.replace(/^.*(\/b\/[^/]+)\/?$/, '$1')}`
   return (
     <div style={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', background: '#f6f6f6',
@@ -58,6 +90,7 @@ function LicenceNote({ hasKeys }: { hasKeys: boolean }) {
         <p>tldraw shows its editor on an HTTPS address that is not this computer (a tunnel, a port forward, the
           iPad's HTTPS link) only with a licence key for that address. LAW ships no key.
           {hasKeys && ' Your saved keys are for other addresses; a key works only on the addresses it was issued for.'}</p>
+        {request !== undefined && <p><b>{requestNote(request)}</b></p>}
         <p>Either get a free hobby key at tldraw.dev for this address and paste it in the LAW Console under
           Draw → tldraw licence, or open the board over plain HTTP on your network: <code>{plain}</code></p>
       </div>
@@ -78,5 +111,8 @@ export function App() {
   const keys = config.licenseKeys ?? []
   const licenseKey = keyFor(location.hostname, keys)
   if (needsLicence(location, licenseKey)) return <LicenceNote hasKeys={keys.length > 0} />
+  if (licenseKey && location.protocol === 'https:' && trialEnding(licenseKey, new Date())) {
+    void askForKey('trial-ending') // LAW decides whether to ask tldraw (at most once a week per address)
+  }
   return <Board boardId={boardId} licenseKey={licenseKey} />
 }

@@ -58,6 +58,16 @@ page on a public host, so the board renders there only with a key for that host.
 gives the plain-HTTP LAN address, instead of going blank (checked 2026-12-10 on a dev tunnel: the editor hid itself
 after five seconds, as documented).
 
+**Several keys, and LAW asks tldraw for one (owner request 2026-12-11).** A key covers only the addresses it was issued
+for, so LAW keeps one per address and the page uses the one that matches its host by tldraw's own rule. When a page
+finds no key for its address, or its key is a trial ending within three days, LAW fills tldraw's hobby form with the
+owner's name and email (`TLDRAW_NAME`, `TLDRAW_EMAIL` in `~/LAW/state/.env`), reads tldraw's reply in the Mac's Mail
+app (the owner's own accounts, through AppleScript; no mail password stored), saves the key and tells the owner
+through Tony (`law.draw.keyfetch`, job `tldraw_key`, one attempt). This is asking tldraw, not working around its check:
+tldraw decides what it sends. Automatic requests are at most one a week per address, and when tldraw answers a
+trial-ending request with another trial key LAW keeps it but stops asking on its own; the owner can ask again from the
+Console. On 2026-12-11 tldraw answered a hobby request for a tunnel host with a 14-day evaluation key for any host.
+
 **Fallback:** if tldraw refuses the hobby licence, Excalidraw (MIT) replaces the canvas through the swappable layer.
 
 ### 3. AI: local by default, cloud as an opt-in exception

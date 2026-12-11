@@ -278,6 +278,8 @@
         <div class="sub" id="draw-lic-state"></div>
         <div class="row" style="margin-top:8px"><input id="draw-lic" type="password" autocomplete="off" placeholder="tldraw-…" aria-label="tldraw licence key">
           <button class="btn" id="draw-lic-save">Add key</button><button class="btn" id="draw-lic-clear" hidden>Remove all</button></div>
+        <div class="sub" id="draw-lic-requests" style="margin-top:8px"></div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="draw-lic-ask">Ask tldraw for a key for this address</button></div>
         <div class="sub" style="margin-top:8px">Optional: your own free hobby key from tldraw.dev (LAW ships none). A key works only on the
           addresses it was issued for, so a tunnel needs its own key; add as many as you need. Stored only in ~/LAW/state/.env.</div></div>
     </div>
@@ -749,6 +751,8 @@ async function loadDraw() {
     : "Keys saved for: " + hosts.join(", ") + (local || hosts.some((h) => covers(h.split(" ")[0])) ? "."
       : ". None covers " + here + ", so the board stays blank here: get a hobby key for this address and add it.");
   $("#draw-lic-clear").hidden = !settings.tldraw_license_key;
+  $("#draw-lic-ask").hidden = local;
+  showKeyRequests();
   openBoard(drawBoard);
   loadDrawAi();
 }
@@ -948,6 +952,22 @@ $("#draw-lic-save").onclick = async () => {
   try { const r = await api("/draw/settings/license", {method: "PUT", body: JSON.stringify({key: $("#draw-lic").value})});
         $("#draw-lic").value = ""; toast(r.tldraw_license_key ? "Key added; reload the board to use it" : "Keys removed"); loadDraw(); }
   catch (e) { toast("Not saved: " + e.message); }
+};
+const KEY_STATUS = {waiting: "asked tldraw, waiting for its email", saved: "key saved", trial: "trial key saved",
+  "trial-again": "tldraw sent a trial again; LAW will not ask on its own", "no-reply": "no email from tldraw yet",
+  failed: "failed"};
+async function showKeyRequests() {
+  try {
+    const {requests} = await api("/draw/licence/requests");
+    const lines = Object.entries(requests).map(([host, r]) => host + ": " + (KEY_STATUS[r.status] || r.status)
+      + (r.until ? " (until " + r.until + ")" : "") + (r.error && r.status !== "saved" ? " (" + r.error + ")" : ""));
+    $("#draw-lic-requests").textContent = lines.length ? "LAW's requests to tldraw: " + lines.join("; ") : "";
+  } catch (e) { $("#draw-lic-requests").textContent = ""; }
+}
+$("#draw-lic-ask").onclick = async () => {
+  try { const r = await api("/draw/licence/request", {method: "POST", body: JSON.stringify({host: location.hostname, reason: "owner"})});
+        toast(r.asked ? "LAW is asking tldraw; you'll get a Telegram message" : "Not asked: " + r.why); showKeyRequests(); }
+  catch (e) { toast("Not asked: " + e.message); }
 };
 $("#draw-lic-clear").onclick = async () => {
   try { await api("/draw/settings/license", {method: "PUT", body: JSON.stringify({key: ""})}); toast("Keys removed"); loadDraw(); }

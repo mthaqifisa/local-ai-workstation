@@ -199,6 +199,19 @@ describe('keyFor', () => {
   })
 })
 
+describe('trial keys', () => {
+  const key = (flags: number, end: string): string =>
+    `tldraw-${end}/${btoa(JSON.stringify(['id', ['*'], flags, end]))}.c2ln`
+  it('knows a trial key and when it is near its end', async () => {
+    const { trialEnd, trialEnding } = await import('../src/client/base.js')
+    expect(trialEnd(key(16, '2026-12-25'))).toBe('2026-12-25')
+    expect(trialEnd(key(73, '2027-12-10'))).toBeNull() // a hobby key: no end the page cares about
+    expect(trialEnding(key(16, '2026-12-25'), new Date('2026-12-11T12:00:00'))).toBe(false)
+    expect(trialEnding(key(16, '2026-12-25'), new Date('2026-12-22T12:00:00'))).toBe(true)
+    expect(trialEnding('tldraw-abc', new Date())).toBe(false)
+  })
+})
+
 describe('pictures', () => {
   const PNG = 'data:image/png;base64,iVBORw0KGgo='
   it('places a rendered picture, in a frame made earlier in the turn, and lets arrows use its ref', () => {
