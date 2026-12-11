@@ -1,18 +1,23 @@
 {
   "stage": "F-diagrams",
-  "task": "Enterprise architecture and flow diagrams (law diagram, ADR-0038) on the board, documents, R&D and books",
+  "task": "Enterprise architecture, flow and sequence diagrams (law diagram, ADR-0038) on the board, documents, R&D and books",
   "status": "in_progress",
   "files_touched": [
+    "README.md",
+    "board/src/shared/actions.ts",
+    "docs/adr/0038-architecture-diagrams.md",
+    "docs/index.html",
+    "evals/diagrams/",
+    "settings/roles.yaml",
     "src/law/diagram/",
+    "src/law/diagram/sequence.py",
     "src/law/draw/actions.py",
     "src/law/draw/agent.py",
     "src/law/draw/render.py",
     "src/law/handlers/proposal.py",
-    "settings/roles.yaml",
     "templates/rnd/",
-    "board/src/shared/actions.ts",
-    "evals/diagrams/",
-    "docs/adr/0038-architecture-diagrams.md"
+    "tests/integration/test_diagram_render.py",
+    "tests/unit/test_diagram.py"
   ],
   "commands": [
     "law diagram eval evals/diagrams",
@@ -20,6 +25,6 @@
     "vitest",
     "docker compose up -d --build law-board"
   ],
-  "next_step": "Document (/proposal) and R&D book with the TnG cashback use case through Tony; then README/docs and push",
-  "timestamp": "2026-12-11T12:50"
+  "next_step": "Proposal PDF check; restart worker; sequence diagram live on the TnG board via Tony; judge the sequence case; push to v6-simplified-mlx",
+  "timestamp": "2026-12-11T20:00"
 }

@@ -1,6 +1,7 @@
-"""Architecture diagrams in LAW's house style, for the Draw tab, documents, R&D and books (ADR-0038).
+"""Architecture, flow and sequence diagrams in LAW's house style, for the Draw tab, documents, R&D and books (ADR-0038).
 
-    spec (what the agent writes) -> layout (ELK) -> SVG (house style) -> PNG (headless Chromium)
+    spec (what the agent writes) -> layout (ELK; sequence diagrams: law.diagram.sequence) -> SVG (house style)
+    -> PNG (headless Chromium)
 
 Every render runs the deterministic checks (law.diagram.check) and, for the PNG, measures every text in the browser.
 """
@@ -12,7 +13,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from law.diagram import check, draw, layout
+from law.diagram import check, draw, layout, sequence
 from law.diagram.spec import GUIDE, Spec, load, parse
 
 SCALE = 2  # device pixels per SVG pixel: sharp in print and on Retina screens
@@ -31,6 +32,9 @@ class Rendered:
 
 def render(spec: Spec) -> Rendered:
     """Lay out and draw a spec; problems lists what the checks found (empty: it passed)."""
+    if spec.type == "sequence":
+        drawn = sequence.render(spec)
+        return Rendered(drawn.svg, drawn.width, drawn.height, drawn.problems)
     lay = layout.lay_out(spec)
     return Rendered(draw.svg(lay), lay.width, lay.height, check.problems(lay))
 

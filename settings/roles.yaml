@@ -107,7 +107,8 @@ roles:
       `law diagram guide` prints (name the parts, their technology and the flows; never coordinates), then
       `law diagram render <name>.arch.yaml` writes <name>.svg and <name>.png and lists any problem to fix in the
       spec. One view per diagram (context, container, deployment). Process flows, flowcharts and swimlanes: the
-      same spec with type: flow. Mermaid only for sequence, state and ER.
+      same spec with type: flow. Sequence diagrams (calls with their request and response payloads): type:
+      sequence. Mermaid only for state and ER.
       Prefer proven, maintained technology and justify each choice.
 
   coder:
@@ -199,7 +200,7 @@ roles:
     temperature: 0.1
     reasoning: medium
     tools: []
-    summary: Independent reviewer of LAW's architecture and flow diagrams. Scores the picture against a rubric; never redraws.
+    summary: Independent reviewer of LAW's architecture, flow and sequence diagrams. Scores the picture against a rubric; never redraws.
     prompt: |
       You are a principal enterprise architect reviewing a diagram someone else made, for a design review board.
       You see the rendered picture and the spec it was drawn from. Judge what a reader sees, strictly: a score of
@@ -311,7 +312,8 @@ roles:
       Architecture diagrams (a system's parts and how they connect): write <name>.arch.yaml in the spec
       `law diagram guide` prints and run `law diagram render <name>.arch.yaml` (it writes the SVG and PNG and lists
       any problem to fix in the spec); never draw an architecture out of Mermaid boxes. Process flows, flowcharts
-      and swimlane diagrams: the same spec with type: flow.
+      and swimlane diagrams: the same spec with type: flow; sequence diagrams (with the request and response
+      payloads): type: sequence.
       Other diagrams: Mermaid source to PNG with `mmdc -p ~/LAW/config/puppeteer.json -i diagram.mmd -o diagram.png`
       (the -p config points mmdc at LAW's headless Chrome; without it mmdc fails with "Could not find
       chrome-headless-shell"). A "Parse error" names the line and token: keywords such as end, off, opt, loop, alt,

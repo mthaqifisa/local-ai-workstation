@@ -1,4 +1,4 @@
-"""What an architecture diagram says, as the agents write it (ADR-0038).
+"""What an architecture, flow or sequence diagram says, as the agents write it (ADR-0038).
 
 The agent names the parts and how they connect; it never places anything. LAW lays the diagram out (ELK) and draws it
 in one house style, so every architecture diagram LAW makes, on the board or in a document, looks the same and reads
@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Union
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, ValidationError, model_validator
 
 Id = Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[A-Za-z0-9_\-.]+$")]
 Kind = Literal["user", "client", "web", "gateway", "service", "function", "database", "cache", "queue", "stream",
@@ -70,11 +70,80 @@ class Edge(BaseModel):
 
 
 MAX_BRANCHES = 3  # a decision's tips: ahead and the two sides
+MAX_PARTICIPANTS = 8  # a sequence diagram wider than this does not read on a page: split the interaction
+MAX_MESSAGES = 40
+MAX_DEPTH = 2  # blocks inside blocks
+Line = Annotated[str, Field(min_length=1, max_length=56)]
+
+
+class Message(BaseModel):
+    """One call or reply between two participants (a sequence diagram's arrow). sync: a request that waits (solid,
+    filled head), async: fire and forget (solid, open head), reply: the answer going back (dashed). payload: what the
+    message carries, one field a line ("amount: 25.00")."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    from_: Id = Field(alias="from")
+    to: Id
+    label: Annotated[str, Field(min_length=1, max_length=60)]
+    style: Literal["sync", "async", "reply"] = "sync"
+    payload: Annotated[list[Line], Field(max_length=8)] = Field(default_factory=list)
+
+
+class Note(BaseModel):
+    """A note across one participant's lifeline, or spanning two."""
+
+    model_config = ConfigDict(extra="forbid")
+    note: Annotated[str, Field(min_length=1, max_length=140)]
+    over: Annotated[list[Id], Field(min_length=1, max_length=2)]
+
+
+class Branch(BaseModel):
+    """An alt block's other case."""
+
+    model_config = ConfigDict(extra="forbid")
+    label: Annotated[str, Field(min_length=1, max_length=48)]
+    steps: Annotated[list[Step], Field(min_length=1)]
+
+
+class Block(BaseModel):
+    """A frame around steps: alt (if/else), opt (only if), loop (repeats), par (at the same time)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    block: Literal["alt", "opt", "loop", "par"]
+    label: Annotated[str, Field(min_length=1, max_length=48)]
+    steps: Annotated[list[Step], Field(min_length=1)]
+    else_: Annotated[list[Branch], Field(alias="else", max_length=3)] = Field(default_factory=list)
+
+
+def _step_kind(v: Any) -> str | None:
+    if isinstance(v, dict):
+        return "block" if "block" in v else "note" if "note" in v else "message"
+    if isinstance(v, BaseModel):
+        return {"Message": "message", "Note": "note", "Block": "block"}.get(type(v).__name__)
+    return None
+
+
+Step = Annotated[Union[Annotated[Message, Tag("message")], Annotated[Note, Tag("note")],  # noqa: UP007
+                       Annotated[Block, Tag("block")]], Discriminator(_step_kind)]
+Branch.model_rebuild()
+Block.model_rebuild()
+
+
+def walk(steps: list[Step], depth: int = 0) -> list[tuple[Step, int]]:
+    """Every step in reading order, with how many blocks it sits in."""
+    out: list[tuple[Step, int]] = []
+    for s in steps:
+        out.append((s, depth))
+        if isinstance(s, Block):
+            out += walk(s.steps, depth + 1)
+            for b in s.else_:
+                out += walk(b.steps, depth + 1)
+    return out
 
 
 class Spec(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    type: Literal["architecture", "flow"] = "architecture"
+    type: Literal["architecture", "flow", "sequence"] = "architecture"
     title: Annotated[str, Field(min_length=1, max_length=80)]
     subtitle: Annotated[str, Field(max_length=120)] = ""
     direction: Literal["right", "down"] = "right"
@@ -82,6 +151,8 @@ class Spec(BaseModel):
     nodes: Annotated[list[Node], Field(min_length=1, max_length=MAX_NODES)]
     edges: list[Edge] = Field(default_factory=list, max_length=MAX_EDGES)
     legend: bool = True
+    steps: list[Step] = Field(default_factory=list)  # type: sequence only: the messages, in order
+    numbered: bool = True  # type: sequence: number the messages
 
     @model_validator(mode="after")
     def _references(self) -> Spec:
@@ -117,11 +188,46 @@ class Spec(BaseModel):
             raise ValueError(f"groups with nothing in them: {', '.join(empty)}")
         if self.type == "flow":
             self._flow_rules()
+        elif self.type == "sequence":
+            self._sequence_rules()
         else:
             shaped = [n.id for n in self.nodes if n.shape is not None]
             if shaped:
                 raise ValueError(f"shape is for type: flow ({', '.join(shaped)}); an architecture node has a kind")
+        if self.steps and self.type != "sequence":
+            raise ValueError("steps are for type: sequence; architecture and flow diagrams use edges")
         return self
+
+    def _sequence_rules(self) -> None:
+        """A sequence diagram: participants (nodes) across the top, steps down the page; no edges or groups."""
+        if self.edges or self.groups:
+            raise ValueError("a sequence diagram has steps (messages), not edges or groups")
+        if not self.steps:
+            raise ValueError("a sequence diagram needs steps: the messages between its participants, in order")
+        if len(self.nodes) > MAX_PARTICIPANTS:
+            raise ValueError(f"{len(self.nodes)} participants; at most {MAX_PARTICIPANTS}: split the interaction")
+        odd = [n.id for n in self.nodes if n.shape is not None or n.items]
+        if odd:
+            raise ValueError(f"a participant has a kind (and tech), not shape or items: {', '.join(odd)}")
+        nodes = {n.id for n in self.nodes}
+        steps = walk(self.steps)
+        for s, depth in steps:
+            if depth > MAX_DEPTH:
+                raise ValueError(f"blocks nest at most {MAX_DEPTH} deep: flatten one")
+            if isinstance(s, Message):
+                ends, what = [s.from_, s.to], s.label
+            elif isinstance(s, Note):
+                ends, what = s.over, s.note[:30]
+            else:
+                continue
+            for end in ends:
+                if end not in nodes:
+                    raise ValueError(f"step {what!r}: no participant {end}")
+        sent = sum(isinstance(s, Message) for s, _ in steps)
+        if sent > MAX_MESSAGES:
+            raise ValueError(f"{sent} messages; at most {MAX_MESSAGES}: split the interaction into diagrams")
+        if not sent:
+            raise ValueError("a sequence diagram needs at least one message")
 
     def _flow_rules(self) -> None:
         """A flow's groups are its swimlanes: one level, and every step in one when there are any."""
@@ -216,4 +322,33 @@ edges:
 
 Labels are short verb phrases (steps) or questions (decisions); tech: an optional second line (system or role).
 Use groups as lanes only when who-does-what matters; then every step is in a lane. A flow has no kind, icon or items.
-Mermaid stays for sequence, state and ER diagrams."""
+
+Sequence diagrams (type: sequence): who calls whom, in order, with what each request and response carries. The nodes
+are the participants (left to right in the order given, with kind and tech as above); steps run down the page:
+
+type: sequence
+title: Pay with a Cashback Voucher
+subtitle: Happy path, with the payload of each call
+nodes:                                          # participants, up to 8: the caller first
+  - {id: app, label: Wallet App, kind: client}
+  - {id: pay, label: Payment Service, tech: Go, kind: service}
+  - {id: cb, label: Cashback Engine, kind: service}
+steps:
+  - {from: app, to: pay, label: POST /payments, payload: ["amount: 25.00", "merchantId: M-1029", "voucherId: V-88"]}
+  - {from: pay, to: cb, label: Apply voucher, payload: ["voucherId: V-88", "amount: 25.00"]}
+  - {from: cb, to: pay, label: 200 OK, style: reply, payload: ["cashback: 2.50", "status: APPLIED"]}
+  - block: alt                                  # alt (if/else), opt (only if), loop, par
+    label: Voucher valid
+    steps:
+      - {from: pay, to: app, label: 201 Created, style: reply, payload: ["paymentId: P-551", "cashback: 2.50"]}
+    else:
+      - label: Voucher expired
+        steps:
+          - {from: pay, to: app, label: 409 Conflict, style: reply, payload: ["error: VOUCHER_EXPIRED"]}
+  - {note: Cashback is credited after the payment settles, over: [pay, cb]}
+
+style: sync (a call that waits, the default), async (an event or message: fire and forget), reply (the response,
+dashed). label: the operation (POST /payments, publish payment.settled, 200 OK), under 60 characters. payload: the
+fields that matter, one per line, "name: example value", up to 8 lines; leave it out when nothing is carried. A
+message to the same participant is a self call. Up to 40 messages; one scenario per diagram.
+Mermaid stays for state and ER diagrams."""

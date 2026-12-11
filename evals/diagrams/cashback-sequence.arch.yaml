@@ -1,0 +1,34 @@
+type: sequence
+title: QR Payment with Cashback
+subtitle: Request and response payloads, happy path and voucher failure
+nodes:
+  - {id: app, label: Wallet App, tech: iOS / Android, kind: client}
+  - {id: gw, label: API Gateway, tech: Kong, kind: gateway}
+  - {id: pay, label: Payment Service, tech: Go, kind: service}
+  - {id: cb, label: Cashback Engine, tech: Java, kind: service}
+  - {id: ledger, label: Wallet Ledger, tech: PostgreSQL, kind: ledger}
+  - {id: kafka, label: Event Bus, tech: Kafka, kind: stream, icon: brand:apachekafka}
+steps:
+  - {from: app, to: gw, label: POST /v1/payments, payload: ["merchantQr: 0002010102...", "amount: 25.00", "voucherId: V-88", "pinToken: ***"]}
+  - {from: gw, to: pay, label: Create payment, payload: ["userId: U-4410", "amount: 25.00", "voucherId: V-88"]}
+  - {from: pay, to: pay, label: Verify PIN and limits}
+  - {from: pay, to: cb, label: POST /cashback/quote, payload: ["voucherId: V-88", "amount: 25.00", "mcc: 5812"]}
+  - block: alt
+    label: Voucher valid
+    steps:
+      - {from: cb, to: pay, label: 200 OK, style: reply, payload: ["cashback: 2.50", "quoteId: Q-301"]}
+      - {from: pay, to: ledger, label: Debit wallet, payload: ["amount: 25.00", "ref: P-551"]}
+      - {from: ledger, to: pay, label: Posted, style: reply, payload: ["balance: 74.50"]}
+      - {from: pay, to: kafka, label: publish payment.settled, style: async, payload: ["paymentId: P-551", "quoteId: Q-301"]}
+      - {from: pay, to: app, label: 201 Created, style: reply, payload: ["paymentId: P-551", "status: SUCCESS", "cashback: 2.50"]}
+    else:
+      - label: Voucher expired
+        steps:
+          - {from: cb, to: pay, label: 409 Conflict, style: reply, payload: ["error: VOUCHER_EXPIRED"]}
+          - {from: pay, to: app, label: 409 Conflict, style: reply, payload: ["error: VOUCHER_EXPIRED", "retry: without voucher"]}
+  - {note: "Cashback is credited after settlement, not at payment time", over: [cb, ledger]}
+  - block: loop
+    label: Until credited (max 3 tries)
+    steps:
+      - {from: kafka, to: cb, label: payment.settled, style: async}
+      - {from: cb, to: ledger, label: Credit cashback, payload: ["amount: 2.50", "idempotencyKey: Q-301"]}

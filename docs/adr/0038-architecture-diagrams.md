@@ -10,7 +10,7 @@ its name and technology, flows as labelled right-angled arrows. LAW drew archite
 flowcharts) or Graphviz in documents and with loose boxes on the board, which read as sketches.
 
 RESEARCH.md picks Mermaid/Graphviz for diagrams. This ADR changes that for architecture diagrams only; Mermaid stays
-for sequence, state and ER diagrams (flows moved to law diagram too: see Flows below), and Graphviz for anything an agent already writes in DOT.
+for state and ER diagrams (flows and sequence diagrams moved to law diagram too: see below), and Graphviz for anything an agent already writes in DOT.
 
 ## Decision
 
@@ -57,6 +57,26 @@ pipeline with `type: flow`:
   draws the lanes edge to edge round the result, the line between two lanes where no flow runs along it.
 - **Checks:** as for architecture, except that flows crossing lanes and lane names are expected; a flow along a lane
   line is still a problem.
+
+## Sequence diagrams (added 2026-12-11)
+
+The owner asked for sequence diagrams that show each call's request and response payload on the arrows going back
+and forth. Mermaid draws sequence diagrams but not payloads, and not in the house style, so they are a third type:
+
+- **Spec:** `type: sequence`; the nodes are the participants (kind, tech and icon as in an architecture), and
+  `steps` lists, in order, messages (`from`, `to`, `label`, `style`: sync, async or reply, and `payload`: up to 8
+  lines), notes over one or two participants, and alt, opt, loop and par blocks (alt with `else` cases), nested at
+  most two deep. Up to 8 participants and 40 messages.
+- **Layout:** no engine is needed, so LAW builds it in Python (`law.diagram.sequence`): each participant is a
+  column; the gap between two columns is the widest label or payload card of any message between them, so nothing
+  is squeezed. Rows run down the page; each message is numbered, its label and a monospace payload card sit at the
+  sender's end of the arrow (they read with the call and stay clear of the lifelines a long arrow passes), and a
+  block's frame is sized round everything inside it.
+- **Look:** the participants are the same icon tiles; a call is a solid arrow with a filled head, an async message
+  an open head, a reply a dashed line; the payload card's accent says which. A legend explains the styles used.
+- **Checks:** every text is measured in the browser as for the other types; a diagram wider than 1700 px is a
+  problem (fewer participants, shorter lines, or split). In books the A4 readability check applies as to any
+  diagram, so a book keeps a sequence diagram to about 4 participants and 5 messages and splits a longer one.
 
 ## Quality gate (never self-graded)
 

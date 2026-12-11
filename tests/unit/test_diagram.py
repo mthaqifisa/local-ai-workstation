@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from law.diagram import check, judge, layout
+from law.diagram import check, judge, layout, sequence
 from law.diagram.layout import Box, GroupBox, Layout, NodeBox, Route
-from law.diagram.spec import Edge, Group, Node, Spec, parse
+from law.diagram.spec import Block, Edge, Group, Message, Node, Note, Spec, parse, walk
 
 
 def _spec(**extra: Any) -> dict[str, Any]:
@@ -207,3 +207,53 @@ def test_a_detour_becomes_an_l_when_the_l_is_clear() -> None:
     assert layout._straighten(up_over_down, []) == [(100.0, 300.0), (100.0, 150.0), (300.0, 150.0)]
     blocked = [Box(80, 120, 60, 60)]
     assert layout._straighten(up_over_down, blocked) == up_over_down
+
+
+def _sequence(*steps: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    nodes = [{"id": "app", "label": "App", "kind": "client"}, {"id": "api", "label": "API"},
+             {"id": "db", "label": "Ledger", "kind": "ledger"}]
+    return {"type": "sequence", "title": "T", "nodes": nodes, "steps": list(steps), **extra}
+
+
+def test_a_sequence_reads_its_messages_notes_and_blocks_in_order() -> None:
+    spec = parse(_sequence(
+        {"from": "app", "to": "api", "label": "POST /pay", "payload": ["amount: 25.00"]},
+        {"block": "alt", "label": "Valid", "steps": [{"from": "api", "to": "app", "label": "201", "style": "reply"}],
+         "else": [{"label": "Invalid", "steps": [{"from": "api", "to": "app", "label": "409", "style": "reply"}]}]},
+        {"note": "Credited later", "over": ["api", "db"]}))
+    kinds = [(type(s).__name__, depth) for s, depth in walk(spec.steps)]
+    assert kinds == [("Message", 0), ("Block", 0), ("Message", 1), ("Message", 1), ("Note", 0)]
+    first = spec.steps[0]
+    assert isinstance(first, Message) and first.style == "sync" and first.payload == ["amount: 25.00"]
+    assert isinstance(spec.steps[1], Block) and isinstance(spec.steps[2], Note)
+
+
+@pytest.mark.parametrize(("spec", "says"), [
+    (_sequence({"from": "app", "to": "web", "label": "x"}), "no participant web"),
+    (_sequence({"note": "n", "over": ["nobody"]}, {"from": "app", "to": "api", "label": "x"}), "no participant"),
+    (_sequence(), "needs steps"),
+    (_sequence({"note": "n", "over": ["app"]}), "at least one message"),
+    (_sequence({"from": "app", "to": "api", "label": "x"}, edges=[{"from": "app", "to": "api"}]), "not edges"),
+    (_sequence({"from": "app", "to": "api", "label": "x", "payload": ["y" * 57]}), "payload"),
+    (_sequence({"block": "loop", "label": "a", "steps": [{"block": "opt", "label": "b", "steps": [
+        {"block": "par", "label": "c", "steps": [{"from": "app", "to": "api", "label": "x"}]}]}]}), "nest at most"),
+    ({"title": "T", "nodes": [{"id": "a", "label": "A"}], "steps": [{"from": "a", "to": "a", "label": "x"}]},
+     "steps are for type: sequence"),
+    ({**_sequence({"from": "app", "to": "api", "label": "x"}),
+      "nodes": [{"id": f"p{i}", "label": "P"} for i in range(9)]}, "at most 8"),
+])
+def test_a_sequence_spec_says_what_is_wrong(spec: dict[str, Any], says: str) -> None:
+    with pytest.raises(ValueError, match=says):
+        parse(spec)
+
+
+def test_sequence_columns_leave_room_for_every_label_and_payload_between_their_lifelines() -> None:
+    long = "x" * 50
+    spec = parse(_sequence({"from": "app", "to": "db", "label": "Write", "payload": [f"key: {long}"]},
+                           {"from": "api", "to": "api", "label": "A self call with a long label"}))
+    cols = {h.id: h for h in sequence.heads(spec)}
+    card = sequence.mono_width(f"key: {long}", sequence.PAY_PX) + 24
+    assert cols["db"].cx - cols["app"].cx >= card + 2 * sequence.SPAN_PAD
+    self_room = sequence.SELF_W + 10 + layout.text_width("A self call with a long label", sequence.MSG_PX, True)
+    assert cols["db"].cx - cols["api"].cx >= self_room
+    assert cols["app"].cx < cols["api"].cx < cols["db"].cx

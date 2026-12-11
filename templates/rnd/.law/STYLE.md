@@ -22,6 +22,9 @@ check is wrong, and say why in .law/PROGRESS.md.
   book page keep one to about 8 parts in a view (or direction: down): wider diagrams fail the readability check.
 - Process flows, flowcharts and swimlane diagrams: the same .arch.yaml with type: flow (start, step, decision, end;
   groups are swimlanes). Never draw one with Mermaid or Graphviz boxes.
+- Sequence diagrams (who calls whom, in order, with the payload each call and reply carries): the same .arch.yaml
+  with type: sequence. For a book page keep a diagram to about 4 participants and 5 messages; split a longer
+  interaction into parts (request, then callback), never shrink it.
 - Other diagrams: diagrams/<name>.mmd (Mermaid) or .dot (Graphviz); build.sh renders them all. In the chapter:
   `![Figure caption that says what it shows](diagrams/<name>.png){#fig:<name>}`, referenced from the text as
   `@fig:<name>` (plain text, no backticks): LAW numbers it "Figure N" in both the PDF and the HTML. Never use raw
@@ -62,7 +65,7 @@ Write so every one of them is served at once:
 - Numbers carry their unit and their meaning: "RM 100.00 available", not "100.00".
 - Headings name the idea in plain words, numbered the way the book numbers them ("7.1 Double-entry design");
   the kit switches automatic numbering off when you number them yourself.
-- Sequence diagrams: short participant names (under 20 characters), labels under 60 characters, and a step a
-  participant does on its own is a `Note right of <who>: ...`, never a message to itself (its label covers the
-  line). verify.py checks these.
+- A Mermaid sequence diagram (prefer type: sequence above): short participant names (under 20 characters), labels
+  under 60 characters, and a step a participant does on its own is a `Note right of <who>: ...`, never a message
+  to itself (its label covers the line). verify.py checks these.
 - Before you finish a section, run `python3 tools/verify.py --all` and read what it says about your section.

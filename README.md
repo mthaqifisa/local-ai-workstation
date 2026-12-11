@@ -352,8 +352,9 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
   (`/draw-board`). `/portforward default` in Telegram opens that tunnel without VS Code and sends you the link (see
   [Port forwarding](#port-forwarding)). A tunnel sometimes holds a request without answering: the page retries reads, the
   recording and the read-aloud request. On a narrow screen the AI bar puts the question on its own line.
-- **Architecture diagrams and flows.** Ask for an architecture, system or deployment diagram, a process flow, a
-  flowchart or a swimlane diagram and the AI draws it to an enterprise standard (see
+- **Architecture diagrams, flows and sequence diagrams.** Ask for an architecture, system or deployment diagram, a
+  process flow, a flowchart, a swimlane diagram or a sequence diagram (with each call's request and response
+  payload) and the AI draws it to an enterprise standard (see
   [Architecture diagrams](#architecture-diagrams)) as one picture in empty space. Ask for a
   change ("add a Redis cache") and it redraws that diagram in place. Ask for "another page" and it draws on a new
   page.
@@ -386,6 +387,10 @@ proposal, comes out in one house style (ADR-0038). An architecture diagram has a
 an icon tile with its name and technology, and labelled right-angled flows (solid request, dashed event or message,
 dotted data flow) with a legend. A flow (`type: flow`) has start and end pills, step boxes and decision diamonds
 whose Yes / No branches leave from their tips; give it groups and they become swimlanes, one per role or system.
+A sequence diagram (`type: sequence`) puts the participants across the top as the same icon tiles, and runs the
+numbered calls down the page: solid arrows for calls, open heads for async messages, dashed arrows for replies, each
+with a card of the payload it carries (`amount: 25.00`, `status: APPLIED`), plus notes and alt / opt / loop / par
+frames.
 
 The agent writes only what the system is, never where to put things:
 
@@ -405,10 +410,10 @@ LAW lays it out with ELK (the layout engine Mermaid and D2 use), wraps a long fl
 icon sets (Tabler, Simple Icons for product logos) and checks it: nothing overlaps, no flow runs through a part or
 across a panel, every text fits. `law diagram guide` prints the format; `law diagram render x.arch.yaml` writes
 `x.svg` and `x.png` and lists any problem; `law diagram judge x.arch.yaml` asks an independent vision model
-(the `diagram_reviewer` role) to score it; `law diagram eval` runs the reference cases in `evals/diagrams/` (five architectures, a swimlane flow and a
-flowchart).
+(the `diagram_reviewer` role) to score it; `law diagram eval` runs the reference cases in `evals/diagrams/` (five architectures, a swimlane flow, a
+flowchart and a sequence diagram).
 In proposals the agents write ```` ```{.architecture caption="..."} ```` blocks; in R&D and books,
-`diagrams/<name>.arch.yaml`. Mermaid stays for sequence, state and ER diagrams.
+`diagrams/<name>.arch.yaml`. Mermaid stays for state and ER diagrams.
 
 ## Port forwarding
 

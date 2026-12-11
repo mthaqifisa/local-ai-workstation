@@ -10,6 +10,7 @@ import pytest
 
 from law import diagram
 from law.diagram import judge
+from law.diagram.spec import Message, walk
 
 pytestmark = pytest.mark.integration
 CASES = judge.cases_in(Path(__file__).parents[2] / "evals" / "diagrams")
@@ -21,6 +22,9 @@ def test_each_case_draws_cleanly(case: Path, tmp_path: Path) -> None:
     assert problems == []
     svg = files[0].read_text()
     spec = diagram.load(case)
-    for text in [spec.title, *(e.label for e in spec.edges if e.label), *(g.label for g in spec.groups)]:
+    said = [m.label for m, _ in walk(spec.steps) if isinstance(m, Message)]
+    carried = [line for m, _ in walk(spec.steps) if isinstance(m, Message) for line in m.payload]
+    for text in [spec.title, *(e.label for e in spec.edges if e.label), *(g.label for g in spec.groups), *said,
+                 *carried]:
         assert escape(text, quote=True) in svg
     assert files[1].read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
