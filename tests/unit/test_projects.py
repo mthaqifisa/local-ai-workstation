@@ -189,6 +189,21 @@ def test_gates_record_the_state_and_offer_buttons(tmp_path: Path):
     assert done.result["answer"].startswith("⚠️") and "2 bug(s) still open (1 blocking)" in done.result["answer"]
 
 
+def test_a_finished_document_project_sends_its_pdf_with_the_verify_question(tmp_path: Path):
+    rt = _rt(tmp_path)
+    store = projects.Projects(rt.paths)
+    p = store.create(projects.parse_template(FILLED), chat=7)
+    p.kind = "document"
+    Path(p.dir).mkdir(parents=True)
+    store.save(p)
+    done = _run(rt, "project_gate", {"project": p.id, "gate": "verify", "_carry": {"review": {"score": 4}}})
+    assert "pdf" not in done.result  # not built yet: nothing to attach
+    Path(p.dir, "book.pdf").write_bytes(b"%PDF-1.7")
+    done = _run(rt, "project_gate", {"project": p.id, "gate": "verify", "_carry": {"review": {"score": 4}}})
+    assert done.result["pdf"] == str(Path(p.dir, "book.pdf")) and "attached here" in done.result["answer"]
+    assert done.result["gate"]["actions"] == ["allgood", "changes"] and "README" not in done.result["answer"]
+
+
 def test_plan_complete_counts_only_this_versions_build_section(tmp_path: Path):
     law = tmp_path / ".law"
     law.mkdir()
