@@ -581,6 +581,7 @@ def _read(spec: Spec, laid: dict[str, Any], lines: dict[str, tuple[list[str], li
             if lab is not None:
                 taken.append(lab)
         out.routes.append(Route(edge, pts, lab))
+    _unclash(out)
     styles = {r.edge.style for r in out.routes}
     out.legend = [s for s in ("sync", "async", "data") if s in styles] if spec.legend and len(styles) > 1 else []
     return out
@@ -641,6 +642,28 @@ def _lineage(spec: Spec, group: str) -> set[str | None]:
         out |= more
         grew = bool(more)
     return out
+
+
+def strokes(points: list[tuple[float, float]]) -> list[Box]:
+    """A route's straight stretches as thin boxes, for telling whether something sits on the line."""
+    return [Box(min(a[0], b[0]) - 1, min(a[1], b[1]) - 1, abs(b[0] - a[0]) + 2, abs(b[1] - a[1]) + 2)
+            for a, b in itertools.pairwise(points)]
+
+
+def _unclash(lay: Layout) -> None:
+    """A label that ended up on another flow's line (ELK places labels before LAW centres and straightens the routes)
+    moves to the first spot on its own route that is clear of the parts, the other labels and the other lines."""
+    for r in lay.routes:
+        if r.label is None or not r.edge.label:
+            continue
+        lines = [b for o in lay.routes if o is not r for b in strokes(o.points)]
+        if not any(r.label.overlaps(b) for b in lines):
+            continue
+        others = [o.label for o in lay.routes if o is not r and o.label is not None]
+        avoid = [n.box for n in lay.nodes] + others + lines
+        moved = _chip(r.points, r.edge.label, avoid)
+        if moved is not None and not any(moved.overlaps(o, pad=4) for o in avoid):
+            r.label = moved
 
 
 def _chip(points: list[tuple[float, float]], label: str, avoid: list[Box], near_start: bool = False) -> Box | None:

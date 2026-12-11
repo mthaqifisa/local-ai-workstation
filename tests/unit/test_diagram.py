@@ -257,3 +257,17 @@ def test_sequence_columns_leave_room_for_every_label_and_payload_between_their_l
     self_room = sequence.SELF_W + 10 + layout.text_width("A self call with a long label", sequence.MSG_PX, True)
     assert cols["db"].cx - cols["api"].cx >= self_room
     assert cols["app"].cx < cols["api"].cx < cols["db"].cx
+
+
+def test_a_label_on_another_flows_line_moves_onto_its_own_route_and_the_check_catches_one_that_stays() -> None:
+    a, b, c, d = _node("a", 0, 0), _node("b", 0, 400), _node("c", 400, 0), _node("d", 400, 400)
+    across = Route(Edge.model_validate({"from": "a", "to": "d", "label": "Feed"}),
+                   [(50, 200), (450, 200), (450, 400)], Box(380, 210, 60, 20))
+    down = Route(Edge.model_validate({"from": "c", "to": "b", "label": "Publish"}),
+                 [(250, 100), (250, 400)], Box(220, 190, 60, 20))  # sits on the Feed line
+    lay = _lay([a, b, c, d], [across, down])
+    assert any("covers the flow a -> d" in p for p in check.problems(lay))
+    layout._unclash(lay)
+    assert down.label is not None and not any(down.label.overlaps(s) for s in layout.strokes(across.points))
+    assert abs(down.label.x + down.label.w / 2 - 250) < 1  # still on its own line
+    assert not any("covers the flow" in p for p in check.problems(lay))

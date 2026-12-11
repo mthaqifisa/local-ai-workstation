@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import itertools
 
-from law.diagram.layout import Box, Layout, NodeBox, Route, title_box
+from law.diagram.layout import Box, Layout, NodeBox, Route, strokes, title_box
 
 MAX_W, MAX_H = 3600, 2600  # past this, the text is unreadable on a page or a screen
 MAX_ASPECT = 4.0
@@ -68,6 +68,10 @@ def problems(lay: Layout) -> list[str]:
             over = next((n.node.id for n in nodes if r.label.overlaps(n.box)), None)
             if over:
                 out.append(f"the label of {name} covers {over}")
+            crossed = next((o for o in lay.routes if o is not r and r.edge.label
+                            and any(r.label.overlaps(b) for b in strokes(o.points))), None)
+            if crossed is not None:
+                out.append(f"the label of {name} covers the flow {crossed.edge.from_} -> {crossed.edge.to}")
         for end in ends:
             if end not in by_id:
                 out.append(f"flow {name} ends at a missing node")
