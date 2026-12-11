@@ -61,6 +61,8 @@ Rules:
   with the request and response payload of each call; name the parts or steps and how they connect; LAW lays them
   out and draws them to an enterprise standard). Check one by saving it as x.arch.yaml and running
   `law diagram render x.arch.yaml` (no problems listed = good).
+- Wherever the document names a database, its tables or stored records, include an entity-relationship diagram
+  of them (Mermaid erDiagram): each entity with its key fields and types, and the relationships with cardinality.
 - Other diagrams (state, entity-relationship, screen navigation) are Mermaid in fenced blocks written as
   ```{{.mermaid caption="<caption>"}}; keep them valid Mermaid.
   LAW draws the images when it builds the PDF; to check a block, save it as x.mmd and run
@@ -188,8 +190,8 @@ DOC_RUBRIC = """You are reviewing a client proposal as a partner at a top-tier s
 4 = solid, cosmetic issues only; 3 = usable but has a real gap (missing section, unsourced claim, inconsistent
 number, invalid diagram); 2 = significant gaps; 1 = unusable.
 Inspect {out}/proposal.md, {out}/research.md and the files in {out}/assets/. Check every required section exists, facts
-match research.md, numbers agree, Mermaid blocks are valid, wireframe SVGs exist, and claims about the prototype
-match its code.{spec}
+match research.md, numbers agree, Mermaid blocks are valid, wireframe SVGs exist, a database or tables the proposal
+names have an entity-relationship diagram (missing = a real gap), and claims about the prototype match its code.{spec}
 Reply with JSON only:
 {{"score": <1-5>, "issues": ["<section or file: problem and fix>"], "summary": "<one sentence>"}}"""
 
@@ -359,6 +361,8 @@ Format rules:
   with the request and response payload of each call; name the parts or steps and how they connect; LAW lays them
   out and draws them to an enterprise standard). Check one by saving it as x.arch.yaml and running
   `law diagram render x.arch.yaml` (no problems listed = good).
+- Wherever the document names a database, its tables or stored records, include an entity-relationship diagram
+  of them (Mermaid erDiagram): each entity with its key fields and types, and the relationships with cardinality.
 - Other diagrams (state, entity-relationship, screen navigation) are Mermaid in fenced blocks written as
   ```{{.mermaid caption="<caption>"}}; keep them valid Mermaid.
   LAW draws the images when it builds the PDF; to check a block, save it as x.mmd and run
