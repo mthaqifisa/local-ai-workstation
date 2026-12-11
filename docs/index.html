@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="570fdc7cc890bdb464d947f8735c89ab27d69c3e0e48238d564165fbddf1c160">
+  <meta name="law-docs-source" content="cfd7519369f951e1aaa827e16653f3575ba705e2867986e6b822a1a8c1f45c6b">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -372,7 +372,7 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1150</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">1152</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-12-11 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">39</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
@@ -1112,8 +1112,10 @@ e.g. <code>/code ~/SourceCode/my-app add a login page</code>; a new
 folder name (e.g. <code>~/SourceCode/new-app</code>) is created</td>
 </tr>
 <tr>
-<td><code>/proposal [&lt;folder&gt;] &lt;request&gt;</code></td>
-<td>A consultant-grade proposal: web research with sources, then a full
+<td><code>/proposal [brief] [&lt;folder&gt;] &lt;request&gt;</code></td>
+<td>A consultant-grade proposal (<code>brief</code>: a concise one,
+about a third of the length, with one container diagram, one user flow
+and one sequence diagram): web research with sources, then a full
 document (executive summary, market, solution, technical design,
 architecture, user and system flows, wireframes, delivery plan, cost,
 risks), independently reviewed, rendered to PDF and <strong>emailed to
