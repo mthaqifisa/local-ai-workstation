@@ -197,7 +197,10 @@ Exact repos and pinned revisions: `settings/registry.yaml`. Decisions and trade-
   list; `/resume` starts them again from the step they were on. Tony never claims it stopped something itself.
 - **You can steer a running agent**: `/note <project> <text>` reaches it at its next action. When an agent stays
   stuck, a lead developer (the agent's own model) drafts a note and Tony sends it to you with Approve / Edit / Drop;
-  only what you approve reaches the agent, and a draft waits for your answer however long it takes.
+  only what you approve reaches the agent, and a draft waits for your answer however long it takes. Review rounds
+  that close nothing count as stuck too: when two fix-and-review rounds in a row end with as many open findings or
+  more, you get a lead note for the fixer. A blocker alert says the fix stage takes it next and shows the `/note`
+  line to steer it.
 - **LAW does the bookkeeping**: after each ticket LAW runs the project's gate itself, then commits, ticks the ticket
   and records progress; the agent's word is never taken for it. A gate step that never ran (an unknown command) fails.
 - **The right specialist for each ticket**: in a document project, a ticket that is code (a service, a client, a
@@ -299,7 +302,7 @@ law install
 | Message | What happens |
 |---|---|
 | Any text | Answered on the fast model, remembering the conversation ("continue", "yes" carry on); long answers go through the quality loop (draft → independent review → revise). Work that needs files, commands or documents (a report, a PDF, building or fixing software, research) is handed to the right agent, which reports back in the same chat |
-| Voice note | Transcribed, then answered |
+| Voice note | Transcribed on this Mac, then answered; the recording and transcript are not kept, and `/say` replies are deleted once sent |
 | Photo (optionally with a caption) | Described or answered about, using the vision model |
 | `/project init` | Start a **full project (SDLC)**: Tony sends a template (name, repo, repo URL, stack, thinking level, proposal depth `brief`/`full`, users: who it is for, summary, details). Send it back filled in, and Tony researches and emails a proposal (PDF, also posted in Telegram) that is also the **build spec**: product requirements feature by feature (F-1, F-2, … with Given/When/Then acceptance criteria), technical requirements, the app flow screen by screen, a design brief, the backend schema with who may see what, and the implementation plan that becomes the tickets (LAW checks every feature reaches the app flow and the plan). Then it asks **Go / No go**, sets up the tools the stack needs, builds in milestones (a ticket board in `.law/PLAN.md`; a fresh agent session per ticket, and after each one LAW itself runs the project's whole gate, `.law/check.sh`, and hands any failure to the next session), tests and fixes until an independent review passes, writes a **system handover document** with real screenshots (emailed), then asks you to **verify**. **Needs changes** brings an enhanced proposal (v2, v3, …) and the loop repeats until **All good**. Decide with the buttons or `/go`, `/nogo`, `/changes`, `/allgood`; `/projects` shows where each one is; `/email <project>` resends its latest document |
 | `/code init` | **Code only**: the same template without the proposal depth. Tony posts a short **plan in the chat** (what it will build, stack and versions, milestones, tests, assumptions) and asks Go / No go (No go with notes revises the plan). On Go: tools, milestones, tests, independent review, then your verification with how to run it. No research, PDFs or email; add documents later with `/proposal <folder>` |
@@ -315,7 +318,7 @@ law install
 | `/retry <job>` | Run a failed job again from the step that failed (earlier work is kept). Every failed job also asks you **Retry / Skip** with buttons |
 | `/note <project> <text>` | Tells the agent working on a project something while it works; it gets the note at its next action (also on the project's board) |
 | `/bugfix <project> <what goes wrong>` | Reports a bug (in `.law/BUGS.md` and on the board). While the project builds, the working agent fixes it after its current step and QA retests it; otherwise the coder fixes it and QA retests the product, up to 3 rounds, and you get the result. `/bugfix <project>` alone fixes every open bug |
-| `/qa <project>` | QA tests the running product now (black box, including the regression pack) and lists open bugs by severity. QA never runs on a schedule: only when you ask or inside a build you started. A new blocker is sent to you at once with its steps and screenshot |
+| `/qa <project>` | QA tests the running product now (black box, including the regression pack) and lists open bugs by severity. QA never runs on a schedule: only when you ask or inside a build you started. A new blocker is sent to you at once with its steps and screenshot, and the `/note` line to steer the fix |
 | `/scrap <project>` | Removes a project from LAW after you press **Scrap it**: its jobs and logs, board notes and record; its folder goes to LAW's trash (`law reclaim` empties it after the retention days). A running job must be cancelled first |
 | `/new` · `/hardreset` | Start a new conversation (Tony forgets the chat) · wipe all jobs, history and caches (asks first; keeps models, settings and projects) |
 
@@ -346,7 +349,7 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
   service): its key goes to `~/LAW/state/.env`, never the repo, each board chooses its AI, and the tab counts the
   cloud calls. Nothing else in LAW uses it. Voice and project briefs always stay on this Mac.
 - **Voice.** Hold 🎙 to talk (Whisper on this Mac turns it into text; the recording is deleted after); turn on 🔊 to
-  hear the AI's answer (Kokoro, also local). Browsers allow the mic only on secure pages: on the Mac use
+  hear the AI's answer (Kokoro, also local; the spoken reply is not kept). Browsers allow the mic only on secure pages: on the Mac use
   `http://127.0.0.1:8100`; for the iPad see the HTTPS steps in the Draw tab and the RUNBOOK.
 - **Phones and tunnels.** The board also works through the Console's own port, so one tunnel of port 8100 is enough
   (`/draw-board`). `/portforward default` in Telegram opens that tunnel without VS Code and sends you the link (see
@@ -413,7 +416,9 @@ across a panel, every text fits. `law diagram guide` prints the format; `law dia
 (the `diagram_reviewer` role) to score it; `law diagram eval` runs the reference cases in `evals/diagrams/` (five architectures, a swimlane flow, a
 flowchart and a sequence diagram).
 In proposals the agents write ```` ```{.architecture caption="..."} ```` blocks; in R&D and books,
-`diagrams/<name>.arch.yaml`. Mermaid stays for state and ER diagrams.
+`diagrams/<name>.arch.yaml`. Mermaid stays for state and ER diagrams. Wherever a document names a database, its
+tables or stored records, the writer adds an entity-relationship diagram (entities, key fields with types,
+relationships with cardinality), and the review counts a missing one as a gap.
 
 ## Port forwarding
 

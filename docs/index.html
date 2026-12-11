@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="cfd7519369f951e1aaa827e16653f3575ba705e2867986e6b822a1a8c1f45c6b">
+  <meta name="law-docs-source" content="8e5212138c004c87c20e2e769108b003c0e56b0b3969436c2818f8be9f49da83">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -372,8 +372,8 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1152</span><span class="label">automated tests, with lint and strict type
-    checks on every change</span><span class="src">2026-12-11 · pytest, ruff, mypy --strict</span></div>
+  <div class="fact"><span class="num">1162</span><span class="label">automated tests, with lint and strict type
+    checks on every change</span><span class="src">2026-12-12 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">39</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
   <div class="fact"><span class="num">0</span><span class="label">changes when the installer runs a second time: it
@@ -836,7 +836,11 @@ Tony never claims it stopped something itself.</li>
 action. When an agent stays stuck, a lead developer (the agent’s own
 model) drafts a note and Tony sends it to you with Approve / Edit /
 Drop; only what you approve reaches the agent, and a draft waits for
-your answer however long it takes.</li>
+your answer however long it takes. Review rounds that close nothing
+count as stuck too: when two fix-and-review rounds in a row end with as
+many open findings or more, you get a lead note for the fixer. A blocker
+alert says the fix stage takes it next and shows the <code>/note</code>
+line to steer it.</li>
 <li><strong>LAW does the bookkeeping</strong>: after each ticket LAW
 runs the project’s gate itself, then commits, ticks the ticket and
 records progress; the agent’s word is never taken for it. A gate step
@@ -1059,7 +1063,8 @@ handed to the right agent, which reports back in the same chat</td>
 </tr>
 <tr>
 <td>Voice note</td>
-<td>Transcribed, then answered</td>
+<td>Transcribed on this Mac, then answered; the recording and transcript
+are not kept, and <code>/say</code> replies are deleted once sent</td>
 </tr>
 <tr>
 <td>Photo (optionally with a caption)</td>
@@ -1188,7 +1193,8 @@ product, up to 3 rounds, and you get the result.
 <td>QA tests the running product now (black box, including the
 regression pack) and lists open bugs by severity. QA never runs on a
 schedule: only when you ask or inside a build you started. A new blocker
-is sent to you at once with its steps and screenshot</td>
+is sent to you at once with its steps and screenshot, and the
+<code>/note</code> line to steer the fix</td>
 </tr>
 <tr>
 <td><code>/scrap &lt;project&gt;</code></td>
@@ -1247,9 +1253,10 @@ AI, and the tab counts the cloud calls. Nothing else in LAW uses it.
 Voice and project briefs always stay on this Mac.</li>
 <li><strong>Voice.</strong> Hold 🎙 to talk (Whisper on this Mac turns it
 into text; the recording is deleted after); turn on 🔊 to hear the AI’s
-answer (Kokoro, also local). Browsers allow the mic only on secure
-pages: on the Mac use <code>http://127.0.0.1:8100</code>; for the iPad
-see the HTTPS steps in the Draw tab and the RUNBOOK.</li>
+answer (Kokoro, also local; the spoken reply is not kept). Browsers
+allow the mic only on secure pages: on the Mac use
+<code>http://127.0.0.1:8100</code>; for the iPad see the HTTPS steps in
+the Draw tab and the RUNBOOK.</li>
 <li><strong>Phones and tunnels.</strong> The board also works through
 the Console’s own port, so one tunnel of port 8100 is enough
 (<code>/draw-board</code>). <code>/portforward default</code> in
@@ -1341,7 +1348,10 @@ model (the <code>diagram_reviewer</code> role) to score it;
 flowchart and a sequence diagram). In proposals the agents write
 <code>```{.architecture caption=&quot;...&quot;}</code> blocks; in R&amp;D and
 books, <code>diagrams/&lt;name&gt;.arch.yaml</code>. Mermaid stays for
-state and ER diagrams.</p>
+state and ER diagrams. Wherever a document names a database, its tables
+or stored records, the writer adds an entity-relationship diagram
+(entities, key fields with types, relationships with cardinality), and
+the review counts a missing one as a gap.</p>
 <h2 id="port-forwarding">Port forwarding</h2>
 <p>Reach this Mac from anywhere, without keeping VS Code open. LAW runs
 its own tunnel on Microsoft Dev Tunnels (the service behind VS Code’s
