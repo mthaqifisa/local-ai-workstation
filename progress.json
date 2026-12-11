@@ -1,30 +1,19 @@
 {
   "stage": "F-diagrams",
-  "task": "Enterprise architecture, flow and sequence diagrams (law diagram, ADR-0038) on the board, documents, R&D and books",
-  "status": "in_progress",
+  "task": "Review rounds that do not converge reach the owner as a lead note; blocker alerts show /note",
+  "status": "done",
   "files_touched": [
-    "README.md",
-    "board/src/shared/actions.ts",
-    "docs/adr/0038-architecture-diagrams.md",
-    "docs/index.html",
-    "evals/diagrams/",
-    "settings/roles.yaml",
-    "src/law/diagram/",
-    "src/law/diagram/sequence.py",
-    "src/law/draw/actions.py",
-    "src/law/draw/agent.py",
-    "src/law/draw/render.py",
-    "src/law/handlers/proposal.py",
-    "templates/rnd/",
-    "tests/integration/test_diagram_render.py",
-    "tests/unit/test_diagram.py"
+    "src/law/lead.py",
+    "src/law/handlers/tasks.py",
+    "tests/unit/test_lead.py",
+    "PROGRESS.md",
+    "progress.json"
   ],
   "commands": [
-    "law diagram eval evals/diagrams",
-    "pytest",
-    "vitest",
-    "docker compose up -d --build law-board"
+    "ruff check",
+    "mypy --strict",
+    "pytest tests/unit (1160 passed)"
   ],
-  "next_step": "Proposal PDF check; restart worker; sequence diagram live on the TnG board via Tony; judge the sequence case; push to v6-simplified-mlx",
-  "timestamp": "2026-12-11T20:00"
+  "next_step": "Restart the worker after the running fix job; deliver the brief proposal and final book through Tony; board sequence test; push to v6-simplified-mlx",
+  "timestamp": "2026-12-12T00:50:57+08:00"
 }

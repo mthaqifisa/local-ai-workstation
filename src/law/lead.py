@@ -13,6 +13,7 @@ the step may run unattended.
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import secrets
@@ -28,6 +29,12 @@ from law.project_memory import ProjectMemory
 
 REPORT_EVERY = 10
 DECISIONS = ("approved", "edited", "dropped", "outdated", "expired")  # expired: the old 60-minute drop (history only)
+REVIEW_ROUNDS_STEP = "review rounds"  # the "ticket" of a draft about review rounds that do not converge
+TREND_KEEP = 20  # open-finding counts kept per project
+TREND_ROUNDS = 2  # rounds in a row that closed nothing on balance before the owner hears of it
+ROUNDS_NOTE = ("The review keeps finding more than the fixes close. Fix the open blocker and major findings first, one "
+               "at a time, each against the source or check the finding cites, and change only what the finding "
+               "names: do not rewrite parts that have no open finding. Then stop with your summary.")
 TICKET_ID = re.compile(r"[A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)?")
 
 PROMPT = """You are the lead developer watching a coding agent work on one ticket of a project. LAW's guards already
@@ -131,6 +138,11 @@ class Leads:
         too, so an unanswered draft never blocks the job's later tickets."""
         return next((d for d in self.all() if d.job == job and d.ticket == ticket and d.status == "pending"), None)
 
+    def pending_in(self, project: str, ticket: str) -> Draft | None:
+        """The project's undecided draft for this step in any job: review rounds run as a new job each round."""
+        return next((d for d in self.all() if d.project == project and d.ticket == ticket and d.status == "pending"),
+                    None)
+
     def unsent(self) -> list[Draft]:
         return [d for d in self.all() if d.status == "pending" and not d.sent]
 
@@ -203,6 +215,32 @@ def message(draft: Draft) -> str:
             f"Diagnosis: {draft.diagnosis}\n\nDraft note to the agent:\n> {draft.note}\n\n"
             f"**Approve** sends it as is, **Edit** lets you reply with your own text, **Drop** discards it. "
             f"It waits for your answer; once the ticket is done it no longer reaches the agent.")
+
+
+def record_round(paths: LawPaths, folder: Path, open_count: int) -> list[int]:
+    """Append a review round's open-finding count to the project's trend (~/LAW/cache/review-trend) and return it."""
+    trend = paths.cache / "review-trend" / f"{folder.name}.json"
+    try:
+        counts = [int(n) for n in json.loads(trend.read_text()).get(str(folder), [])]
+    except (OSError, ValueError, TypeError, AttributeError):
+        counts = []
+    counts = [*counts, open_count][-TREND_KEEP:]
+    trend.parent.mkdir(parents=True, exist_ok=True)
+    trend.write_text(json.dumps({str(folder): counts}))
+    return counts
+
+
+def not_converging(counts: list[int], rounds: int = TREND_ROUNDS) -> bool:
+    """The last `rounds` fix-and-review cycles each ended with at least as many open findings as before: the fixes
+    are not closing what the reviews find, which is a loop the owner should hear of (a book on 2026-12-11 went from
+    15 to 50 open findings over six rounds with no alert)."""
+    tail = counts[-(rounds + 1):]
+    return len(tail) == rounds + 1 and tail[0] > 0 and all(b >= a for a, b in itertools.pairwise(tail))
+
+
+def rounds_diagnosis(counts: list[int]) -> str:
+    return ("review rounds are not converging: open findings after each round "
+            + ", ".join(str(n) for n in counts[-(TREND_ROUNDS + 2):]))
 
 
 def what(ticket: str) -> str:

@@ -141,3 +141,28 @@ def test_the_lead_sees_the_plan_as_it_stands_now(tmp_path: Path) -> None:
     text = lead.context_message("B-22 Java batch job", ["12:00 reading"], tmp_path, now="12:30")
     assert "B-22.1 batch job in code/eod-batch" in text and "B-21 diagram" not in text
     assert lead.open_tickets(tmp_path / "missing") == "(no plan)"
+
+
+def test_review_rounds_that_close_nothing_reach_the_owner(setup: tuple[lead.Leads, Path]) -> None:
+    leads, project = setup
+    counts: list[int] = []
+    for n in (15, 30):
+        counts = lead.record_round(leads.paths, project, n)
+    assert counts == [15, 30] and not lead.not_converging(counts)
+    counts = lead.record_round(leads.paths, project, 50)
+    assert lead.not_converging(counts)
+    assert "15, 30, 50" in lead.rounds_diagnosis(counts)
+
+
+@pytest.mark.parametrize("counts", [[20, 12, 5], [8, 8, 3], [0, 0, 0], [9, 9]])
+def test_converging_or_clean_rounds_stay_quiet(counts: list[int]) -> None:
+    assert not lead.not_converging(counts)
+
+
+def test_one_pending_rounds_draft_per_project_across_jobs(setup: tuple[lead.Leads, Path]) -> None:
+    leads, project = setup
+    leads.add(project="pantry", folder=project, ticket=lead.REVIEW_ROUNDS_STEP, job="round-3", diagnosis="d",
+              note=lead.ROUNDS_NOTE)
+    assert leads.pending_in("pantry", lead.REVIEW_ROUNDS_STEP) is not None
+    assert leads.pending_for("round-4", lead.REVIEW_ROUNDS_STEP) is None
+    assert lead.what(lead.REVIEW_ROUNDS_STEP) == "step"

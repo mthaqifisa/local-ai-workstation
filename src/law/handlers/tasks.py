@@ -1739,15 +1739,19 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 cmd = [*base, "--session", sid, message]
 
     def _draft_lead_note(ctx: Context, role: str, workdir: Path, ticket: str, activity: list[str], *,
-                         loop: str = "") -> None:
+                         loop: str = "", trend: str = "") -> None:
         """Ask the lead (the role's model) for a note in the background; a note becomes a draft the owner approves
         on Telegram before the agent sees it (ADR-0026). One undecided draft per ticket at a time. With `loop` (LAW
         saw the agent going round in circles) the owner hears of it even when the lead has no better note: the draft
-        then carries LAW's own diagnosis and LOOP_NOTE."""
+        then carries LAW's own diagnosis and LOOP_NOTE. With `trend` (review rounds that do not converge) likewise,
+        with that diagnosis and ROUNDS_NOTE; one such draft per project at a time, since each round is a new job."""
         leads = lead.Leads(rt.paths)
-        if leads.pending_for(ctx.job.id, ticket) is not None:
+        project = str(ctx.job.payload.get("project") or workdir.name)
+        if leads.pending_for(ctx.job.id, ticket) is not None or (trend and leads.pending_in(project, ticket)):
             return
-        seen = f"\n\nLAW saw this and has just told the agent:\n{loop}" if loop else ""
+        seen = (f"\n\nLAW saw this and has just told the agent:\n{loop}" if loop else
+                f"\n\nLAW saw this across the review rounds: {trend}" if trend else "")
+        forced = bool(loop or trend)
 
         async def draft() -> None:
             try:
@@ -1758,16 +1762,17 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             except Exception as exc:  # the lead is an extra: its failure never stops the agent
                 await ctx.progress(f"🧭 lead note not drafted: {type(exc).__name__}")
                 answer = ""
-                if not loop:
+                if not forced:
                     return
             stuck, diagnosis, note = lead.parse(answer)
-            if loop and not (stuck and note):
+            if trend and not (stuck and note):
+                stuck, note, diagnosis = True, lead.ROUNDS_NOTE, trend
+            elif loop and not (stuck and note):
                 stuck, note = True, LOOP_NOTE
                 diagnosis = "going round in circles: " + loop.split(":\n", 1)[0].removeprefix(LOOP_HEAD + ": ")
             if not stuck:
                 await ctx.progress("🧭 the lead looked: not stuck, no note")
                 return
-            project = str(ctx.job.payload.get("project") or workdir.name)
             leads.add(project=project, folder=workdir, ticket=ticket, job=ctx.job.id, diagnosis=diagnosis, note=note)
             await ctx.progress("🧭 the lead drafted a note: waiting for the owner's approval on Telegram")
 
@@ -2143,7 +2148,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         await ctx.progress(f"🧪 QA: {len(blocking)} blocking, {len(open_bugs) - len(blocking)} minor. {summary}"[:300])
         new_blockers = [b for b in blocking if b.id not in before and b.severity == "blocker"]
         if new_blockers:
-            await _alert_owner(a.get("name", folder.name), new_blockers)
+            await _alert_owner(a.get("name", folder.name), str(p.get("project") or folder.name), new_blockers)
         evidence = [NO_EVIDENCE.format(what=", ".join(missing))] if missing else []
         # every open ticket, minor included, keeps the round from passing and goes to the fix stage (owner
         # 2026-12-07: "it can't be marked as done if they still have open tickets")
@@ -2215,13 +2220,24 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         await ctx.progress(f"🧐 editor: {len(blocking)} blocking, {minor} minor. {summary}"[:300])
         new_blockers = [b for b in blocking if b.id not in before and b.severity == "blocker"]
         if new_blockers:
-            await _alert_owner(a.get("name", folder.name), new_blockers)
+            await _alert_owner(a.get("name", folder.name), str(p.get("project") or folder.name), new_blockers)
         evidence = [NO_EVIDENCE.format(what=", ".join(missing))] if missing else []
         # every open ticket, minor included, keeps the round from passing and goes to the fix stage (owner
         # 2026-12-07: "it can't be marked as done if they still have open tickets")
         return {"open": [*evidence, *bugs.as_issues([*blocking, *(b for b in open_bugs if b not in blocking)])],
                 "minor": [],
                 "tested": [str(t) for t in report.get("tested", [])][:40], "summary": summary}
+
+    def _watch_rounds(ctx: Context, p: dict[str, Any], qa: dict[str, Any]) -> None:
+        """Record the round's open findings; when fix-and-review rounds stop closing them, the owner gets a lead note
+        to approve on Telegram (a blocker alert alone only informs: the fix stage takes it next)."""
+        folder = _workdir(p)
+        counts = lead.record_round(rt.paths, folder, len(qa["open"]))
+        if lead.not_converging(counts):
+            role = "writer" if (p.get("spec_args") or {}).get("kind") == "document" else "coder"
+            _draft_lead_note(ctx, role, folder, lead.REVIEW_ROUNDS_STEP,
+                             [str(qa.get("summary", ""))[:300], *[str(i)[:200] for i in qa["open"][:10]]],
+                             trend=lead.rounds_diagnosis(counts))
 
     def _round_over(ctx: Context, p: dict[str, Any]) -> None:
         """The review round ended: the next round checks everything again (sections unchanged since an earlier
@@ -2297,10 +2313,11 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             return {"tested": tested, "summary": summary, "unchecked": unchecked}
         return {"tested": tested, "summary": summary}
 
-    async def _alert_owner(name: str, found: list[bugs.Bug]) -> None:
+    async def _alert_owner(name: str, slug: str, found: list[bugs.Bug]) -> None:
         """A new blocker reaches the owner at once, with its steps and screenshot, not only at the next gate."""
         for bug in found:
-            text = f"🚨 QA found a blocker in {name}: {bug.id} {bug.title}\n\n{bug.body}"[:1000]
+            text = (f"🚨 QA found a blocker in {name}: {bug.id} {bug.title}\n\n{bug.body}"[:900]
+                    + f"\n\nThe fix stage takes it next. To steer it: /note {slug} <your note>")
             with contextlib.suppress(deliver.DeliveryError):  # not set up: it is still on the board and at the gate
                 await asyncio.to_thread(deliver.to_telegram, rt.paths.env_file, bug.screenshots[:1], text)
 
@@ -2310,6 +2327,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if carry.get("passed"):  # an earlier review round already passed
             return Done({})
         qa = await _qa_round(ctx, p) if p.get("project") and p.get("rubric_ref") == "project.review" else None
+        if qa is not None:
+            _watch_rounds(ctx, p, qa)
         if qa is not None and p.get("qa_only"):  # /qa: the product only, no code review
             only: dict[str, Any] = {"score": PASS_SCORE - 1 if qa["open"] else 5,
                                     "issues": [*qa["open"], *qa["minor"]][:16], "summary": f"QA: {qa['summary']}",
