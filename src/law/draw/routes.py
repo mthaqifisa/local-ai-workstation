@@ -412,8 +412,8 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         """Check a turn of actions like the board AI's, then draw the valid ones into the live board."""
         _board(board_id)
         live = (await board_call(request, "GET", f"/rooms/{board_id}/shapes"))["shapes"]
-        checked = await render.with_pictures(
-            actions.check(actions.Reply(say=body.say, actions=body.actions), {s["id"] for s in live}))
+        checked = actions.clear_of(await render.with_pictures(
+            actions.check(actions.Reply(say=body.say, actions=body.actions), {s["id"] for s in live})), live)
         seen = body.seen if body.seen is not None else {s["id"]: s["version"] for s in live}
         drawn: dict[str, Any] = {"applied": 0, "skipped": [], "turn": None}
         if checked.actions:

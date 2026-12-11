@@ -72,6 +72,18 @@ export function tldrawPort(editor: Editor): CanvasPort {
       return editor.getEditingShapeId()
     },
 
+    page(name) {
+      const found = editor.getPages().find((p) => p.name === name)
+      if (found) {
+        editor.setCurrentPage(found.id)
+        return
+      }
+      const before = new Set(editor.getPages().map((p) => p.id))
+      editor.createPage({ name })
+      const made = editor.getPages().find((p) => !before.has(p.id))
+      if (made) editor.setCurrentPage(made.id)
+    },
+
     create(a, tag) {
       const id = createShapeId()
       const meta = { by: 'ai', turn: tag.turn }
