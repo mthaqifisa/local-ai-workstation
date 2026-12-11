@@ -371,7 +371,8 @@ DOC_RUBRIC = """You are reviewing a chapter of a book for a demanding profession
 5 = accurate, complete for its scope, every claim cited, and convincing to every reader .law/STYLE.md names, each
 in the terms that reader cares about, with short clear sentences (`python3 tools/verify.py --all` reports nothing for
 the chapter), diagrams correct and readable within the page; 4 = solid, cosmetic issues only; 3 = one material gap,
-error, uncited claim or unreadable diagram; 2 = several; 1 = wrong or missing.
+error, uncited claim or unreadable diagram (a database or tables named with no entity-relationship diagram
+in the book counts); 2 = several; 1 = wrong or missing.
 Check facts and numbers against the cited sources, consistency with .law/STYLE.md and the outline, that each term,
 tool or idea is explained where the reader first meets it in the whole book (search the book in reading order:
 `rg -n -i -w --sort path "<term>" book.md chapters/ | head -5`; an unexplained first use, or one explained only later,

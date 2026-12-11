@@ -25,6 +25,8 @@ check is wrong, and say why in .law/PROGRESS.md.
 - Sequence diagrams (who calls whom, in order, with the payload each call and reply carries): the same .arch.yaml
   with type: sequence. For a book page keep a diagram to about 4 participants and 5 messages; split a longer
   interaction into parts (request, then callback), never shrink it.
+- Wherever the book names a database, its tables or stored records: an entity-relationship diagram of them,
+  diagrams/<name>.mmd with a Mermaid erDiagram (entities, key fields with types, relationships with cardinality).
 - Other diagrams: diagrams/<name>.mmd (Mermaid) or .dot (Graphviz); build.sh renders them all. In the chapter:
   `![Figure caption that says what it shows](diagrams/<name>.png){#fig:<name>}`, referenced from the text as
   `@fig:<name>` (plain text, no backticks): LAW numbers it "Figure N" in both the PDF and the HTML. Never use raw

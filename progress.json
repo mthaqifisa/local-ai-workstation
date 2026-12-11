@@ -1,19 +1,19 @@
 {
   "stage": "F-diagrams",
-  "task": "Review rounds that do not converge reach the owner as a lead note; blocker alerts show /note",
+  "task": "ER diagram wherever a database or tables are mentioned (writer, architect, R&D style, review rubrics)",
   "status": "done",
   "files_touched": [
-    "src/law/lead.py",
-    "src/law/handlers/tasks.py",
-    "tests/unit/test_lead.py",
+    "src/law/handlers/proposal.py",
+    "src/law/handlers/project.py",
+    "settings/roles.yaml",
+    "templates/rnd/.law/STYLE.md",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
     "ruff check",
-    "mypy --strict",
     "pytest tests/unit (1160 passed)"
   ],
-  "next_step": "Restart the worker after the running fix job; deliver the brief proposal and final book through Tony; board sequence test; push to v6-simplified-mlx",
-  "timestamp": "2026-12-12T00:50:57+08:00"
+  "next_step": "Pause the TnG book via Tony (/cancel c8305c09), restart the worker, let the brief proposal finish and check its sequence and ER diagrams, then /retry the book",
+  "timestamp": "2026-12-12T01:04:19+08:00"
 }
