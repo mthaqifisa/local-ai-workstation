@@ -11,7 +11,7 @@ is a different model family from the writer, so the system never grades its own 
 
 | Use it from | How |
 |---|---|
-| **Telegram** (main channel) | Message your bot: text, voice notes, photos; `/help` lists every command (`/image`, `/video`, `/music`, `/code`, `/project`, `/rnd`, `/bugfix`, `/qa`, `/note`, …). Replies show live thinking |
+| **Telegram** (main channel) | Message your bot: text, voice notes, photos; `/help` lists every command (`/image`, `/video`, `/music`, `/code`, `/project`, `/rnd`, `/bugfix`, `/qa`, `/note`, `/stopall`, `/resume`, …). Replies show live thinking |
 | **Terminal** | `law ask "…"`, `law code "…"`, `law image "…"`, `law tts "…"`, `law stt file.wav`, `law music "…"`, `law jobs`, `law api <Class>`, `law qa <project>`, `law bugfix <project> [bug]`, `law board show <project>`, `law draw list|show|apply|undo`, `law send <file>` |
 | **Browser** (on the Mac; from other devices use the Mac's address, printed by `law doctor`) | Open WebUI chat `http://127.0.0.1:3000` · LAW Console `http://127.0.0.1:8100` (live stats, agents, project boards, the **Draw** whiteboard, services, jobs, personas, settings) · dashboard `http://127.0.0.1:3010` · Docker (Portainer, user `admin`, password `PORTAINER_ADMIN_PASSWORD` in `~/LAW/state/.env`) `http://127.0.0.1:9000` |
 | **Any OpenAI/Anthropic client** | `http://127.0.0.1:8000/v1` |
@@ -185,6 +185,16 @@ Exact repos and pinned revisions: `settings/registry.yaml`. Decisions and trade-
   budget), reads library internals (jars, `node_modules`, a library's source on GitHub), or reads LAW's own source or
   state (secrets) is stopped and pointed to the supported way. Coders print the exact data when a test fails on data,
   and search an unfamiliar error's text before guessing.
+- **Agents going round in circles are caught**: any step (reviewers included) whose last 16 actions are at most 4
+  different ones, none an edit, over 15 minutes is told at once to write down its findings and finish, and you get a
+  lead note to approve. Read-only steps (QA, designer, reviewer) that do nothing for 30 minutes are resumed with a
+  nudge, up to 3 times, then fail instead of hanging.
+- **Done means every ticket is closed**: QA must report a result for every requirement of the spec (LAW writes them
+  to `qa/requirements.md` each round), every open bug goes to the fixer, and `/bugfix` loops fix → QA retest →
+  report until each ticket is verified (up to 6 rounds, then it asks you). A project cannot be marked done, or
+  accepted with "all good", while any ticket is open or fixed but not yet verified.
+- **Stop means stop**: `/stopall` (or asking Tony in words to stop all work) cancels every running job and keeps a
+  list; `/resume` starts them again from the step they were on. Tony never claims it stopped something itself.
 - **You can steer a running agent**: `/note <project> <text>` reaches it at its next action. When an agent stays
   stuck, a lead developer (the agent's own model) drafts a note and Tony sends it to you with Approve / Edit / Drop;
   only what you approve reaches the agent, and a draft waits for your answer however long it takes.
@@ -326,8 +336,11 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
 - **The board AI** reads the board (its shapes and a picture of it) and answers with drawing actions (add, move,
   label, connect, delete), which LAW checks before they reach the board. Each AI turn can be undone in one step.
 - **Mockups.** Ask for a screen ("draw the login and home screens") and the AI places a clean, rendered wireframe
-  picture of each screen (HTML it writes, rendered on this Mac), connected by arrows. Sketch over it, move it,
-  resize or delete it like any shape.
+  picture of each screen, in the same style as the screens in LAW's project proposals: a phone, tablet or browser
+  frame, about 60 built-in line icons, tiles, charts, keypad and QR code, and numbered notes beside the device. The
+  AI writes HTML that LAW renders on this Mac (offline, no scripts) and places as a picture; LAW lines a flow up in a
+  row and spaces the screens so the arrows and their labels fit. Sketch over a mockup, move it, resize or delete it
+  like any shape.
 - **Local by default, cloud only by choice.** The AI runs on this Mac (the `designer` role's vision model). In the
   Draw tab you may add a cloud AI for drawing only (Claude, OpenAI, Gemini or any OpenAI-compatible
   service): its key goes to `~/LAW/state/.env`, never the repo, each board chooses its AI, and the tab counts the
@@ -335,6 +348,9 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
 - **Voice.** Hold 🎙 to talk (Whisper on this Mac turns it into text; the recording is deleted after); turn on 🔊 to
   hear the AI's answer (Kokoro, also local). Browsers allow the mic only on secure pages: on the Mac use
   `http://127.0.0.1:8100`; for the iPad see the HTTPS steps in the Draw tab and the RUNBOOK.
+- **Phones and tunnels.** The board also works through the Console's own port, so a VS Code dev tunnel of port 8100
+  is enough (`/draw-board`). A tunnel sometimes holds a request without answering: the page retries reads, the
+  recording and the read-aloud request. On a narrow screen the AI bar puts the question on its own line.
 - **Claude Code at the board.** In a Claude Code session on this Mac, `law draw show <board> --json` reads a board
   and `law draw apply <board> actions.json` draws on it live (checked the same way); `law draw undo <board>` takes
   the last turn back. It uses your own Claude Code sign-in; LAW never sees it.
@@ -347,6 +363,15 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
 LAN addresses. On an HTTPS address (the iPad's mic link, a VS Code tunnel) tldraw shows the board only with a
 licence key for that address; a free hobby key is on tldraw.dev. Paste it in the Draw tab (it goes to
 `~/LAW/state/.env`). LAW ships no key and does not work around the check.
+
+A key covers only the addresses it was issued for, so you can add one per address (the Mac's `.local` name, a
+tunnel); the board uses the one that matches, and the Draw tab lists what your keys cover and when a trial key ends.
+Without a key for an address the board says which address needs one. **LAW can get the key for you**: set
+`TLDRAW_NAME` and `TLDRAW_EMAIL` (`law secrets`; the email must be an account in the Mac's Mail app). When a board is
+opened on an address without a key, or its trial key ends within 3 days, LAW fills tldraw's hobby form, waits for
+tldraw's email in Mail (up to 5.5 h), saves the key and tells you on Telegram. It asks tldraw at most once a day in
+all (once a week per address automatically), and if tldraw answers an ending trial with another trial, LAW keeps it
+but stops asking on its own.
 
 ## Use this Mac as an offline AI server for other machines
 

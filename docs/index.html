@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="e0c3b8814ee3700171aee2995c17d52e369e22c1817bafdec6406c954c677c95">
+  <meta name="law-docs-source" content="699a2130beb1bdf6ac9fc12a58821e6a7c1caa8f49d607c6b530942509822aad">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -503,7 +503,8 @@ family from the writer, so the system never grades its own work.</p>
 lists every command (<code>/image</code>, <code>/video</code>,
 <code>/music</code>, <code>/code</code>, <code>/project</code>,
 <code>/rnd</code>, <code>/bugfix</code>, <code>/qa</code>,
-<code>/note</code>, …). Replies show live thinking</td>
+<code>/note</code>, <code>/stopall</code>, <code>/resume</code>, …).
+Replies show live thinking</td>
 </tr>
 <tr>
 <td><strong>Terminal</strong></td>
@@ -810,6 +811,23 @@ library’s source on GitHub), or reads LAW’s own source or state
 (secrets) is stopped and pointed to the supported way. Coders print the
 exact data when a test fails on data, and search an unfamiliar error’s
 text before guessing.</li>
+<li><strong>Agents going round in circles are caught</strong>: any step
+(reviewers included) whose last 16 actions are at most 4 different ones,
+none an edit, over 15 minutes is told at once to write down its findings
+and finish, and you get a lead note to approve. Read-only steps (QA,
+designer, reviewer) that do nothing for 30 minutes are resumed with a
+nudge, up to 3 times, then fail instead of hanging.</li>
+<li><strong>Done means every ticket is closed</strong>: QA must report a
+result for every requirement of the spec (LAW writes them to
+<code>qa/requirements.md</code> each round), every open bug goes to the
+fixer, and <code>/bugfix</code> loops fix → QA retest → report until
+each ticket is verified (up to 6 rounds, then it asks you). A project
+cannot be marked done, or accepted with “all good”, while any ticket is
+open or fixed but not yet verified.</li>
+<li><strong>Stop means stop</strong>: <code>/stopall</code> (or asking
+Tony in words to stop all work) cancels every running job and keeps a
+list; <code>/resume</code> starts them again from the step they were on.
+Tony never claims it stopped something itself.</li>
 <li><strong>You can steer a running agent</strong>:
 <code>/note &lt;project&gt; &lt;text&gt;</code> reaches it at its next
 action. When an agent stays stuck, a lead developer (the agent’s own
@@ -1208,8 +1226,13 @@ connect, delete), which LAW checks before they reach the board. Each AI
 turn can be undone in one step.</li>
 <li><strong>Mockups.</strong> Ask for a screen (“draw the login and home
 screens”) and the AI places a clean, rendered wireframe picture of each
-screen (HTML it writes, rendered on this Mac), connected by arrows.
-Sketch over it, move it, resize or delete it like any shape.</li>
+screen, in the same style as the screens in LAW’s project proposals: a
+phone, tablet or browser frame, about 60 built-in line icons, tiles,
+charts, keypad and QR code, and numbered notes beside the device. The AI
+writes HTML that LAW renders on this Mac (offline, no scripts) and
+places as a picture; LAW lines a flow up in a row and spaces the screens
+so the arrows and their labels fit. Sketch over a mockup, move it,
+resize or delete it like any shape.</li>
 <li><strong>Local by default, cloud only by choice.</strong> The AI runs
 on this Mac (the <code>designer</code> role’s vision model). In the Draw
 tab you may add a cloud AI for drawing only (Claude, OpenAI, Gemini or
@@ -1222,6 +1245,12 @@ into text; the recording is deleted after); turn on 🔊 to hear the AI’s
 answer (Kokoro, also local). Browsers allow the mic only on secure
 pages: on the Mac use <code>http://127.0.0.1:8100</code>; for the iPad
 see the HTTPS steps in the Draw tab and the RUNBOOK.</li>
+<li><strong>Phones and tunnels.</strong> The board also works through
+the Console’s own port, so a VS Code dev tunnel of port 8100 is enough
+(<code>/draw-board</code>). A tunnel sometimes holds a request without
+answering: the page retries reads, the recording and the read-aloud
+request. On a narrow screen the AI bar puts the question on its own
+line.</li>
 <li><strong>Claude Code at the board.</strong> In a Claude Code session
 on this Mac, <code>law draw show &lt;board&gt; --json</code> reads a
 board and <code>law draw apply &lt;board&gt; actions.json</code> draws
@@ -1243,6 +1272,19 @@ or moves its file to <code>~/LAW/trash</code>.</li>
 a licence key for that address; a free hobby key is on tldraw.dev. Paste
 it in the Draw tab (it goes to <code>~/LAW/state/.env</code>). LAW ships
 no key and does not work around the check.</p>
+<p>A key covers only the addresses it was issued for, so you can add one
+per address (the Mac’s <code>.local</code> name, a tunnel); the board
+uses the one that matches, and the Draw tab lists what your keys cover
+and when a trial key ends. Without a key for an address the board says
+which address needs one. <strong>LAW can get the key for you</strong>:
+set <code>TLDRAW_NAME</code> and <code>TLDRAW_EMAIL</code>
+(<code>law secrets</code>; the email must be an account in the Mac’s
+Mail app). When a board is opened on an address without a key, or its
+trial key ends within 3 days, LAW fills tldraw’s hobby form, waits for
+tldraw’s email in Mail (up to 5.5 h), saves the key and tells you on
+Telegram. It asks tldraw at most once a day in all (once a week per
+address automatically), and if tldraw answers an ending trial with
+another trial, LAW keeps it but stops asking on its own.</p>
 <h2 id="use-this-mac-as-an-offline-ai-server-for-other-machines">Use
 this Mac as an offline AI server for other machines</h2>
 <p>Everything LAW needs runs on this Mac, so another laptop on the same
