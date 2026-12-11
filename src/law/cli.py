@@ -122,17 +122,29 @@ def send(files: Annotated[list[Path] | None, typer.Argument(help="files to send 
 
 
 @app.command()
-def tunnel(port: Annotated[str, typer.Argument(help="port number, or 'default' for the Console (8100)")] = "default",
-           stop: Annotated[bool, typer.Option("--stop", help="stop hosting (the address is kept)")] = False) -> None:
-    """Forward a port of this Mac through LAW's private dev tunnel, without VS Code; prints its address."""
+def tunnel(port: Annotated[str | None, typer.Argument(help="port number, or 'default' for the Console (8100)")] = None,
+           off: Annotated[bool, typer.Option("--off", help="close this port (its address is kept for next time)")]
+           = False) -> None:
+    """Port forwarding without VS Code (LAW's private dev tunnel). No port: list the ports and their addresses."""
     from law import tunnel as tun
 
     t = tun.Tunnel(_paths())
-    if stop:
-        con.print("tunnel stopped" if t.stop() else "the tunnel was not running")
-        return
     try:
-        fwd = t.forward(tun.parse_port(port))
+        if port is None:
+            con.print(tun.describe(t.status()))
+            return
+        number = tun.parse_port(port)
+        if off:
+            entry = t.load()["ports"].get(str(number))
+            if not entry:
+                raise tun.TunnelError(f"port {number} is not set up")
+            hours = entry.get("hours")
+            t.set_port(number, on=False, public=bool(entry.get("public")),
+                       hours=float(hours) if hours is not None else None)
+            t.apply()
+            con.print(f"port {number} closed")
+            return
+        fwd = t.forward(number)
     except tun.TunnelError as exc:
         err.print(f"[red]{exc}[/]")
         raise typer.Exit(1) from exc

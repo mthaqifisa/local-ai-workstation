@@ -349,8 +349,8 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
   hear the AI's answer (Kokoro, also local). Browsers allow the mic only on secure pages: on the Mac use
   `http://127.0.0.1:8100`; for the iPad see the HTTPS steps in the Draw tab and the RUNBOOK.
 - **Phones and tunnels.** The board also works through the Console's own port, so one tunnel of port 8100 is enough
-  (`/draw-board`). `/portforward default` in Telegram opens that tunnel without VS Code and sends you the link (a
-  private dev tunnel with a fixed address; see the RUNBOOK). A tunnel sometimes holds a request without answering: the page retries reads, the
+  (`/draw-board`). `/portforward default` in Telegram opens that tunnel without VS Code and sends you the link (see
+  [Port forwarding](#port-forwarding)). A tunnel sometimes holds a request without answering: the page retries reads, the
   recording and the read-aloud request. On a narrow screen the AI bar puts the question on its own line.
 - **Claude Code at the board.** In a Claude Code session on this Mac, `law draw show <board> --json` reads a board
   and `law draw apply <board> actions.json` draws on it live (checked the same way); `law draw undo <board>` takes
@@ -373,6 +373,23 @@ opened on an address without a key, or its trial key ends within 3 days, LAW fil
 tldraw's email in Mail (up to 5.5 h), saves the key and tells you on Telegram. It asks tldraw at most once a day in
 all (once a week per address automatically), and if tldraw answers an ending trial with another trial, LAW keeps it
 but stops asking on its own.
+
+## Port forwarding
+
+Reach this Mac from anywhere, without keeping VS Code open. LAW runs its own tunnel on Microsoft Dev Tunnels (the
+service behind VS Code's port forwarding) with Microsoft's free `devtunnel` tool, which `./install.sh` installs;
+sign in with GitHub once (the installer offers it, or Console → Settings → Port forwarding → Sign in with GitHub).
+
+- **Console → Settings → Port forwarding**: add a port, change its number, turn it on or off, make it **Private**
+  (only your GitHub account can open it; the default) or **Public** (anyone with the link), and choose how long it
+  stays open (always, or 1 hour to 1 week; LAW closes it on time and tells you on Telegram).
+- **Same link every time**: LAW keeps one tunnel, so a port's address never changes, and ports that are on come back
+  by themselves after the Mac restarts.
+- **Telegram**: `/portforward` lists the ports and their links; `/portforward default` opens the Console (8100) if it
+  is not open yet and sends its link; `/portforward 3000` opens another port; `/portforward off 3000` closes one.
+- **Terminal**: `law tunnel` lists, `law tunnel 3000` opens, `law tunnel 3000 --off` closes.
+
+The Console has no login, so a public 8100 lets anyone with the link control LAW: keep it private unless you mean it.
 
 ## Use this Mac as an offline AI server for other machines
 

@@ -130,9 +130,14 @@ def create_app(
             from law import app as wiring
 
             app.state.resolve = wiring.resolver(Runtime.load(paths))
+        from law import tunnel_api
+
+        tunnel_watch = None if injected else asyncio.create_task(tunnel_api.watch(paths))
         try:
             yield
         finally:
+            if tunnel_watch is not None:
+                tunnel_watch.cancel()
             await app.state.draw_saver.flush()  # a board snapshot waiting for its window is written before exit
             board_http = getattr(app.state, "board_http", None)
             if board_http is not None:
@@ -148,6 +153,9 @@ def create_app(
     from law.draw import routes as draw_routes
 
     draw_routes.mount(app, paths)
+    from law import tunnel_api
+
+    tunnel_api.mount(app, paths)
     from law.draw import proxy as draw_proxy
 
     draw_proxy.mount(app, lambda: f"http://{reg.network.loopback}:{registry.load(paths.registry_file).ports.board}")

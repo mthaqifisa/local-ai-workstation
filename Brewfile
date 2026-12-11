@@ -33,5 +33,6 @@ brew "gitleaks"
 brew "shellcheck"
 brew "jundot/omlx/omlx", args: ["with-custom-kernel"]
 cask "libreoffice"
+cask "devtunnel"   # port forwarding without VS Code (law.tunnel, /portforward); free, Microsoft Dev Tunnels
 cask "connectiq"
 cask "connectiq-sdk-manager"   # downloads Garmin device definitions (needs the owner's Garmin sign-in once)

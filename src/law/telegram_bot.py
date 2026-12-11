@@ -592,20 +592,42 @@ class LawBot:
         task.add_done_callback(self._tasks.discard)
 
     async def _port_forward(self, chat: int, arg: str) -> None:
-        """`/portforward <port>|default`: make a port of this Mac reachable through LAW's private dev tunnel (no VS
-        Code needed) and send its address (owner 2026-12-11, law.tunnel)."""
+        """`/portforward`: the ports and their links; `/portforward default|<port>`: open it (nothing to do when it
+        already is) and send the link; `/portforward off <port>`: close it. LAW's own dev tunnel, no VS Code
+        (owner 2026-12-11, law.tunnel); the same settings as Console → Settings → Port forwarding."""
         from law import tunnel
 
+        t = tunnel.Tunnel(LawPaths.from_env())
+        words = arg.split()
         try:
-            port = tunnel.parse_port(arg)
-            await self._send(chat, f"🔌 Checking the tunnel for port {port}…")
-            fwd = await asyncio.to_thread(tunnel.Tunnel(LawPaths.from_env()).forward, port)
+            if not words or words[0].lower() in ("status", "list"):
+                await self._send(chat, "🔌 **Port forwarding**\n" + tunnel.describe(await asyncio.to_thread(t.status))
+                                 + "\n\n`/portforward default` opens the Console · `/portforward off 3000` closes a "
+                                 "port · more choices (public, hours) in Console → Settings")
+                return
+            if words[0].lower() == "off":
+                port = tunnel.parse_port(words[1] if len(words) > 1 else "")
+                entry = t.load()["ports"].get(str(port))
+                if not entry or not entry.get("on"):
+                    await self._send(chat, f"Port {port} is not open.")
+                    return
+                hours = entry.get("hours")
+                t.set_port(port, on=False, public=bool(entry.get("public")),
+                           hours=float(hours) if hours is not None else None)
+                await asyncio.to_thread(t.apply)
+                await self._send(chat, f"🔒 Port {port} closed. `/portforward {port}` opens it again at the same link.")
+                return
+            port = tunnel.parse_port(words[0])
+            await self._send(chat, f"🔌 Checking port {port}…")
+            fwd = await asyncio.to_thread(t.forward, port)
         except tunnel.TunnelError as exc:
             await self._send(chat, f"⚠️ Port forward failed: {exc}")
             return
-        state = "was already forwarded" if fwd.already else "is forwarded now"
-        await self._send(chat, f"✅ Port {fwd.port} {state}:\n{fwd.url}\n\nOpen it in a browser signed in to your "
-                               "GitHub account (the tunnel is private to you).")
+        entry = t.load()["ports"].get(str(fwd.port), {})
+        access = ("public: anyone with the link can open it" if entry.get("public")
+                  else "private: open it in a browser signed in to your GitHub account")
+        state = "is already open" if fwd.already else "is open now"
+        await self._send(chat, f"✅ Port {fwd.port} {state} ({access}):\n{fwd.url}")
 
     async def _stop_all(self, chat: int) -> None:
         """`/stopall`: cancel every running job and remember them for `/resume` (owner 2026-12-08)."""
@@ -1217,8 +1239,9 @@ COMMANDS: list[tuple[str, str, str]] = [
      "details with Retry / Skip / Restart buttons", "/jobs lan-chat"),
     ("cancel", "Stop a job (newest if no id)", "/cancel"),
     ("stopall", "Stop every running job (work so far is kept); /resume starts them again", "/stopall"),
-    ("portforward", "Open a port of this Mac to you over the internet (private dev tunnel, no VS Code needed) and "
-     "send its link; default = the LAW Console (8100)", "/portforward default"),
+    ("portforward", "Open a port of this Mac over the internet without VS Code and get its link (default = the LAW "
+     "Console, 8100; the link stays the same); no argument lists the ports, `off <port>` closes one; public/private "
+     "and open hours in Console → Settings", "/portforward default"),
     ("scrap", "Delete a project from LAW: its jobs, board and record; its folder goes to LAW's trash "
      "(asks first)", "/scrap office-chat"),
     ("retry", "Run a failed job again from the step that failed (earlier work is kept)", "/retry 8f22ebbaef49"),

@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="94eaebbadb3867436d007a4b2f8740417d8a38a449ddb3a9f9a31e5cd4d25236">
+  <meta name="law-docs-source" content="9326a3f7e15622a1f95d6ee452667863213e2f2ae834915b7e6cbec898535538">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -264,6 +264,8 @@ posture</a></li>
 <li><a href="#set-up-telegram" id="toc-set-up-telegram">Set up
 Telegram</a></li>
 <li><a href="#draw-tab" id="toc-draw-tab">Draw tab</a></li>
+<li><a href="#port-forwarding" id="toc-port-forwarding">Port
+forwarding</a></li>
 <li><a href="#use-this-mac-as-an-offline-ai-server-for-other-machines" id="toc-use-this-mac-as-an-offline-ai-server-for-other-machines">Use
 this Mac as an offline AI server for other machines</a></li>
 <li><a href="#software-the-agents-build-can-use-law" id="toc-software-the-agents-build-can-use-law">Software the agents build
@@ -369,7 +371,7 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1096</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">1102</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-12-11 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">38</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
@@ -1248,11 +1250,11 @@ see the HTTPS steps in the Draw tab and the RUNBOOK.</li>
 <li><strong>Phones and tunnels.</strong> The board also works through
 the Console’s own port, so one tunnel of port 8100 is enough
 (<code>/draw-board</code>). <code>/portforward default</code> in
-Telegram opens that tunnel without VS Code and sends you the link (a
-private dev tunnel with a fixed address; see the RUNBOOK). A tunnel
-sometimes holds a request without answering: the page retries reads, the
-recording and the read-aloud request. On a narrow screen the AI bar puts
-the question on its own line.</li>
+Telegram opens that tunnel without VS Code and sends you the link (see
+<a href="#port-forwarding">Port forwarding</a>). A tunnel sometimes
+holds a request without answering: the page retries reads, the recording
+and the read-aloud request. On a narrow screen the AI bar puts the
+question on its own line.</li>
 <li><strong>Claude Code at the board.</strong> In a Claude Code session
 on this Mac, <code>law draw show &lt;board&gt; --json</code> reads a
 board and <code>law draw apply &lt;board&gt; actions.json</code> draws
@@ -1287,6 +1289,34 @@ tldraw’s email in Mail (up to 5.5 h), saves the key and tells you on
 Telegram. It asks tldraw at most once a day in all (once a week per
 address automatically), and if tldraw answers an ending trial with
 another trial, LAW keeps it but stops asking on its own.</p>
+<h2 id="port-forwarding">Port forwarding</h2>
+<p>Reach this Mac from anywhere, without keeping VS Code open. LAW runs
+its own tunnel on Microsoft Dev Tunnels (the service behind VS Code’s
+port forwarding) with Microsoft’s free <code>devtunnel</code> tool,
+which <code>./install.sh</code> installs; sign in with GitHub once (the
+installer offers it, or Console → Settings → Port forwarding → Sign in
+with GitHub).</p>
+<ul>
+<li><strong>Console → Settings → Port forwarding</strong>: add a port,
+change its number, turn it on or off, make it <strong>Private</strong>
+(only your GitHub account can open it; the default) or
+<strong>Public</strong> (anyone with the link), and choose how long it
+stays open (always, or 1 hour to 1 week; LAW closes it on time and tells
+you on Telegram).</li>
+<li><strong>Same link every time</strong>: LAW keeps one tunnel, so a
+port’s address never changes, and ports that are on come back by
+themselves after the Mac restarts.</li>
+<li><strong>Telegram</strong>: <code>/portforward</code> lists the ports
+and their links; <code>/portforward default</code> opens the Console
+(8100) if it is not open yet and sends its link;
+<code>/portforward 3000</code> opens another port;
+<code>/portforward off 3000</code> closes one.</li>
+<li><strong>Terminal</strong>: <code>law tunnel</code> lists,
+<code>law tunnel 3000</code> opens, <code>law tunnel 3000 --off</code>
+closes.</li>
+</ul>
+<p>The Console has no login, so a public 8100 lets anyone with the link
+control LAW: keep it private unless you mean it.</p>
 <h2 id="use-this-mac-as-an-offline-ai-server-for-other-machines">Use
 this Mac as an offline AI server for other machines</h2>
 <p>Everything LAW needs runs on this Mac, so another laptop on the same
@@ -1874,16 +1904,21 @@ its host</td>
 </tr>
 <tr>
 <td>Reach the Mac from anywhere without VS Code</td>
-<td>Once: <code>brew install --cask devtunnel</code> and
-<code>devtunnel user login -g</code> (GitHub). Then
-<code>/portforward default</code> in Telegram (or
-<code>/portforward 3000</code>, or <code>law tunnel [port]</code> on the
-Mac): LAW checks whether its tunnel already serves the port, starts the
-host if not (launchd <code>com.law6.tunnel</code>, kept alive, not
-started at login) and Tony sends the link. The tunnel is private to your
-GitHub account and keeps the same address, so a tldraw key for it keeps
-working. <code>law tunnel --stop</code> stops it; after a Mac restart
-send <code>/portforward</code> again</td>
+<td><code>./install.sh</code> installs Microsoft’s
+<code>devtunnel</code> (Brewfile) and offers the one-time GitHub
+sign-in; or Console → Settings → Port forwarding → Sign in with GitHub
+(shows a code for github.com/login/device). Then add ports there:
+on/off, Private (only your GitHub account) or Public (anyone with the
+link; the Console has no login, so never make 8100 public lightly), and
+Open for (Always, or 1 h to 1 week; LAW closes it and tells you on
+Telegram). Each port keeps the same link; ports that are on come back
+after a restart. Telegram: <code>/portforward</code> lists ports and
+links, <code>/portforward default</code> opens the Console and sends its
+link, <code>/portforward 3000</code>,
+<code>/portforward off 3000</code>. Mac:
+<code>law tunnel [port] [--off]</code>. Host: launchd
+<code>com.law6.tunnel</code>, log
+<code>~/LAW/logs/tunnel.log</code></td>
 </tr>
 <tr>
 <td>Let Claude Code draw</td>
