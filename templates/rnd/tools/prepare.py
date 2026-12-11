@@ -24,7 +24,9 @@ from pathlib import Path
 TEXT_W_PT = 470.6  # A4 (595.3 pt) minus 2 x 2.2 cm margins
 DOT_PX_PER_PT = 3.0
 PX_PT = 0.75  # one CSS pixel in points
-FONT_PT = {".mmd": 12.0, ".dot": 14.0}  # label size at natural size: Mermaid's 16 px, Graphviz's 14 pt
+# label size at natural size: Mermaid's 16 px, Graphviz's 14 pt, an architecture diagram's smallest text (its flow
+# labels, 11.5 px; `law diagram`, ADR-0038)
+FONT_PT = {".mmd": 12.0, ".dot": 14.0, ".arch": 8.6}
 VIEWBOX = re.compile(r'viewBox="[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)"')
 IMAGE = re.compile(r"!\[(?P<cap>[^\]]*)\]\((?P<path>[^)\s]+)\)(?P<attrs>\{[^}]*\})?")
 FIGURE = re.compile(r"^!\[(?P<cap>[^\]]+)\]\([^)\s]+\)(?:\{[^}]*\})?\s*$", re.MULTILINE)  # alone: a numbered figure
@@ -44,6 +46,8 @@ def png_size(path: Path) -> tuple[int, int] | None:
 
 def source_of(path: Path) -> str:
     """The extension of the diagram source a rendered PNG came from (Mermaid when there is none)."""
+    if path.with_suffix(".arch.yaml").is_file():
+        return ".arch"
     return ".dot" if path.with_suffix(".dot").is_file() else ".mmd"
 
 
@@ -52,6 +56,10 @@ def natural_pt(path: Path) -> tuple[float, float, float] | None:
     if path.suffix.lower() != ".png":
         return None
     src = source_of(path)
+    if src == ".arch":  # `law diagram render` writes the SVG beside the PNG
+        svg = path.with_suffix(".svg")
+        m = VIEWBOX.search(svg.read_text(errors="replace")) if svg.is_file() else None
+        return None if m is None else (float(m.group(1)) * PX_PT, float(m.group(2)) * PX_PT, FONT_PT[src])
     if src == ".mmd":
         svg = path.parents[1] / "build" / path.parent.name / path.with_suffix(".svg").name
         m = VIEWBOX.search(svg.read_text(errors="replace")) if svg.is_file() else None

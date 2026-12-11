@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Build the book from its one source: book.md + chapters/*.md -> book.pdf (A4, Typst) and book.html (one self-contained file).
 #   bash tools/build.sh
-# Diagrams: diagrams/<name>.mmd (Mermaid) or diagrams/<name>.dot (Graphviz) are rendered to diagrams/<name>.png
-# (3x scale, so text stays sharp) whenever the source is newer. Reference them in book.md as
+# Diagrams: diagrams/<name>.arch.yaml (an architecture diagram, `law diagram guide`), diagrams/<name>.mmd (Mermaid)
+# or diagrams/<name>.dot (Graphviz) are rendered to diagrams/<name>.png (sharp at print size) whenever the source is
+# newer. Reference them in book.md as
 #   ![Caption that says what the figure shows](diagrams/<name>.png){#fig:<name>}
 # LAW's book kit (templates/rnd). tools/verify.py, run by .law/check.sh, checks what this builds.
 set -euo pipefail
@@ -27,6 +28,15 @@ for src in diagrams/*.mmd; do
     mmdc -p "$PUPPETEER" -c "$MERMAID_CFG" -i "$src" -o "build/${src%.mmd}.svg" -b white -q \
       && mmdc -p "$PUPPETEER" -c "$MERMAID_CFG" -i "$src" -o "$out" -s 3 -b white -q \
       || { echo "build: Mermaid could not render $src (fix its syntax)" >&2; exit 1; }
+  fi
+done
+for src in diagrams/*.arch.yaml; do
+  out="${src%.arch.yaml}.png"
+  if [ ! -f "$out" ] || [ "$src" -nt "$out" ]; then
+    echo "==> diagram $src"
+    # LAW lays it out and draws it in its house style (SVG and PNG beside the spec), then checks it: a problem it
+    # lists (overlap, a flow through a part, too big to read) is fixed in the spec, not in the picture
+    law diagram render "$src" || { echo "build: fix the architecture diagram spec $src" >&2; exit 1; }
   fi
 done
 for src in diagrams/*.dot; do

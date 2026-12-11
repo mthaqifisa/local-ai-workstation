@@ -1,0 +1,25 @@
+# The owner's reference (2026-12-11): a mobile purchase written to a database, streamed out by CDC to a ledger.
+title: Mobile Transaction & CDC Streaming Architecture
+subtitle: Container view
+groups:
+  - {id: ui, label: User Interface}
+  - {id: stream, label: Data Streaming & CDC}
+  - {id: downstream, label: Downstream Services}
+nodes:
+  - {id: app, label: Mobile App, tech: iOS / Android, kind: client, group: ui}
+  - {id: gw, label: Transaction API Gateway, tech: REST API, kind: gateway}
+  - {id: tx, label: Transaction Service, tech: Go / Java microservice, kind: service}
+  - {id: db, label: Primary Database, tech: PostgreSQL / MySQL, kind: database}
+  - {id: connect, label: Kafka Connect, tech: Debezium connector, kind: connector, group: stream}
+  - {id: kafka, label: Apache Kafka, tech: Kafka cluster, kind: stream, icon: brand:apachekafka, group: stream,
+     items: [transactions.cdc, payments.events, audit.log]}
+  - {id: ledger, label: Ledger Service, tech: Event-driven microservice, kind: ledger, group: downstream}
+  - {id: ledgerdb, label: Ledger DB, tech: PostgreSQL, kind: database, group: downstream}
+edges:
+  - {from: app, to: gw, label: JSON/REST}
+  - {from: gw, to: tx, label: gRPC}
+  - {from: tx, to: db, label: JDBC writes}
+  - {from: db, to: connect, label: Binlog / WAL, style: data}
+  - {from: connect, to: kafka, label: CDC changes, style: async}
+  - {from: kafka, to: ledger, label: CDC events, style: async}
+  - {from: ledger, to: ledgerdb, label: Ledger entries}

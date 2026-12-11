@@ -97,6 +97,11 @@ def cloud_ask(rt: Runtime, boards: Boards, provider: providers.ProviderId) -> ag
     return ask
 
 
+def _placed(checked: actions.Checked, shapes: list[dict[str, Any]]) -> actions.Checked:
+    """Diagrams redrawn in place, new work moved clear of the board, LAW's bookkeeping removed."""
+    return actions.place(checked, shapes)
+
+
 def make_handlers(rt: Runtime) -> dict[str, Any]:
     async def draw_turn(ctx: Context) -> Outcome:
         p = ctx.job.payload
@@ -115,7 +120,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             await ctx.progress("🖍️ thinking on this Mac")
             try:
                 checked = await agent.turn(local_ask(rt, model), shapes, history, str(p.get("words", "")), image)
-                checked = actions.clear_of(await render.with_pictures(checked), [s.model_dump() for s in shapes])
+                checked = _placed(await render.with_pictures(checked), [s.model_dump() for s in shapes])
             except ValueError as exc:
                 raise Fatal(f"the local AI gave no usable answer: {exc}") from exc
             return Done({**checked.model_dump(), "provider": provider})
@@ -129,7 +134,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 return await ask(call)
 
             checked = await agent.turn(counted, shapes, history, str(p.get("words", "")), image)
-            checked = actions.clear_of(await render.with_pictures(checked), [s.model_dump() for s in shapes])
+            checked = _placed(await render.with_pictures(checked), [s.model_dump() for s in shapes])
         except providers.ProviderError as exc:
             return Done({"error": str(exc), "error_kind": exc.kind, "offer_local": True, "provider": provider,
                          "cloud_calls": boards.get(board_id).cloud_calls})

@@ -12,14 +12,16 @@ optional numbered notes beside the device. The model only writes plain, meaningf
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import html
+import json
 import os
 import re
 from typing import Any
 from urllib.parse import quote
 
-from law.draw.actions import Checked
+from law.draw.actions import ARCH_PREFIX, Checked
 from law.paths import LawPaths
 
 SCALE = 2  # device pixels per CSS pixel: sharp on the iPad's Retina screen and when zoomed in
@@ -317,8 +319,8 @@ def space_out(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     placed: list[dict[str, Any]] = []
     out: list[dict[str, Any]] = []
     for action in actions:
-        if action.get("op") != "image" or action.get("in"):
-            out.append(action)
+        if action.get("op") != "image" or action.get("in") or str(action.get("name", "")).startswith(ARCH_PREFIX):
+            out.append(action)  # a diagram is placed whole (actions.in_place, clear_of), not spaced like a screen
             continue
         moved = dict(action)
         for other in sorted(placed, key=lambda o: o["x"]):
@@ -330,8 +332,38 @@ def space_out(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+async def render_architectures(actions: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Each checked `architecture` action becomes an `image` of the diagram drawn by law.diagram, named with its spec
+    so a later turn can read it back; one that cannot be drawn is returned as rejected."""
+    from law import diagram
+
+    out: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    for action in actions:
+        if action.get("op") != "architecture":
+            out.append(action)
+            continue
+        try:
+            spec = diagram.parse(action["spec"])
+            drawn = await asyncio.to_thread(diagram.render, spec)
+            png, _ = await diagram.to_png(drawn.svg)
+        except (ValueError, RuntimeError, OSError) as exc:
+            rejected.append({"action": action, "reason": f"the diagram could not be drawn: {exc}"})
+            continue
+        name = ARCH_PREFIX + json.dumps(spec.model_dump(by_alias=True, exclude_defaults=True), separators=(",", ":"))
+        image: dict[str, Any] = {"op": "image", "ref": action["ref"], "x": action.get("x"), "y": action.get("y"),
+                                 "w": round(drawn.width), "h": round(drawn.height), "name": name,
+                                 "src": "data:image/png;base64," + base64.b64encode(png).decode()}
+        if action.get("replace"):
+            image["replace"] = action["replace"]
+        out.append(image)
+    return out, rejected
+
+
 async def with_pictures(checked: Checked) -> Checked:
-    """A checked turn with its mockups rendered and spaced."""
+    """A checked turn with its mockups and architecture diagrams rendered, and its screens spaced."""
     actions, rejected = await render_mockups(checked.actions)
+    actions, more = await render_architectures(actions)
+    rejected = [*rejected, *more]
     actions = space_out(actions)
     return checked.model_copy(update={"actions": actions, "rejected": [*checked.rejected, *rejected]})

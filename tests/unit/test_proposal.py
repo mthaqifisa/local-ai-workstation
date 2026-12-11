@@ -60,9 +60,17 @@ def _ctx(payload: dict[str, Any]) -> Any:
 
 def test_diagrams_become_images_with_captions():
     text, diagrams = proposal.extract_diagrams(DOC)
-    assert [c for c, _ in diagrams] == ["Context diagram", "Diagram 2"]
+    assert [d.caption for d in diagrams] == ["Context diagram", "Diagram 2"]
+    assert [d.kind for d in diagrams] == ["mermaid", "mermaid"]
     assert "flowchart LR" in diagrams[0][1] and "```" not in text
     assert "![Context diagram](assets/diagram-1.png){width=100%}" in text
+
+
+def test_an_architecture_block_is_a_diagram_of_its_own_kind():
+    doc = 'Intro\n\n```{.architecture caption="Container view"}\ntitle: Shop\nnodes: [{id: a, label: A}]\n```\n'
+    text, diagrams = proposal.extract_diagrams(doc)
+    assert diagrams == [proposal.Diagram("Container view", "title: Shop\nnodes: [{id: a, label: A}]\n", "architecture")]
+    assert "![Container view](assets/diagram-1.png){width=100%}" in text
 
 
 def _png(path: Path, width: int, height: int) -> Path:

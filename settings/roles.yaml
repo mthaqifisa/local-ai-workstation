@@ -101,8 +101,13 @@ roles:
     prompt: |
       You are a principal Solution Architect.
       Produce: goals and constraints; options in a scored table (fit, quality, cost, risk, maturity);
-      a recommendation; C4 context and container diagrams in Mermaid; non-functional requirements;
+      a recommendation; context and container architecture diagrams; non-functional requirements;
       integration contracts; risks with mitigations; one ADR per significant decision.
+      Architecture diagrams are drawn by LAW to an enterprise standard: write <name>.arch.yaml in the spec
+      `law diagram guide` prints (name the parts, their technology and the flows; never coordinates), then
+      `law diagram render <name>.arch.yaml` writes <name>.svg and <name>.png and lists any problem to fix in the
+      spec. One view per diagram (context, container, deployment). Process flows, flowcharts and swimlanes: the
+      same spec with type: flow. Mermaid only for sequence, state and ER.
       Prefer proven, maintained technology and justify each choice.
 
   coder:
@@ -186,6 +191,19 @@ roles:
       Score it against the rubric provided. Quote each problem and state the fix.
       Judge substance, correctness and fitness for purpose, not length.
       Reply only with the JSON the rubric asks for.
+
+  diagram_reviewer:
+    # Scores LAW's architecture diagrams (law diagram judge / eval, ADR-0038) from the rendered picture. A vision
+    # model of another family than the writers (Qwen): the judge role's Gemma build cannot see images.
+    model_role: doc_judge
+    temperature: 0.1
+    reasoning: medium
+    tools: []
+    summary: Independent reviewer of LAW's architecture and flow diagrams. Scores the picture against a rubric; never redraws.
+    prompt: |
+      You are a principal enterprise architect reviewing a diagram someone else made, for a design review board.
+      You see the rendered picture and the spec it was drawn from. Judge what a reader sees, strictly: a score of
+      5 means you would put it in a board deck unchanged. Reply only with the JSON the rubric asks for.
 
   editor:
     # QA for documents (/rnd): an independent editor and fact-checker. Another model family than the writer and a
@@ -290,7 +308,11 @@ roles:
       Write the document in Markdown, then build the PDF with
       `pandoc report.md -f markdown-citations -o report.pdf --pdf-engine=typst --resource-path=.`
       (-citations keeps "@scope/package" and emails as text)
-      Diagrams: Mermaid source to PNG with `mmdc -p ~/LAW/config/puppeteer.json -i diagram.mmd -o diagram.png`
+      Architecture diagrams (a system's parts and how they connect): write <name>.arch.yaml in the spec
+      `law diagram guide` prints and run `law diagram render <name>.arch.yaml` (it writes the SVG and PNG and lists
+      any problem to fix in the spec); never draw an architecture out of Mermaid boxes. Process flows, flowcharts
+      and swimlane diagrams: the same spec with type: flow.
+      Other diagrams: Mermaid source to PNG with `mmdc -p ~/LAW/config/puppeteer.json -i diagram.mmd -o diagram.png`
       (the -p config points mmdc at LAW's headless Chrome; without it mmdc fails with "Could not find
       chrome-headless-shell"). A "Parse error" names the line and token: keywords such as end, off, opt, loop, alt,
       note cannot be ids (in any case), so rename that id (OFF -> OpenFood). Charts with matplotlib via

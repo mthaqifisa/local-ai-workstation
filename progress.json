@@ -1,25 +1,25 @@
 {
-  "stage": "F-draw-tab",
-  "task": "Draw tab: new page, no overlap, frames, iPhone read-aloud",
-  "status": "done",
+  "stage": "F-diagrams",
+  "task": "Enterprise architecture and flow diagrams (law diagram, ADR-0038) on the board, documents, R&D and books",
+  "status": "in_progress",
   "files_touched": [
-    "board/src/shared/actions.ts",
-    "board/src/client/tldrawPort.ts",
-    "board/src/server/roomPort.ts",
-    "board/src/client/voice.ts",
+    "src/law/diagram/",
     "src/law/draw/actions.py",
     "src/law/draw/agent.py",
-    "src/law/draw/routes.py",
-    "src/law/handlers/draw.py",
-    "tests/unit/test_draw_agent.py",
-    "board/test/apply.test.ts",
-    "board/test/roomPort.test.ts"
+    "src/law/draw/render.py",
+    "src/law/handlers/proposal.py",
+    "settings/roles.yaml",
+    "templates/rnd/",
+    "board/src/shared/actions.ts",
+    "evals/diagrams/",
+    "docs/adr/0038-architecture-diagrams.md"
   ],
   "commands": [
+    "law diagram eval evals/diagrams",
     "pytest",
     "vitest",
     "docker compose up -d --build law-board"
   ],
-  "next_step": "Owner retries the TnG request on the iPhone; push OK",
-  "timestamp": "2026-12-11T11:49"
+  "next_step": "Document (/proposal) and R&D book with the TnG cashback use case through Tony; then README/docs and push",
+  "timestamp": "2026-12-11T12:50"
 }

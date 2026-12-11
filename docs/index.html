@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="9326a3f7e15622a1f95d6ee452667863213e2f2ae834915b7e6cbec898535538">
+  <meta name="law-docs-source" content="59e32be0e4aad61a20c0d83680c994710c4c65897ccc8564cb89fca1101e2bef">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -264,6 +264,7 @@ posture</a></li>
 <li><a href="#set-up-telegram" id="toc-set-up-telegram">Set up
 Telegram</a></li>
 <li><a href="#draw-tab" id="toc-draw-tab">Draw tab</a></li>
+<li><a href="#architecture-diagrams" id="toc-architecture-diagrams">Architecture diagrams</a></li>
 <li><a href="#port-forwarding" id="toc-port-forwarding">Port
 forwarding</a></li>
 <li><a href="#use-this-mac-as-an-offline-ai-server-for-other-machines" id="toc-use-this-mac-as-an-offline-ai-server-for-other-machines">Use
@@ -371,9 +372,9 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1102</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">1139</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-12-11 · pytest, ruff, mypy --strict</span></div>
-  <div class="fact"><span class="num">38</span><span class="label">architecture decision records: every choice,
+  <div class="fact"><span class="num">39</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
   <div class="fact"><span class="num">0</span><span class="label">changes when the installer runs a second time: it
     only fixes what drifted</span><span class="src"><code>law install</code> · re-run guarantee</span></div>
@@ -1255,6 +1256,13 @@ Telegram opens that tunnel without VS Code and sends you the link (see
 holds a request without answering: the page retries reads, the recording
 and the read-aloud request. On a narrow screen the AI bar puts the
 question on its own line.</li>
+<li><strong>Architecture diagrams and flows.</strong> Ask for an
+architecture, system or deployment diagram, a process flow, a flowchart
+or a swimlane diagram and the AI draws it to an enterprise standard (see
+<a href="#architecture-diagrams">Architecture diagrams</a>) as one
+picture in empty space. Ask for a change (“add a Redis cache”) and it
+redraws that diagram in place. Ask for “another page” and it draws on a
+new page.</li>
 <li><strong>Claude Code at the board.</strong> In a Claude Code session
 on this Mac, <code>law draw show &lt;board&gt; --json</code> reads a
 board and <code>law draw apply &lt;board&gt; actions.json</code> draws
@@ -1289,6 +1297,42 @@ tldraw’s email in Mail (up to 5.5 h), saves the key and tells you on
 Telegram. It asks tldraw at most once a day in all (once a week per
 address automatically), and if tldraw answers an ending trial with
 another trial, LAW keeps it but stops asking on its own.</p>
+<h2 id="architecture-diagrams">Architecture diagrams</h2>
+<p>Every architecture diagram and process flow LAW makes, on the Draw
+tab or in a document, R&amp;D report, book or proposal, comes out in one
+house style (ADR-0038). An architecture diagram has a title, tier
+panels, each component an icon tile with its name and technology, and
+labelled right-angled flows (solid request, dashed event or message,
+dotted data flow) with a legend. A flow (<code>type: flow</code>) has
+start and end pills, step boxes and decision diamonds whose Yes / No
+branches leave from their tips; give it groups and they become
+swimlanes, one per role or system.</p>
+<p>The agent writes only what the system is, never where to put
+things:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">title</span><span class="kw">:</span><span class="at"> Mobile Transaction &amp; CDC Streaming</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="fu">groups</span><span class="kw">:</span><span class="at"> </span><span class="kw">[{</span><span class="fu">id</span><span class="kw">:</span><span class="at"> stream</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> Data Streaming &amp; CDC</span><span class="kw">}]</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="fu">nodes</span><span class="kw">:</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="fu">id</span><span class="kw">:</span><span class="at"> tx</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> Transaction Service</span><span class="kw">,</span><span class="at"> </span><span class="fu">tech</span><span class="kw">:</span><span class="at"> Go microservice</span><span class="kw">,</span><span class="at"> </span><span class="fu">kind</span><span class="kw">:</span><span class="at"> service</span><span class="kw">}</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="fu">id</span><span class="kw">:</span><span class="at"> db</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> Primary Database</span><span class="kw">,</span><span class="at"> </span><span class="fu">tech</span><span class="kw">:</span><span class="at"> PostgreSQL</span><span class="kw">,</span><span class="at"> </span><span class="fu">kind</span><span class="kw">:</span><span class="at"> database</span><span class="kw">}</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="fu">id</span><span class="kw">:</span><span class="at"> kafka</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> Apache Kafka</span><span class="kw">,</span><span class="at"> </span><span class="fu">tech</span><span class="kw">:</span><span class="at"> Kafka cluster</span><span class="kw">,</span><span class="at"> </span><span class="fu">kind</span><span class="kw">:</span><span class="at"> stream</span><span class="kw">,</span><span class="at"> </span><span class="fu">icon</span><span class="kw">:</span><span class="at"> brand:apachekafka</span><span class="kw">,</span><span class="at"> </span><span class="fu">group</span><span class="kw">:</span><span class="at"> stream</span><span class="kw">}</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="fu">edges</span><span class="kw">:</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="fu">from</span><span class="kw">:</span><span class="at"> tx</span><span class="kw">,</span><span class="at"> </span><span class="fu">to</span><span class="kw">:</span><span class="at"> db</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> JDBC writes</span><span class="kw">}</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="fu">from</span><span class="kw">:</span><span class="at"> db</span><span class="kw">,</span><span class="at"> </span><span class="fu">to</span><span class="kw">:</span><span class="at"> kafka</span><span class="kw">,</span><span class="at"> </span><span class="fu">label</span><span class="kw">:</span><span class="at"> WAL (CDC)</span><span class="kw">,</span><span class="at"> </span><span class="fu">style</span><span class="kw">:</span><span class="at"> data</span><span class="kw">}</span></span></code></pre></div>
+<p>LAW lays it out with ELK (the layout engine Mermaid and D2 use),
+wraps a long flow into rows, draws it with open icon sets (Tabler,
+Simple Icons for product logos) and checks it: nothing overlaps, no flow
+runs through a part or across a panel, every text fits.
+<code>law diagram guide</code> prints the format;
+<code>law diagram render x.arch.yaml</code> writes <code>x.svg</code>
+and <code>x.png</code> and lists any problem;
+<code>law diagram judge x.arch.yaml</code> asks an independent vision
+model (the <code>diagram_reviewer</code> role) to score it;
+<code>law diagram eval</code> runs the reference cases in
+<code>evals/diagrams/</code> (five architectures, a swimlane flow and a
+flowchart). In proposals the agents write
+<code>```{.architecture caption=&quot;...&quot;}</code> blocks; in R&amp;D and
+books, <code>diagrams/&lt;name&gt;.arch.yaml</code>. Mermaid stays for
+sequence, state and ER diagrams.</p>
 <h2 id="port-forwarding">Port forwarding</h2>
 <p>Reach this Mac from anywhere, without keeping VS Code open. LAW runs
 its own tunnel on Microsoft Dev Tunnels (the service behind VS Code’s
@@ -1342,7 +1386,7 @@ below), also installed while online.</li>
 <ol type="1">
 <li><p>Connect both machines to the same Wi-Fi.</p></li>
 <li><p>On this Mac, check the server is up and note its address:</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> doctor        <span class="co"># all &quot;up&quot;; the address is shown under &quot;LAN access&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> doctor        <span class="co"># all &quot;up&quot;; the address is shown under &quot;LAN access&quot;</span></span></code></pre></div>
 <p>The Mac’s name is <code>&lt;mac-name&gt;.local</code>
 (e.g. <code>my-macbook.local</code>); it works without internet
 (Bonjour). If the name doesn’t resolve, use the IP address from
@@ -1350,34 +1394,34 @@ below), also installed while online.</li>
 <li><p>On the other machine, run the one-line setup this Mac serves
 (writes the OpenCode config and settings into your shell profile; safe
 to run again):</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSL</span> http://<span class="op">&lt;</span>mac-name<span class="op">&gt;</span>.local:8100/client/install.sh <span class="kw">|</span> <span class="fu">sh</span></span></code></pre></div></li>
+<div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSL</span> http://<span class="op">&lt;</span>mac-name<span class="op">&gt;</span>.local:8100/client/install.sh <span class="kw">|</span> <span class="fu">sh</span></span></code></pre></div></li>
 <li><p>Open a <strong>new</strong> terminal on the other machine, go to
 your project and start the agent:</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/code/my-project</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">opencode</span></span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/code/my-project</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="ex">opencode</span></span></code></pre></div>
 <p>It uses this Mac’s coding model (Qwen3.8-27B) and edits the files
 <strong>on the other machine</strong>.</p></li>
 <li><p>Check, if anything seems off:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> http://<span class="op">&lt;</span>mac-name<span class="op">&gt;</span>.local:8000/v1/models     <span class="co"># lists the models: the network path works</span></span></code></pre></div></li>
+<div class="sourceCode" id="cb7"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> http://<span class="op">&lt;</span>mac-name<span class="op">&gt;</span>.local:8000/v1/models     <span class="co"># lists the models: the network path works</span></span></code></pre></div></li>
 </ol>
 <h3 id="vs-code-continue-extension">VS Code (Continue extension)</h3>
 <p>In Continue’s config (<code>~/.continue/config.yaml</code>):</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">models</span><span class="kw">:</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> LAW Qwen4 (home server)</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">provider</span><span class="kw">:</span><span class="at"> openai</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">model</span><span class="kw">:</span><span class="at"> qwen4-35b-a3b-oq6e-mtp</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">apiBase</span><span class="kw">:</span><span class="at"> http://&lt;mac-name&gt;.local:8000/v1</span></span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">apiKey</span><span class="kw">:</span><span class="at"> local</span></span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">roles</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">chat</span><span class="kw">,</span><span class="at"> edit</span><span class="kw">,</span><span class="at"> apply</span><span class="kw">]</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">models</span><span class="kw">:</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> LAW Qwen4 (home server)</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">provider</span><span class="kw">:</span><span class="at"> openai</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">model</span><span class="kw">:</span><span class="at"> qwen4-35b-a3b-oq6e-mtp</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">apiBase</span><span class="kw">:</span><span class="at"> http://&lt;mac-name&gt;.local:8000/v1</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">apiKey</span><span class="kw">:</span><span class="at"> local</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">roles</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">chat</span><span class="kw">,</span><span class="at"> edit</span><span class="kw">,</span><span class="at"> apply</span><span class="kw">]</span></span></code></pre></div>
 <h3 id="claude-code-optional">Claude Code (optional)</h3>
 <p>Claude Code can also use this Mac’s Anthropic-compatible endpoint.
 Install and start it once while online, then:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ANTHROPIC_BASE_URL</span><span class="op">=</span>http://<span class="op">&lt;</span>mac-name<span class="op">&gt;</span>.local:8000</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ANTHROPIC_AUTH_TOKEN</span><span class="op">=</span>local</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ANTHROPIC_MODEL</span><span class="op">=</span>qwen4-35b-a3b-oq6e-mtp</span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ANTHROPIC_SMALL_FAST_MODEL</span><span class="op">=</span>qwen4-35b-a3b-oq6e-mtp</span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC</span><span class="op">=</span>1</span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="ex">claude</span></span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ANTHROPIC_BASE_URL</span><span class="op">=</span>http://<span class="op">&lt;</span>mac-name<span class="op">&gt;</span>.local:8000</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ANTHROPIC_AUTH_TOKEN</span><span class="op">=</span>local</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ANTHROPIC_MODEL</span><span class="op">=</span>qwen4-35b-a3b-oq6e-mtp</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ANTHROPIC_SMALL_FAST_MODEL</span><span class="op">=</span>qwen4-35b-a3b-oq6e-mtp</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC</span><span class="op">=</span>1</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="ex">claude</span></span></code></pre></div>
 <p>OpenCode is the recommended client offline: it is open source and the
 setup above was tested with internet blocked.</p>
 <h3 id="good-to-know">Good to know</h3>
@@ -1524,7 +1568,7 @@ page (open it in a browser)</li>
 </ul>
 <h1 id="quick-start">Quick start</h1>
 <h2 id="check-its-healthy">1. Check it’s healthy</h2>
-<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> doctor</span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> doctor</span></code></pre></div>
 <p>All rows should say <strong>up</strong>. On the Mac itself, the
 services are at:</p>
 <pre><code>Chat / Open WebUI : http://127.0.0.1:3000
@@ -1540,9 +1584,9 @@ prints it, or use the Mac’s network name,
 device): live CPU/memory/GPU/storage of the Mac, running jobs with a
 Cancel button, persona editing, and Telegram settings.</p>
 <h2 id="ask-something">2. Ask something</h2>
-<div class="sourceCode" id="cb11"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> ask <span class="st">&quot;Compare leasing vs buying a company car for a 10-person firm&quot;</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> ask <span class="at">--role</span> architect <span class="st">&quot;Design a document-approval workflow for a small bank&quot;</span></span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> ask <span class="at">--quick</span> <span class="st">&quot;What is 17% of 2,340?&quot;</span>      <span class="co"># skips the review loop for quick questions</span></span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> ask <span class="st">&quot;Compare leasing vs buying a company car for a 10-person firm&quot;</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> ask <span class="at">--role</span> architect <span class="st">&quot;Design a document-approval workflow for a small bank&quot;</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> ask <span class="at">--quick</span> <span class="st">&quot;What is 17% of 2,340?&quot;</span>      <span class="co"># skips the review loop for quick questions</span></span></code></pre></div>
 <p>By default every answer is drafted, reviewed by an independent model,
 and revised if the review finds gaps. Progress lines
 (<code>… stage 2/3: judge</code>) show where it is.</p>
@@ -1551,24 +1595,24 @@ and revised if the review finds gaps. Progress lines
 <code>analyst</code>, <code>designer</code>, <code>researcher</code>,
 <code>operator</code>.</p>
 <h2 id="create-things">3. Create things</h2>
-<div class="sourceCode" id="cb12"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> image <span class="st">&quot;A clean isometric illustration of a data centre, pastel colours&quot;</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> edit photo.jpg <span class="st">&quot;Remove the background and make it pure white&quot;</span></span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> tts <span class="st">&quot;Good morning. Here is today&#39;s summary.&quot;</span></span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> stt meeting.m4a</span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> music <span class="st">&quot;Calm lo-fi piano for focus&quot;</span> <span class="at">--duration</span> 60</span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> video <span class="st">&quot;A paper boat drifting down a rain-soaked street at dusk, cinematic&quot;</span> <span class="at">--seconds</span> 5</span>
-<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> video <span class="at">--image</span> boat.png <span class="st">&quot;The boat slowly drifts forward as rain falls&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> image <span class="st">&quot;A clean isometric illustration of a data centre, pastel colours&quot;</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> edit photo.jpg <span class="st">&quot;Remove the background and make it pure white&quot;</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> tts <span class="st">&quot;Good morning. Here is today&#39;s summary.&quot;</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> stt meeting.m4a</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> music <span class="st">&quot;Calm lo-fi piano for focus&quot;</span> <span class="at">--duration</span> 60</span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> video <span class="st">&quot;A paper boat drifting down a rain-soaked street at dusk, cinematic&quot;</span> <span class="at">--seconds</span> 5</span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> video <span class="at">--image</span> boat.png <span class="st">&quot;The boat slowly drifts forward as rain falls&quot;</span></span></code></pre></div>
 <p>Video uses Wan 2.2 (14B) and takes several minutes per clip; it runs
 one at a time in the queue.</p>
 <p>Files land in <code>~/LAW/outputs/{images,audio,video,docs}</code>;
 the command prints the path.</p>
 <h2 id="code-with-an-agent">4. Code with an agent</h2>
-<div class="sourceCode" id="cb13"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> ~/SourceCode/expense-tracker</span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> code <span class="at">--dir</span> ~/SourceCode/expense-tracker <span class="st">&quot;Build a FastAPI expense tracker with SQLite, tests and a README&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> ~/SourceCode/expense-tracker</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> code <span class="at">--dir</span> ~/SourceCode/expense-tracker <span class="st">&quot;Build a FastAPI expense tracker with SQLite, tests and a README&quot;</span></span></code></pre></div>
 <h2 id="let-an-agent-use-your-mac">5. Let an agent use your Mac</h2>
 <p>The <strong>operator</strong> role can open apps, play music, change
 the volume, run Shortcuts and take screenshots to check its work.</p>
-<div class="sourceCode" id="cb14"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> agent operator <span class="st">&quot;Play some calm jazz on Spotify and set the volume to 25%&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb15"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> agent operator <span class="st">&quot;Play some calm jazz on Spotify and set the volume to 25%&quot;</span></span></code></pre></div>
 <p>macOS asks once for permission (Accessibility, Automation, Screen
 Recording) the first time each app is controlled. Approve it in System
 Settings → Privacy &amp; Security.</p>
@@ -1578,7 +1622,7 @@ Settings → Privacy &amp; Security.</p>
 → copy the token.</p></li>
 <li><p>Get your numeric user ID from <strong><span class="citation" data-cites="userinfobot">@userinfobot</span></strong>.</p></li>
 <li><p>Put both in LAW and restart the bot:</p>
-<div class="sourceCode" id="cb15"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./install.sh</span> <span class="at">--secrets</span> my-secrets.env   <span class="co"># file with LAW_TELEGRAM_TOKEN=... and LAW_TELEGRAM_USER_IDS=...</span></span></code></pre></div></li>
+<div class="sourceCode" id="cb16"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./install.sh</span> <span class="at">--secrets</span> my-secrets.env   <span class="co"># file with LAW_TELEGRAM_TOKEN=... and LAW_TELEGRAM_USER_IDS=...</span></span></code></pre></div></li>
 <li><p>Message your bot: plain text to ask, a voice note to talk, a
 photo with a caption. Tap the menu button next to the attachment icon
 (or send <code>/help</code>) for every command: <code>/image</code>,
@@ -1624,8 +1668,8 @@ goes to LAW’s trash).</li>
 </ol>
 <h2 id="use-it-from-another-computer">8. Use it from another
 computer</h2>
-<div class="sourceCode" id="cb16"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">LAW_SERVER</span><span class="op">=</span>http://<span class="op">&lt;</span>mac-name<span class="op">&gt;</span>.local:8100</span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> ask <span class="st">&quot;…&quot;</span>        <span class="co"># runs on the AI Mac</span></span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">LAW_SERVER</span><span class="op">=</span>http://<span class="op">&lt;</span>mac-name<span class="op">&gt;</span>.local:8100</span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> ask <span class="st">&quot;…&quot;</span>        <span class="co"># runs on the AI Mac</span></span></code></pre></div>
 <p>Any OpenAI-compatible app can use
 <code>http://127.0.0.1:8000/v1</code> on the Mac (from another computer,
 the Mac’s address in place of <code>127.0.0.1</code>) with any API
@@ -1838,9 +1882,9 @@ and the agent’s actions while the ticket was open.</li>
 stored in <code>~/LAW/state/boards/&lt;project&gt;.json</code>. A note
 names its ticket, or is pinned to the ticket in progress when it was
 written (Telegram <code>/note</code> works this way):</p>
-<div class="sourceCode" id="cb17"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> board show pantry</span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> board note pantry <span class="st">&quot;P-17: container apps use POST /send&quot;</span> <span class="at">--ticket</span> P-17 <span class="at">--author</span> <span class="st">&quot;Claude (build session)&quot;</span></span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> board note pantry <span class="st">&quot;use the PEM files&quot;</span> <span class="at">--to-agent</span>      <span class="co"># the ticket in progress; the agent gets it too</span></span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> board show pantry</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> board note pantry <span class="st">&quot;P-17: container apps use POST /send&quot;</span> <span class="at">--ticket</span> P-17 <span class="at">--author</span> <span class="st">&quot;Claude (build session)&quot;</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> board note pantry <span class="st">&quot;use the PEM files&quot;</span> <span class="at">--to-agent</span>      <span class="co"># the ticket in progress; the agent gets it too</span></span></code></pre></div>
 <p>Delete project (Console), or <code>/scrap &lt;project&gt;</code> in
 Telegram, removes its board notes, its jobs with their logs and its LAW
 record; the code folder stays unless you tick the box (Telegram’s
@@ -1926,8 +1970,17 @@ link, <code>/portforward 3000</code>,
 <code>law draw show &lt;board&gt; --json</code>,
 <code>law draw apply &lt;board&gt; actions.json</code> (or
 <code>-</code> for stdin), <code>law draw undo &lt;board&gt;</code>.
-Actions: create, update, move, connect, label, delete (see
-<code>law.draw.actions</code>)</td>
+Actions: create, update, move, connect, label, delete, mockup,
+architecture, page (see <code>law.draw.actions</code>)</td>
+</tr>
+<tr>
+<td>Architecture diagram</td>
+<td><code>law diagram guide</code> (the spec),
+<code>law diagram render x.arch.yaml</code> (SVG + PNG + checks; exit 1
+on a problem), <code>law diagram judge x.arch.yaml</code> (independent
+score), <code>law diagram eval</code> (reference cases, report in
+<code>~/LAW/outputs/evals/</code>). Missing layout or icons:
+<code>law install --only diagram-tools</code>. ADR-0038</td>
 </tr>
 <tr>
 <td>Use a cloud AI for drawing</td>
@@ -1953,17 +2006,17 @@ the Caddyfile and restarts Caddy).</p>
 <h2 id="secrets">Secrets</h2>
 <p>Secrets live only in <code>~/LAW/state/.env</code> (mode 600) and
 never in git.</p>
-<div class="sourceCode" id="cb18"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> secrets set LAW_TELEGRAM_TOKEN 123456:ABC...</span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> secrets set LAW_TELEGRAM_USER_IDS 11111111</span>
-<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> install                                 <span class="co"># starts or restarts the Telegram bot</span></span>
-<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="co"># or: LAW Console → Settings (checks the token with Telegram first)</span></span>
-<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> secrets export ~/Desktop/law-secrets.env   <span class="co"># keep this in your password manager</span></span></code></pre></div>
+<div class="sourceCode" id="cb19"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> secrets set LAW_TELEGRAM_TOKEN 123456:ABC...</span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> secrets set LAW_TELEGRAM_USER_IDS 11111111</span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> install                                 <span class="co"># starts or restarts the Telegram bot</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="co"># or: LAW Console → Settings (checks the token with Telegram first)</span></span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> secrets export ~/Desktop/law-secrets.env   <span class="co"># keep this in your password manager</span></span></code></pre></div>
 <h2 id="storage">Storage</h2>
-<div class="sourceCode" id="cb19"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> reclaim <span class="at">--dry-run</span>   <span class="co"># preview</span></span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> reclaim             <span class="co"># remove unused model caches, old trash, temp files; prune uv/Homebrew/Docker caches</span></span>
-<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> save                <span class="co"># export Open WebUI presets/prompts/tools/knowledge to settings/openwebui (secret-scanned, committed, not pushed)</span></span>
-<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> restore-state       <span class="co"># add the saved ones that are missing on this Mac (also runs in law install)</span></span>
-<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="fu">du</span> <span class="at">-sh</span> ~/LAW/<span class="pp">*</span>          <span class="co"># where the space goes</span></span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> reclaim <span class="at">--dry-run</span>   <span class="co"># preview</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> reclaim             <span class="co"># remove unused model caches, old trash, temp files; prune uv/Homebrew/Docker caches</span></span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> save                <span class="co"># export Open WebUI presets/prompts/tools/knowledge to settings/openwebui (secret-scanned, committed, not pushed)</span></span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> restore-state       <span class="co"># add the saved ones that are missing on this Mac (also runs in law install)</span></span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a><span class="fu">du</span> <span class="at">-sh</span> ~/LAW/<span class="pp">*</span>          <span class="co"># where the space goes</span></span></code></pre></div>
 <p>Models are the bulk (about 200 GB). Generated files accumulate in
 <code>~/LAW/outputs/</code>: Console → Storage → “Generated files older
 than a week” moves them to the trash (emptied after 7 days).</p>
@@ -2005,9 +2058,9 @@ needs it); otherwise it may sleep</td>
 </tbody>
 </table>
 <p>Check again:</p>
-<div class="sourceCode" id="cb20"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="ex">smartctl</span> <span class="at">-a</span> disk0 <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-E</span> <span class="st">&quot;Percentage Used|Data Units Written|Media and Data&quot;</span>   <span class="co"># brew install smartmontools</span></span>
-<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="ex">system_profiler</span> SPPowerDataType <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-E</span> <span class="st">&quot;Cycle Count|Condition|Maximum Capacity&quot;</span></span>
-<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="ex">ioreg</span> <span class="at">-c</span> IOBlockStorageDriver <span class="at">-r</span> <span class="at">-w0</span> <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-o</span> <span class="st">&#39;&quot;Bytes (Write)&quot;=[0-9]*&#39;</span>            <span class="co"># bytes written since boot</span></span></code></pre></div>
+<div class="sourceCode" id="cb21"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="ex">smartctl</span> <span class="at">-a</span> disk0 <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-E</span> <span class="st">&quot;Percentage Used|Data Units Written|Media and Data&quot;</span>   <span class="co"># brew install smartmontools</span></span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a><span class="ex">system_profiler</span> SPPowerDataType <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-E</span> <span class="st">&quot;Cycle Count|Condition|Maximum Capacity&quot;</span></span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a><span class="ex">ioreg</span> <span class="at">-c</span> IOBlockStorageDriver <span class="at">-r</span> <span class="at">-w0</span> <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-o</span> <span class="st">&#39;&quot;Bytes (Write)&quot;=[0-9]*&#39;</span>            <span class="co"># bytes written since boot</span></span></code></pre></div>
 <h2 id="fresh-mac-or-after-a-format">Fresh Mac or after a format</h2>
 <ol type="1">
 <li>Install Homebrew and Python.</li>
@@ -2018,8 +2071,8 @@ an app, approve the macOS permission prompts (System Settings → Privacy
 &amp; Security → Accessibility, Automation, Screen Recording).</li>
 </ol>
 <h2 id="reset">Reset</h2>
-<div class="sourceCode" id="cb21"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> uninstall <span class="at">--system</span>   <span class="co"># stop and remove services, containers and the ~/.zprofile block</span></span>
-<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/LAW             <span class="co"># remove all machine-local data (models, outputs, secrets)</span></span></code></pre></div>
+<div class="sourceCode" id="cb22"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="ex">law</span> uninstall <span class="at">--system</span>   <span class="co"># stop and remove services, containers and the ~/.zprofile block</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/LAW             <span class="co"># remove all machine-local data (models, outputs, secrets)</span></span></code></pre></div>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <p>Docker services down after a restart:
 <code>tail ~/LAW/logs/colima.log</code>. The Colima launchd agent clears
@@ -2191,9 +2244,9 @@ the job payload</td>
 <h2 id="developing-law-itself">Developing LAW itself</h2>
 <p>The installer’s venv has every dependency, so use it for checks (no
 separate repo venv is needed):</p>
-<div class="sourceCode" id="cb22"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="va">P</span><span class="op">=</span>~/LAW/runtime/law-venv/bin</span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a><span class="va">$P</span><span class="ex">/ruff</span> check src tests <span class="kw">&amp;&amp;</span> <span class="va">$P</span><span class="ex">/mypy</span> src <span class="kw">&amp;&amp;</span> <span class="va">$P</span><span class="ex">/python</span> <span class="at">-m</span> pytest <span class="at">-q</span> tests/unit</span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/test_report.py   <span class="co"># every layer, incl. live integration; writes docs/</span><span class="al">TEST</span><span class="co">-REPORT.md</span></span></code></pre></div>
+<div class="sourceCode" id="cb23"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="va">P</span><span class="op">=</span>~/LAW/runtime/law-venv/bin</span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="va">$P</span><span class="ex">/ruff</span> check src tests <span class="kw">&amp;&amp;</span> <span class="va">$P</span><span class="ex">/mypy</span> src <span class="kw">&amp;&amp;</span> <span class="va">$P</span><span class="ex">/python</span> <span class="at">-m</span> pytest <span class="at">-q</span> tests/unit</span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/test_report.py   <span class="co"># every layer, incl. live integration; writes docs/</span><span class="al">TEST</span><span class="co">-REPORT.md</span></span></code></pre></div>
 <p>After changing <code>src/</code>,
 <code>law install --only services</code> restarts the API, worker and
 Telegram bot.</p>

@@ -352,6 +352,11 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
   (`/draw-board`). `/portforward default` in Telegram opens that tunnel without VS Code and sends you the link (see
   [Port forwarding](#port-forwarding)). A tunnel sometimes holds a request without answering: the page retries reads, the
   recording and the read-aloud request. On a narrow screen the AI bar puts the question on its own line.
+- **Architecture diagrams and flows.** Ask for an architecture, system or deployment diagram, a process flow, a
+  flowchart or a swimlane diagram and the AI draws it to an enterprise standard (see
+  [Architecture diagrams](#architecture-diagrams)) as one picture in empty space. Ask for a
+  change ("add a Redis cache") and it redraws that diagram in place. Ask for "another page" and it draws on a new
+  page.
 - **Claude Code at the board.** In a Claude Code session on this Mac, `law draw show <board> --json` reads a board
   and `law draw apply <board> actions.json` draws on it live (checked the same way); `law draw undo <board>` takes
   the last turn back. It uses your own Claude Code sign-in; LAW never sees it.
@@ -373,6 +378,37 @@ opened on an address without a key, or its trial key ends within 3 days, LAW fil
 tldraw's email in Mail (up to 5.5 h), saves the key and tells you on Telegram. It asks tldraw at most once a day in
 all (once a week per address automatically), and if tldraw answers an ending trial with another trial, LAW keeps it
 but stops asking on its own.
+
+## Architecture diagrams
+
+Every architecture diagram and process flow LAW makes, on the Draw tab or in a document, R&D report, book or
+proposal, comes out in one house style (ADR-0038). An architecture diagram has a title, tier panels, each component
+an icon tile with its name and technology, and labelled right-angled flows (solid request, dashed event or message,
+dotted data flow) with a legend. A flow (`type: flow`) has start and end pills, step boxes and decision diamonds
+whose Yes / No branches leave from their tips; give it groups and they become swimlanes, one per role or system.
+
+The agent writes only what the system is, never where to put things:
+
+```yaml
+title: Mobile Transaction & CDC Streaming
+groups: [{id: stream, label: Data Streaming & CDC}]
+nodes:
+  - {id: tx, label: Transaction Service, tech: Go microservice, kind: service}
+  - {id: db, label: Primary Database, tech: PostgreSQL, kind: database}
+  - {id: kafka, label: Apache Kafka, tech: Kafka cluster, kind: stream, icon: brand:apachekafka, group: stream}
+edges:
+  - {from: tx, to: db, label: JDBC writes}
+  - {from: db, to: kafka, label: WAL (CDC), style: data}
+```
+
+LAW lays it out with ELK (the layout engine Mermaid and D2 use), wraps a long flow into rows, draws it with open
+icon sets (Tabler, Simple Icons for product logos) and checks it: nothing overlaps, no flow runs through a part or
+across a panel, every text fits. `law diagram guide` prints the format; `law diagram render x.arch.yaml` writes
+`x.svg` and `x.png` and lists any problem; `law diagram judge x.arch.yaml` asks an independent vision model
+(the `diagram_reviewer` role) to score it; `law diagram eval` runs the reference cases in `evals/diagrams/` (five architectures, a swimlane flow and a
+flowchart).
+In proposals the agents write ```` ```{.architecture caption="..."} ```` blocks; in R&D and books,
+`diagrams/<name>.arch.yaml`. Mermaid stays for sequence, state and ER diagrams.
 
 ## Port forwarding
 

@@ -324,7 +324,7 @@ def test_arrows_may_name_screens_listed_after_them() -> None:
 
 def test_the_tng_turn_a_frame_named_as_the_op_and_listed_after_its_contents_is_drawn() -> None:
     """2026-12-11 owner's TnG turn: {"op":"frame"} after the boxes inside it lost the whole process diagram."""
-    turn = [
+    turn: list[dict[str, Any]] = [
         {"op": "create", "ref": "start", "kind": "ellipse", "x": 100, "y": 1200, "text": "Start", "in": "flow"},
         {"op": "box", "ref": "home", "x": 300, "y": 1200, "text": "Wallet home", "in": "flow"},
         {"op": "frame", "ref": "flow", "x": 0, "y": 1000, "w": 2200, "h": 600, "text": "Top up flow", "color": "blue"},
@@ -338,7 +338,7 @@ def test_the_tng_turn_a_frame_named_as_the_op_and_listed_after_its_contents_is_d
 
 
 def test_a_page_goes_first_once_a_turn() -> None:
-    turn = [{"op": "create", "ref": "a", "kind": "box", "x": 0, "y": 0}, {"op": "page", "name": "TnG top up"},
+    turn: list[dict[str, Any]] = [{"op": "create", "ref": "a", "kind": "box", "x": 0, "y": 0}, {"op": "page", "name": "TnG top up"},
             {"op": "page", "name": "Again"}]
     checked = actions.check(actions.Reply(say="", actions=turn), set())
     assert checked.actions[0] == {"op": "page", "name": "TnG top up"} and checked.actions[1]["ref"] == "a"
@@ -381,3 +381,51 @@ def test_a_drawing_in_empty_space_a_single_note_or_a_new_page_stays_put() -> Non
     for drawn in (far, note, paged):
         checked = actions.Checked(say="", actions=drawn, rejected=[])
         assert actions.clear_of(checked, board).actions == drawn
+
+
+_ARCH = {"title": "Shop", "nodes": [{"id": "web", "label": "Web"}, {"id": "db", "label": "DB", "kind": "database"}],
+         "edges": [{"from": "web", "to": "db", "label": "SQL"}]}
+
+
+def test_an_architecture_spec_is_checked_before_anything_is_drawn() -> None:
+    ok = {"op": "architecture", "ref": "arch", "spec": _ARCH}
+    bad = {"op": "architecture", "ref": "arch2", "spec": {**_ARCH, "edges": [{"from": "web", "to": "nowhere"}]}}
+    gone = {"op": "architecture", "ref": "arch3", "spec": _ARCH, "replace": "shape:missing"}
+    checked = actions.check(actions.Reply(say="", actions=[ok, bad, gone]), set())
+    assert [a["ref"] for a in checked.actions] == ["arch"]
+    reasons = [r["reason"] for r in checked.rejected]
+    assert reasons[0] == "spec: edge web -> nowhere: no node nowhere"
+    assert reasons[1] == "unknown shape id shape:missing"
+
+
+def test_a_redrawn_diagram_takes_the_old_ones_place_and_the_old_one_goes() -> None:
+    board = [{"id": "shape:old", "kind": "image", "x": 500, "y": 900, "w": 1000, "h": 700},
+             {"id": "shape:s", "kind": "image", "x": 0, "y": 0, "w": 390, "h": 844}]
+    redraw = {"op": "image", "ref": "a", "x": None, "y": None, "w": 1100, "h": 760, "src": "data:image/png;base64,",
+              "name": "architecture: {}", "replace": "shape:old"}
+    fresh = {"op": "image", "ref": "b", "x": None, "y": None, "w": 900, "h": 600, "src": "data:image/png;base64,",
+             "name": "architecture: {}"}
+    out = actions.for_board(actions.clear_of(actions.in_place(
+        actions.Checked(say="", actions=[redraw], rejected=[]), board), board)).actions
+    assert out == [{**{k: v for k, v in redraw.items() if k != "replace"}, "x": 500.0, "y": 900.0},
+                   {"op": "delete", "id": "shape:old"}]
+    placed = actions.clear_of(actions.in_place(actions.Checked(say="", actions=[fresh], rejected=[]), board),
+                              board).actions[0]
+    assert (placed["x"], placed["y"]) == (0.0, 1600 + actions.CLEAR_GAP)  # below the lowest work on the board
+
+
+def test_the_board_ai_sees_a_diagrams_whole_spec() -> None:
+    spec_text = actions.ARCH_PREFIX + "x" * 2000
+    text = agent.board_text([agent.Shape(id="shape:a", kind="image", text=spec_text),
+                             agent.Shape(id="shape:b", kind="box", text="y" * 2000)], [], "add a cache")
+    assert spec_text in text and "y" * 301 not in text
+    assert '"op":"architecture"' in agent.SYSTEM and "ARCH_GUIDE" not in agent.SYSTEM
+
+
+def test_pictures_drawn_in_one_turn_are_stacked_so_none_covers_another() -> None:
+    flow = {"op": "image", "ref": "a", "x": 0.0, "y": 0.0, "w": 900.0, "h": 400.0, "src": "data:image/png;base64,AA"}
+    chart = {**flow, "ref": "b", "x": 100.0, "y": 300.0, "w": 400.0, "h": 900.0}
+    beside = {**flow, "ref": "c", "x": 2000.0, "y": 0.0}
+    out = actions.stacked(actions.Checked(say="", actions=[flow, chart, beside], rejected=[])).actions
+    assert out[0]["y"] == 0.0 and out[2]["y"] == 0.0  # the first and one clear of it stay where they are
+    assert out[1]["y"] == 400.0 + actions.CLEAR_GAP and out[1]["x"] == 100.0  # below the one it would cover

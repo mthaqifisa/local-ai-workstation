@@ -1,0 +1,23 @@
+# Fan-out: one event bus, many consumers, plus a two-way call and an external party.
+title: Order Events Platform
+subtitle: Event-driven container view
+groups:
+  - {id: core, label: Order Domain}
+  - {id: consumers, label: Event Consumers}
+nodes:
+  - {id: checkout, label: Checkout Service, tech: Node.js, kind: service, group: core}
+  - {id: pay, label: Payment Provider, tech: External REST API, kind: payment}
+  - {id: orders, label: Order Service, tech: Kotlin, kind: service, group: core}
+  - {id: bus, label: Event Bus, tech: RabbitMQ, kind: queue, icon: brand:rabbitmq, items: [order.created, order.paid]}
+  - {id: stock, label: Inventory Service, tech: Go, kind: service, group: consumers}
+  - {id: mail, label: Notification Service, tech: Python, kind: email, group: consumers}
+  - {id: bi, label: Analytics Pipeline, tech: Apache Spark, kind: analytics, group: consumers}
+  - {id: search, label: Search Indexer, tech: Elasticsearch, kind: search, icon: brand:elasticsearch, group: consumers}
+edges:
+  - {from: checkout, to: pay, label: Charge card, both: true}
+  - {from: checkout, to: orders, label: Place order}
+  - {from: orders, to: bus, label: Publish, style: async}
+  - {from: bus, to: stock, label: order.created, style: async}
+  - {from: bus, to: mail, label: order.paid, style: async}
+  - {from: bus, to: bi, style: async}
+  - {from: bus, to: search, style: async}

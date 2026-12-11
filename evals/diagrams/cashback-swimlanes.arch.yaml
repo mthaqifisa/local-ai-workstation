@@ -1,0 +1,33 @@
+type: flow
+title: QR Payment with Cashback
+subtitle: Process flow across the wallet's teams
+direction: right
+groups:
+  - {id: user, label: Customer}
+  - {id: app, label: Wallet App}
+  - {id: pay, label: Payment Service}
+  - {id: cb, label: Cashback Engine}
+  - {id: ledger, label: Wallet Ledger}
+nodes:
+  - {id: scan, label: Scan merchant QR, shape: start, group: user}
+  - {id: amount, label: Enter amount, group: user}
+  - {id: voucher, label: Show eligible vouchers, group: app}
+  - {id: pin, label: Confirm with PIN, group: user}
+  - {id: auth, label: Authorise payment, group: pay}
+  - {id: fraud, label: "Fraud check passed?", shape: decision, group: pay}
+  - {id: declined, label: Payment declined, shape: end, group: app}
+  - {id: debit, label: Debit wallet, group: ledger}
+  - {id: rules, label: Apply cashback rules, group: cb}
+  - {id: credit, label: Credit cashback, group: ledger}
+  - {id: receipt, label: Show receipt and cashback, shape: end, group: app}
+edges:
+  - {from: scan, to: amount}
+  - {from: amount, to: voucher}
+  - {from: voucher, to: pin, label: Pick voucher}
+  - {from: pin, to: auth}
+  - {from: auth, to: fraud}
+  - {from: fraud, to: debit, label: "Yes"}
+  - {from: fraud, to: declined, label: "No"}
+  - {from: debit, to: rules, label: payment.settled}
+  - {from: rules, to: credit, label: Cashback amount}
+  - {from: credit, to: receipt}

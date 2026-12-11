@@ -98,8 +98,9 @@ def check_images(text: str, root: Path) -> list[str]:
         if h_pt * scale > TEXT_H_PT:
             problems.append(f"diagram {m.group('path')} is too tall for one page ({h_pt * scale:.0f} pt of "
                             f"{TEXT_H_PT:.0f}). Split it into parts")
-    for src in [*root.glob("diagrams/*.mmd"), *root.glob("diagrams/*.dot")]:
-        png = src.with_suffix(".png")
+    for src in [*root.glob("diagrams/*.mmd"), *root.glob("diagrams/*.dot"), *root.glob("diagrams/*.arch.yaml")]:
+        png = src.parent / (src.name.removesuffix(".arch.yaml") + ".png") if src.name.endswith(".arch.yaml") \
+            else src.with_suffix(".png")
         if not png.is_file() or png.stat().st_mtime < src.stat().st_mtime:
             problems.append(f"{src.relative_to(root)} is not rendered: run bash tools/build.sh")
     return problems

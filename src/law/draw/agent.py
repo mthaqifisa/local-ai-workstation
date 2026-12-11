@@ -12,10 +12,12 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from law.diagram.spec import GUIDE
 from law.draw import actions, providers
 
 MAX_SHAPES = 400
 MAX_TEXT = 300
+MAX_SPEC = 8000  # an architecture picture's spec is shown whole, so the AI can redraw it with changes
 MAX_HISTORY = 8
 
 SYSTEM = """You are a brainstorming partner drawing on a shared whiteboard with the owner, who draws with a pen.
@@ -39,6 +41,8 @@ Actions (use only these):
 {"op":"delete","id":"<id>"}
 {"op":"mockup","ref":"<new id>","x":0,"y":0,"w":390,"h":844,"name":"<screen name>","html":"<the screen's HTML>",
  "notes":["<optional: what part 1 does>","<part 2>"]}
+{"op":"architecture","ref":"<new id>","spec":{<architecture spec, below>},"replace":"<optional: id of an
+ architecture picture on the board to redraw in its place>"}   (x/y optional; LAW finds empty space)
 {"op":"page","name":"<page name>"}   (first, only when the owner asks for a new or another page: the rest of your
  actions draw on that page, which starts empty; then place from x=0,y=0)
 Colors: black, grey, blue, light-blue, green, light-green, red, light-red, orange, yellow, violet, light-violet.
@@ -72,12 +76,19 @@ ic-back"></i><span class="grow">Sign in</span></div><div class="screen"><h1>Welc
 class="input spread">••••••••<i class="ic ic-eye"></i></div></div><button class="btn link">Forgot password?</button>
 </div><div class="foot"><button class="btn primary block">Log in</button><span class="muted center small">New here?
 <b>Create an account</b></span></div>. At most 6 mockups per answer.
-For a rough idea or a diagram, use shapes; use a frame to group shapes, and put its parts "in" it. A frame is a
-"create" with "kind":"frame" (there is no "frame" op). A process flow: ellipse for start/end, box for each step,
-diamond for a decision, arrows labelled with the outcome ("Yes", "No").
+When the owner asks for an architecture, system, solution, infrastructure, deployment, data-flow or integration
+diagram, or for a process flow, flowchart, decision flow or swimlane diagram, draw it as ONE "architecture" action
+(type: flow for the flows), never with shapes: name the parts or steps and how they connect, and LAW draws it to an
+enterprise standard. Two diagrams asked for together are two actions, the second below the first (give it y).
+To change one already on the board (its text starts with "architecture: " followed by its spec),
+send the whole changed spec with "replace" set to its id. The spec:
+ARCH_GUIDE
+For a rough idea, a mind map or any other sketch, use shapes; use a frame to group shapes, and put its parts "in"
+it. A frame is a "create" with "kind":"frame" (there is no "frame" op).
 Put new work in empty space, below or to the right of what is on the board (see the shapes' x/y/w/h), never on top
 of it; LAW moves a new drawing that would cover existing shapes below them.
 If the owner only asks a question, answer in "say" with an empty "actions" list. At most 60 actions."""
+SYSTEM = SYSTEM.replace("ARCH_GUIDE", GUIDE)
 
 
 class Shape(BaseModel):
@@ -109,7 +120,7 @@ def board_text(shapes: list[Shape], history: list[Said], words: str) -> str:
         if s.w is not None and s.h is not None:
             row["w"], row["h"] = round(s.w), round(s.h)
         if s.text:
-            row["text"] = s.text[:MAX_TEXT]
+            row["text"] = s.text[:MAX_SPEC if s.text.startswith(actions.ARCH_PREFIX) else MAX_TEXT]
         if s.color:
             row["color"] = s.color
         if s.from_ or s.to:

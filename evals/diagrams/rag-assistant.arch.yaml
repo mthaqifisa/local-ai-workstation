@@ -1,0 +1,21 @@
+# An AI system: ingestion and query paths sharing one vector store.
+title: Document Q&A Assistant
+subtitle: Retrieval-augmented generation
+groups:
+  - {id: ingest, label: Ingestion}
+  - {id: serve, label: Query Path}
+nodes:
+  - {id: docs, label: Document Store, tech: S3-compatible bucket, kind: storage, group: ingest}
+  - {id: parse, label: Parser & Chunker, tech: Python worker, kind: function, group: ingest}
+  - {id: embed, label: Embedding Model, tech: Local GPU, kind: ai, group: ingest}
+  - {id: vec, label: Vector Store, tech: pgvector, kind: database}
+  - {id: user, label: Employee, tech: Web chat, kind: user, group: serve}
+  - {id: api, label: Assistant API, tech: FastAPI, kind: gateway, icon: brand:fastapi, group: serve}
+  - {id: llm, label: Language Model, tech: Self-hosted LLM, kind: ai, group: serve}
+edges:
+  - {from: docs, to: parse, label: New files, style: async}
+  - {from: parse, to: embed, label: Chunks}
+  - {from: embed, to: vec, label: Vectors, style: data}
+  - {from: user, to: api, label: Question}
+  - {from: api, to: vec, label: Top-k search}
+  - {from: api, to: llm, label: Prompt + context}

@@ -1,0 +1,30 @@
+type: flow
+title: Cashback Decision
+subtitle: Applied to every settled QR payment
+direction: down
+nodes:
+  - {id: start, label: Payment settled, shape: start}
+  - {id: fraud, label: "Fraud check passed?", shape: decision}
+  - {id: merchant, label: "Merchant eligible?", shape: decision}
+  - {id: voucher, label: "Voucher valid?", shape: decision}
+  - {id: base, label: Apply base cashback rate}
+  - {id: bonus, label: Add voucher bonus}
+  - {id: cap, label: "Daily cap reached?", shape: decision}
+  - {id: trim, label: Trim to the daily cap}
+  - {id: credit, label: Credit cashback to wallet, tech: Wallet ledger}
+  - {id: none, label: No cashback, shape: end}
+  - {id: done, label: Cashback credited, shape: end}
+edges:
+  - {from: start, to: fraud}
+  - {from: fraud, to: merchant, label: "Yes"}
+  - {from: fraud, to: none, label: "No"}
+  - {from: merchant, to: voucher, label: "Yes"}
+  - {from: merchant, to: none, label: "No"}
+  - {from: voucher, to: bonus, label: "Yes"}
+  - {from: voucher, to: base, label: "No"}
+  - {from: bonus, to: cap}
+  - {from: base, to: cap}
+  - {from: cap, to: credit, label: "No"}
+  - {from: cap, to: trim, label: "Yes"}
+  - {from: trim, to: credit}
+  - {from: credit, to: done}

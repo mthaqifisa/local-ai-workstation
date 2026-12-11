@@ -1,0 +1,25 @@
+# Two levels of nesting and cross-namespace calls.
+title: Payments Platform on Kubernetes
+groups:
+  - {id: cluster, label: Kubernetes Cluster}
+  - {id: ingress, label: ingress-system, parent: cluster}
+  - {id: app, label: payments namespace, parent: cluster}
+  - {id: obs, label: observability namespace, parent: cluster}
+nodes:
+  - {id: client, label: Merchant Apps, tech: REST clients, kind: client}
+  - {id: idp, label: Identity Provider, tech: OIDC, kind: security}
+  - {id: nginx, label: Ingress Controller, tech: NGINX, kind: network, icon: brand:nginx, group: ingress}
+  - {id: payapi, label: Payments API, tech: Go, kind: service, group: app}
+  - {id: ledger, label: Ledger Service, tech: Java, kind: ledger, group: app}
+  - {id: db, label: Ledger DB, tech: PostgreSQL, kind: database, group: app}
+  - {id: prom, label: Metrics, tech: Prometheus, kind: monitoring, icon: brand:prometheus, group: obs}
+  - {id: graf, label: Dashboards, tech: Grafana, kind: monitoring, icon: brand:grafana, group: obs}
+edges:
+  - {from: client, to: nginx, label: HTTPS}
+  - {from: client, to: idp, label: Get token}
+  - {from: nginx, to: payapi, label: Route}
+  - {from: payapi, to: ledger, label: gRPC}
+  - {from: ledger, to: db, label: SQL}
+  - {from: payapi, to: prom, label: Metrics, style: data}
+  - {from: ledger, to: prom, style: data}
+  - {from: prom, to: graf, label: Query}

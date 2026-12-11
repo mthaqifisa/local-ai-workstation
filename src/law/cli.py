@@ -28,6 +28,9 @@ app.add_typer(board_cli, name="board")
 draw_cli = typer.Typer(no_args_is_help=True, help="drawing boards (the Console's Draw tab): read and draw on them, "
                                                    "e.g. from Claude Code")
 app.add_typer(draw_cli, name="draw")
+diagram_cli = typer.Typer(no_args_is_help=True, help="architecture diagrams in LAW's house style (ADR-0038): "
+                                                     "render, check, judge")
+app.add_typer(diagram_cli, name="diagram")
 con = Console()
 err = Console(stderr=True)
 
@@ -397,6 +400,82 @@ def _draw_board(name: str) -> dict[str, Any]:
             return b
     err.print(f"[red]no board {name!r}; boards: {', '.join(b['name'] for b in boards) or 'none'}[/red]")
     raise typer.Exit(1)
+
+
+@diagram_cli.command("guide")
+def diagram_guide() -> None:
+    """How to write an architecture diagram spec (for agents and people)."""
+    from law.diagram import GUIDE
+
+    print(GUIDE)
+
+
+@diagram_cli.command("render")
+def diagram_render(specs: Annotated[list[Path], typer.Argument(help="diagrams/<name>.arch.yaml (or .json)")],
+                   out: Annotated[Path | None, typer.Option("--out", help="folder for the .svg and .png "
+                                                                           "(default: beside the spec)")] = None,
+                   no_png: Annotated[bool, typer.Option("--no-png", help="SVG only (no browser)")] = False) -> None:
+    """Draw each spec as <name>.svg and <name>.png and check it. Exit 1 when any check fails; fix the spec
+    (shorter names, fewer parts, other groups or direction) and run it again."""
+    from law import diagram
+
+    failed = False
+    for spec in specs:
+        try:
+            files, problems = diagram.render_file(spec, out, png=not no_png)
+        except (ValueError, RuntimeError, OSError) as exc:
+            err.print(f"[red]{spec}: {exc}[/red]")
+            failed = True
+            continue
+        con.print(f"{spec} -> {', '.join(str(f) for f in files)}")
+        for p in problems:
+            err.print(f"[yellow]  {p}[/yellow]")
+        failed = failed or bool(problems)
+    if failed:
+        raise typer.Exit(1)
+
+
+@diagram_cli.command("judge")
+def diagram_judge(spec: Annotated[Path, typer.Argument(help="the .arch.yaml it was drawn from")],
+                  png: Annotated[Path | None, typer.Option("--png", help="the rendered picture "
+                                                                          "(default: <name>.png beside the spec)")]
+                  = None) -> None:
+    """The independent verdict (diagram_reviewer role) on a rendered diagram; exit 1 below the bar."""
+    from law.diagram import judge, load
+
+    picture = png or spec.with_name(spec.name.removesuffix(".yaml").removesuffix(".json")
+                                    .removesuffix(".arch") + ".png")
+    if not picture.exists():
+        err.print(f"[red]no picture at {picture}: run `law diagram render {spec}` first[/red]")
+        raise typer.Exit(1)
+    verdict = judge.judge(_server(), picture, load(spec))
+    con.print(" ".join(f"{c} {verdict.scores[c]}" for c in judge.CRITERIA) + f"  — {verdict.summary}")
+    for p in verdict.problems:
+        con.print(f"  - {p}")
+    if not verdict.passed:
+        raise typer.Exit(1)
+
+
+@diagram_cli.command("eval")
+def diagram_eval(folder: Annotated[Path, typer.Argument(help="a folder of .arch.yaml cases")] = Path("evals/diagrams"),
+                 out: Annotated[Path | None, typer.Option("--out")] = None) -> None:
+    """Render, check and judge every case; writes results.json and report.md (default ~/LAW/outputs/evals/)."""
+    import datetime
+
+    from law.diagram import judge
+    from law.paths import LawPaths
+
+    cases = judge.cases_in(folder)
+    if not cases:
+        err.print(f"[red]no .arch.yaml cases in {folder}[/red]")
+        raise typer.Exit(1)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
+    target = out or LawPaths.from_env().outputs / "evals" / f"diagrams-{stamp}"
+    results = judge.run(_server(), cases, target)
+    con.print(judge.report(results))
+    con.print(f"[dim]{target}[/dim]")
+    if not all(r.passed for r in results):
+        raise typer.Exit(1)
 
 
 @draw_cli.command("list")

@@ -1,0 +1,23 @@
+# Nested groups, top to bottom: a classic three-tier web app in one cloud network.
+title: E-commerce Web Platform
+subtitle: Deployment view, production
+direction: down
+groups:
+  - {id: cloud, label: Cloud VPC}
+  - {id: public, label: Public Subnet, parent: cloud}
+  - {id: private, label: Private Subnet, parent: cloud}
+nodes:
+  - {id: users, label: Shoppers, tech: Web and mobile, kind: user}
+  - {id: cdn, label: CDN, tech: Edge cache, kind: network, icon: world-www}
+  - {id: lb, label: Load Balancer, tech: HTTPS, kind: network, icon: arrows-split-2, group: public}
+  - {id: web, label: Storefront, tech: Next.js, kind: web, icon: brand:nextdotjs, group: private}
+  - {id: api, label: Order API, tech: Spring Boot, kind: service, icon: brand:spring, group: private}
+  - {id: cache, label: Session Cache, tech: Redis, kind: cache, icon: brand:redis, group: private}
+  - {id: db, label: Orders DB, tech: PostgreSQL 16, kind: database, icon: brand:postgresql, group: private}
+edges:
+  - {from: users, to: cdn, label: HTTPS}
+  - {from: cdn, to: lb, label: Origin pull}
+  - {from: lb, to: web}
+  - {from: web, to: api, label: REST}
+  - {from: api, to: cache, label: Sessions}
+  - {from: api, to: db, label: SQL}
