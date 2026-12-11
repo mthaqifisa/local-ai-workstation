@@ -319,7 +319,7 @@ class LawBot:
         @dp.message(Command("proposal"))
         async def proposal(message: Message, command: CommandObject) -> None:
             if self._ok(message) and command.args:
-                await self._job(message, "proposal", split_dir(command.args), file_field="pdf")
+                await self._job(message, "proposal", proposal_args(command.args), file_field="pdf")
 
         @dp.message(Command("image"))
         async def image(message: Message, command: CommandObject) -> None:
@@ -1222,7 +1222,8 @@ COMMANDS: list[tuple[str, str, str]] = [
     ("bugfix", "Report a bug: the agent fixes it and QA retests the product",
      "/bugfix office-chat the send button does nothing"),
     ("proposal", "Consultant-grade proposal: research, full document (design, architecture, flows, "
-     "wireframes, plan, cost), reviewed, PDF emailed to you; start with a project folder to use it as the prototype",
+     "wireframes, plan, cost), reviewed, PDF emailed to you; `brief` first for a concise one; a project folder "
+     "first to use it as the prototype",
      "/proposal ~/SourceCode/my-app Propose this as a product for small offices"),
     ("agent", "Run a specific role", "/agent architect Design a payments API for a small bank"),
     ("roles", "List the roles for /agent", "/roles"),
@@ -1384,6 +1385,15 @@ def split_dir(args: str) -> dict[str, str]:
     if first.startswith(("~/", "/")) and rest.strip() and (path.is_dir() or path.parent.is_dir()):
         return {"dir": str(path), "prompt": rest.strip()}
     return {"prompt": args.strip()}
+
+
+def proposal_args(args: str) -> dict[str, str]:
+    """`/proposal brief <request>`: the concise layout (about a third of the length, the same checks); `full` or no
+    word: the consultant-grade document. A project folder may follow the word, as for /code."""
+    first, _, rest = args.strip().partition(" ")
+    if first.lower() in ("brief", "full") and rest.strip():
+        return {**split_dir(rest), "depth": first.lower()}
+    return split_dir(args)
 
 
 def split_message(text: str, limit: int = TELEGRAM_LIMIT) -> list[str]:

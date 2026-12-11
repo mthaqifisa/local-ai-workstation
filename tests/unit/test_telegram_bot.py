@@ -149,6 +149,16 @@ def test_split_dir_uses_an_existing_folder(tmp_path):
     assert split_dir("Build a todo app") == {"prompt": "Build a todo app"}
 
 
+def test_proposal_takes_an_optional_depth_word_before_the_folder_and_request(tmp_path):
+    from law.telegram_bot import proposal_args
+
+    assert proposal_args("brief Cashback on QR payments") == {"prompt": "Cashback on QR payments", "depth": "brief"}
+    assert proposal_args(f"Full {tmp_path} propose it") == {"dir": str(tmp_path), "prompt": "propose it",
+                                                            "depth": "full"}
+    assert proposal_args("Briefing notes for a bank") == {"prompt": "Briefing notes for a bank"}
+    assert proposal_args("brief") == {"prompt": "brief"}
+
+
 def test_queued_ahead_counts_older_unfinished_top_level_jobs():
     from law.telegram_bot import queued_ahead
 
@@ -461,3 +471,9 @@ async def test_scrap_deletes_the_project_and_its_folder_through_the_api(monkeypa
 def test_the_scrap_question_says_what_goes_and_where_the_folder_goes():
     text = telegram_bot.scrap_question("Trial", str(Path.home() / "RnD" / "trial"))
     assert "**Trial**" in text and "`~/RnD/trial`" in text and "LAW's trash" in text and "cancelled first" in text
+
+
+def test_every_command_description_fits_telegrams_limit():
+    from law.telegram_bot import COMMANDS
+
+    assert all(len(description) <= 256 for _, description, _ in COMMANDS)  # longer and setMyCommands stops the bot

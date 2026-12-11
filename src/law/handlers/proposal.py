@@ -497,7 +497,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             workdir = rt.paths.outputs / "docs" / f"proposal-{time.strftime('%Y%m%d-%H%M')}-{slug(request)}"
             out = "."
         mailer.recipient(rt.paths.env_file)  # fail now, not after an hour of work, if no address is set
-        return Stages(proposal_stages(rt, request, workdir, out))
+        depth = "brief" if p.get("depth") == "brief" else "full"
+        return Stages(proposal_stages(rt, request, workdir, out, depth=depth))
 
     async def _draw(ctx: Context, docs: Path, n: int, caption: str, code: str, kind: str = "mermaid") -> str | None:
         """Draw one diagram to assets/diagram-<n>.png. Returns what is wrong with it, or None when it drew cleanly."""
