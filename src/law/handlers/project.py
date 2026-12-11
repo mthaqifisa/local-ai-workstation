@@ -211,6 +211,14 @@ in this stage.
 3. Every command and path you touch must work as written: run them to check. Stop everything you started when done.
 Reply in a few lines: which screenshots and sections you changed."""
 
+def written_document(project: Project) -> Path | None:
+    """A document project's built PDF (the book kit writes book.pdf at the project's root), when there is one."""
+    if project.kind != "document":
+        return None
+    pdf = Path(project.dir) / "book.pdf"
+    return pdf if pdf.is_file() else None
+
+
 DOC_PLAN = """Plan this document (a book, report or research paper) for the owner to approve in a chat message.
 Plain Markdown, at most about 450 words, no preamble, with exactly these parts:
 **What I'll write**: the document, its readers and its formats in two or three sentences.
@@ -807,8 +815,18 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             handover = ("the handover document (how to run and use it, with screenshots) is "
                         + ("in your email and here" if carry.get("emailed") else "attached here (email not sent)"))
             head = "⚠️" if found or left else "✅"
+            summary = f"{' (' + review.get('summary', '') + ')' if review.get('summary') else ''}"
+            book = written_document(project)
+            if book is not None:  # a book or report: the owner reads the document itself (2026-12-11: never sent)
+                text = (f"{head} **{project.name} v{project.version}** is written. Independent review: {score}"
+                        f"{summary}.\n\n{status}The document is attached here (`{display(book)}`; the HTML "
+                        f"version is beside it); progress is in `.law/PROGRESS.md`.{waiting}\n\n"
+                        "Is it good, or what should change?")
+                actions = ["allgood", "changes"]
+                store.save(project)
+                return Done({"answer": text, "gate": {"project": project.id, "actions": actions}, "pdf": str(book)})
             text = (f"{head} **{project.name} v{project.version}** is built. Independent review: {score}"
-                    f"{' (' + review.get('summary', '') + ')' if review.get('summary') else ''}.\n\n{status}"
+                    f"{summary}.\n\n{status}"
                     f"To try it, {handover if carry.get('pdf') else 'see README.md in `' + project.dir + '`'}; "
                     f"progress is in `.law/PROGRESS.md`.{waiting}\n\nIs it good, or what should change?")
             actions = ["allgood", "changes", *unsent]
