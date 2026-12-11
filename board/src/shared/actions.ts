@@ -68,7 +68,11 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
   { applied: number; skipped: Skipped[] } {
   const refs = new Map<string, string>()
   const touched = new Set<string>()
+  const removed = new Set<string>()
   const skipped: Skipped[] = []
+  // What the AI's own actions change in passing (the arrows bound to a shape it deletes, the shapes in a frame it
+  // deletes) is its own doing, not the owner's: it may go on to change those too.
+  const versions = (): Map<string, string> => new Map(port.list().map((s) => [s.id, s.version]))
   let applied = 0
   const resolve = (id: string): string => refs.get(id) ?? id
   const blocked = (id: string): string | null => {
@@ -84,11 +88,16 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
     for (const action of actions) {
       const targets = action.op === 'create' || action.op === 'image' || action.op === 'page' ? []
         : action.op === 'connect' ? [action.from, action.to] : [action.id]
+      if (action.op === 'delete' && removed.has(resolve(action.id))) {
+        applied += 1  // already gone with something this turn deleted
+        continue
+      }
       const reason = targets.map(blocked).find((r) => r !== null)
       if (reason) {
         skipped.push({ action, reason })
         continue
       }
+      const before = versions()
       switch (action.op) {
         case 'create':
         case 'image': {
@@ -127,6 +136,11 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
           break
       }
       for (const id of targets) touched.add(resolve(id))
+      const after = versions()
+      for (const [id, v] of before) {
+        if (!after.has(id)) removed.add(id)
+        else if (after.get(id) !== v) touched.add(id)
+      }
       applied += 1
     }
   })

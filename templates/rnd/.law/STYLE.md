@@ -16,7 +16,13 @@ check is wrong, and say why in .law/PROGRESS.md.
   not written. Search (`law search`) before calling a fact unknown, and never write about "the sources we hold":
   the reader cares what is published and by whom, not what this project downloaded.
 - Each fact is stated once, where it belongs; later sections refer back to it instead of restating it.
-- Diagrams: diagrams/<name>.mmd (Mermaid) or .dot (Graphviz); build.sh renders them. In the chapter:
+- Architecture diagrams (a system's parts and how they connect: context, container, deployment, data flow):
+  diagrams/<name>.arch.yaml in the spec `law diagram guide` prints. Name the parts and the flows; LAW lays them
+  out and draws them to an enterprise standard. Never draw an architecture with Mermaid or Graphviz boxes. For a
+  book page keep one to about 8 parts in a view (or direction: down): wider diagrams fail the readability check.
+- Process flows, flowcharts and swimlane diagrams: the same .arch.yaml with type: flow (start, step, decision, end;
+  groups are swimlanes). Never draw one with Mermaid or Graphviz boxes.
+- Other diagrams: diagrams/<name>.mmd (Mermaid) or .dot (Graphviz); build.sh renders them all. In the chapter:
   `![Figure caption that says what it shows](diagrams/<name>.png){#fig:<name>}`, referenced from the text as
   `@fig:<name>` (plain text, no backticks): LAW numbers it "Figure N" in both the PDF and the HTML. Never use raw
   Typst or HTML: it shows in one format only.

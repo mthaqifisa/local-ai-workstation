@@ -13,7 +13,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from law import secrets
 from law.install import launchd
@@ -1317,6 +1317,37 @@ class ApiTools:
         return self.plan()
 
 
+class DiagramTools:
+    """The layout engine and icon sets `law diagram` draws architecture diagrams with (ADR-0038): elkjs (EPL-2.0),
+    Tabler icons (MIT) and Simple Icons (CC0), pinned, in ~/LAW/runtime/diagram."""
+
+    name = "diagram-tools"
+    PINS: ClassVar[dict[str, str]] = {"elkjs": "0.12.2", "@tabler/icons": "3.57.0", "simple-icons": "16.40.0"}
+
+    def __init__(self, c: Ctx) -> None:
+        self.c = c
+        self.root = c.paths.runtime / "diagram"
+
+    def _installed(self, package: str) -> str | None:
+        manifest = self.root / "node_modules" / package / "package.json"
+        return str(json.loads(manifest.read_text()).get("version")) if manifest.exists() else None
+
+    def plan(self) -> list[str]:
+        return [f"install {name} {want} for law diagram" for name, want in self.PINS.items()
+                if self._installed(name) != want]
+
+    def apply(self) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        manifest = {"name": "law-diagram-tools", "private": True, "dependencies": self.PINS}
+        (self.root / "package.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        res = self.c.sys.run(["npm", "install", "--prefix", str(self.root), "--no-audit", "--no-fund"], timeout=900)
+        if not res.ok:
+            raise RuntimeError(res.out[-1500:])
+
+    def verify(self) -> list[str]:
+        return self.plan()
+
+
 def tool_version(text: str) -> str:
     """The first dotted version number in a `--version` output ("" if none)."""
     m = re.search(r"\d+\.\d+\.\d+(?:[-.]?[A-Za-z0-9]+)*", text)
@@ -1437,6 +1468,6 @@ class OmlxPython:
 def default_steps(c: Ctx) -> list[Step]:
     return [
         Skeleton(c), EnvProfile(c), Secrets(c), Brew(c), TunnelSignIn(c), OmlxPython(c), OpenCodePin(c), GitHooks(c),
-        LawVenv(c), CalcEnv(c), DocTools(c), ApiTools(c), MediaTools(c), Models(c), MediaModels(c), OpenCodeConfig(c),
-        Services(c), OmlxSettings(c), ComfyUIStep(c), Colima(c), Compose(c), OpenWebUIState(c),
+        LawVenv(c), CalcEnv(c), DocTools(c), ApiTools(c), DiagramTools(c), MediaTools(c), Models(c), MediaModels(c),
+        OpenCodeConfig(c), Services(c), OmlxSettings(c), ComfyUIStep(c), Colima(c), Compose(c), OpenWebUIState(c),
     ]

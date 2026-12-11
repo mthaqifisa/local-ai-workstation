@@ -13,6 +13,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from law.diagram import spec as diagram_spec
+
 Kind = Literal["box", "ellipse", "diamond", "cloud", "text", "note", "frame"]
 Color = Literal["black", "grey", "blue", "light-blue", "green", "light-green", "red", "light-red", "orange", "yellow",
                 "violet", "light-violet"]
@@ -103,6 +105,19 @@ class Delete(_Action):
     id: Ref
 
 
+class Architecture(_Action):
+    """An architecture diagram (law.diagram, ADR-0038): the AI names the parts and flows, LAW lays it out and draws it
+    in its house style, and the board gets the picture. Its spec travels in the picture's name, so a later turn can
+    read it back and redraw it with `replace`."""
+
+    op: Literal["architecture"]
+    ref: Ref = Field(description="a new id for the picture")
+    spec: dict[str, Any]
+    x: Coord | None = None  # left out: LAW puts it in empty space
+    y: Coord | None = None
+    replace: Ref | None = Field(default=None, description="an architecture picture on the board to redraw in place")
+
+
 class Page(_Action):
     """Open the page with this name (made when there is none); the rest of the turn draws there. At most one a turn,
     always applied first."""
@@ -111,7 +126,8 @@ class Page(_Action):
     name: Annotated[str, Field(min_length=1, max_length=80)]
 
 
-Action = Annotated[Create | Update | Move | Connect | Label | Delete | Mockup | Page, Field(discriminator="op")]
+Action = Annotated[Create | Update | Move | Connect | Label | Delete | Mockup | Page | Architecture,
+                   Field(discriminator="op")]
 KINDS: tuple[str, ...] = Kind.__args__  # type: ignore[attr-defined]
 
 
@@ -123,7 +139,9 @@ class Reply(BaseModel):
     actions: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_ACTIONS * 2)
 
 
-_ACTION: TypeAdapter[Create | Update | Move | Connect | Label | Delete | Mockup | Page] = TypeAdapter(Action)
+_ACTION: TypeAdapter[Create | Update | Move | Connect | Label | Delete | Mockup | Page | Architecture] = \
+    TypeAdapter(Action)
+ARCH_PREFIX = "architecture: "  # an architecture picture's name: this, then its spec as compact JSON
 
 # A JSON schema the providers can enforce (structured output); each action is checked again below either way.
 REPLY_SCHEMA: dict[str, Any] = {
@@ -132,13 +150,15 @@ REPLY_SCHEMA: dict[str, Any] = {
         "say": {"type": "string"},
         "actions": {"type": "array", "items": {"type": "object", "properties": {
             "op": {"type": "string",
-                   "enum": ["create", "update", "move", "connect", "label", "delete", "mockup", "page"]},
+                   "enum": ["create", "update", "move", "connect", "label", "delete", "mockup", "page",
+                            "architecture"]},
             "ref": {"type": "string"}, "id": {"type": "string"}, "kind": {"type": "string"},
             "x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"},
             "text": {"type": "string"}, "color": {"type": "string"},
             "from": {"type": "string"}, "to": {"type": "string"}, "in": {"type": "string"},
             "html": {"type": "string"}, "name": {"type": "string"},
-            "notes": {"type": "array", "items": {"type": "string"}}},
+            "notes": {"type": "array", "items": {"type": "string"}},
+            "spec": {"type": "object"}, "replace": {"type": "string"}},
             "required": ["op"], "additionalProperties": False}},
     },
     "required": ["say", "actions"],
@@ -191,7 +211,7 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
             return 0
         if op == "create" and r.get("kind") == "frame":
             return 1
-        return 2 if op in ("create", "mockup") else 3
+        return 2 if op in ("create", "mockup", "architecture") else 3
 
     raws = sorted(raws, key=rank)  # stable: the model's order within each group
     pages = 0
@@ -217,14 +237,21 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
                 rejected.append({"action": {**raw, "html": "…"},
                                  "reason": f"more than {MAX_MOCKUPS} mockups in one turn"})
                 continue
+        if isinstance(action, Architecture):
+            try:
+                diagram_spec.parse(action.spec)
+            except ValueError as exc:
+                rejected.append({"action": raw, "reason": f"spec: {exc}"})
+                continue
         targets = ([action.from_, action.to] if isinstance(action, Connect)
+                   else ([action.replace] if action.replace else []) if isinstance(action, Architecture)
                    else ([action.in_] if action.in_ else []) if isinstance(action, Create | Mockup)
                    else [] if isinstance(action, Page) else [action.id])
         missing = [t for t in targets if t not in known or t in deleted]
         if missing:
             rejected.append({"action": raw, "reason": f"unknown shape id {missing[0]}"})
             continue
-        new = action.ref if isinstance(action, Create | Connect | Mockup) else None
+        new = action.ref if isinstance(action, Create | Connect | Mockup | Architecture) else None
         if new is not None and new in known:
             rejected.append({"action": raw, "reason": f"id {new} is already on the board"})
             continue
@@ -253,7 +280,9 @@ def clear_of(checked: Checked, shapes: list[dict[str, Any]]) -> Checked:
     alone (the page is empty)."""
     if any(a.get("op") == "page" for a in checked.actions):
         return checked
-    made = [a for a in checked.actions if a.get("op") in ("create", "image", "mockup")]
+    gone = {a["id"] for a in checked.actions if a.get("op") == "delete"}
+    shapes = [s for s in shapes if s.get("id") not in gone]  # a picture redrawn in place does not count
+    made = [a for a in checked.actions if a.get("op") in ("create", "image", "mockup") and not a.get("replaced")]
     top = [a for a in made if "in" not in a]
     drawing = len(made) >= 3 or any(a.get("op") in ("image", "mockup") or a.get("kind") == "frame" for a in top)
     old = [(float(s["x"]), float(s["y"]), float(s["w"]), float(s["h"])) for s in shapes
@@ -274,3 +303,57 @@ def clear_of(checked: Checked, shapes: list[dict[str, Any]]) -> Checked:
     ids = {id(a) for a in made}  # frames' contents move with them: their x/y are page coordinates too
     moved = [{**a, "x": a["x"] + dx, "y": a["y"] + dy} if id(a) in ids else a for a in checked.actions]
     return checked.model_copy(update={"actions": moved})
+
+
+def in_place(checked: Checked, shapes: list[dict[str, Any]]) -> Checked:
+    """An architecture picture redrawn with `replace` takes the old one's place (unless the AI gave x/y), and the old
+    picture is deleted in the same turn; a new one with no x/y starts at 0,0 for clear_of to move into empty space."""
+    where = {str(s["id"]): (float(s["x"]), float(s["y"])) for s in shapes}
+    out: list[dict[str, Any]] = []
+    for a in checked.actions:
+        if a.get("op") != "image" or ("replace" not in a and a.get("x") is not None and a.get("y") is not None):
+            out.append(a)
+            continue
+        old = a.pop("replace", None)
+        x, y = where.get(old, (0.0, 0.0)) if old else (0.0, 0.0)
+        a = {**a, "x": a["x"] if a.get("x") is not None else x, "y": a["y"] if a.get("y") is not None else y}
+        if old:
+            out += [{**a, "replaced": True}, {"op": "delete", "id": old}]
+        else:
+            out.append(a)
+    return checked.model_copy(update={"actions": out})
+
+
+def stacked(checked: Checked) -> Checked:
+    """Pictures made in one turn never cover each other: the AI does not know how big a rendered diagram is, so one
+    that would land on an earlier one goes below it (2026-12-11: a flowchart drawn over the swimlane flow above it).
+    A picture redrawn in place keeps its place."""
+    placed: list[tuple[float, float, float, float]] = []
+    out: list[dict[str, Any]] = []
+    for a in checked.actions:
+        if a.get("op") != "image" or "in" in a:
+            out.append(a)
+            continue
+        x, y, w, h = float(a["x"]), float(a["y"]), float(a.get("w", 200)), float(a.get("h", 100))
+        if not a.get("replaced"):
+            while True:
+                hit = [b for b in placed if x < b[0] + b[2] + 40 and b[0] < x + w + 40 and y < b[1] + b[3] + 40
+                       and b[1] < y + h + 40]
+                if not hit:
+                    break
+                y = max(b[1] + b[3] for b in hit) + CLEAR_GAP
+        placed.append((x, y, w, h))
+        out.append({**a, "y": y})
+    return checked.model_copy(update={"actions": out})
+
+
+def place(checked: Checked, shapes: list[dict[str, Any]]) -> Checked:
+    """Where a turn's new work goes, as the board takes it: redrawn pictures in place, pictures clear of each other,
+    the whole drawing clear of what is on the board."""
+    return for_board(clear_of(stacked(in_place(checked, shapes)), shapes))
+
+
+def for_board(checked: Checked) -> Checked:
+    """The actions as the board takes them (LAW's own bookkeeping keys removed)."""
+    return checked.model_copy(update={"actions": [{k: v for k, v in a.items() if k != "replaced"}
+                                                  for a in checked.actions]})

@@ -16,9 +16,11 @@ import asyncio
 import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
-from law import mailer, specs
+import yaml
+
+from law import diagram, mailer, specs
 from law.handlers.base import Runtime, run_cmd
 from law.handlers.core import answer
 from law.mail_format import markdown_blocks
@@ -53,7 +55,13 @@ Then these sections, as level-1 headings in this order:
 {sections}
 
 Rules:
-- Diagrams are Mermaid in fenced blocks written as ```{{.mermaid caption="<caption>"}}; keep them valid Mermaid.
+- Architecture views (context, container, deployment, data flow, integration), process flows, flowcharts and
+  swimlane diagrams are LAW diagrams: a fenced block ```{{.architecture caption="<caption>"}} holding the YAML
+  spec `law diagram guide` prints (type: flow for the flows; name the parts or steps and how they connect; LAW
+  lays them out and draws them to an enterprise standard). Check one by saving it as x.arch.yaml and running
+  `law diagram render x.arch.yaml` (no problems listed = good).
+- Other diagrams (sequence, state, entity-relationship, screen navigation) are Mermaid in fenced blocks written as
+  ```{{.mermaid caption="<caption>"}}; keep them valid Mermaid.
   LAW draws the images when it builds the PDF; to check a block, save it as x.mmd and run
   `mmdc -p ~/LAW/config/puppeteer.json -i x.mmd -o x.svg` once (no output error = valid). Ids cannot be Mermaid
   keywords (end, off, opt, loop, alt, note; any case). Do not render or inspect images yourself.
@@ -80,8 +88,8 @@ SECTION_LISTS: dict[str, list[tuple[str, str]]] = {
         ("The working prototype", "what exists, what it proves, how to run it; or the proof-of-concept plan if none"),
         ("Technical design", "a stack table with rationale, the data model, APIs, security, non-functional "
                              "requirements"),
-        ("Architecture", "C4 context and container diagrams; the deployment view"),
-        ("User flows and system flows", "flowchart and sequence diagrams for the key journeys"),
+        ("Architecture", "context and container architecture diagrams; the deployment view"),
+        ("User flows and system flows", "process flows (type: flow) and sequence diagrams for the key journeys"),
         ("Wireframes", "the key screens"),
         ("Delivery plan", "phases, a Gantt chart, team and governance"),
         ("Investment", "the effort and cost estimate with every assumption stated"),
@@ -136,7 +144,7 @@ SECTION_LISTS["full-spec"] = [
     *SECTION_LISTS["full"][:5],  # executive summary to market and alternatives
     SECTION_LISTS["full"][6],  # the working prototype
     PRODUCT_REQUIREMENTS, TECHNICAL_REQUIREMENTS,
-    ("Architecture", "C4 context and container diagrams; the deployment view"),
+    ("Architecture", "context and container architecture diagrams; the deployment view"),
     APP_FLOW, DESIGN_BRIEF, BACKEND_SCHEMA, IMPLEMENTATION_PLAN,
     *SECTION_LISTS["full"][12:],  # investment, risks, next steps, appendix
 ]
@@ -184,7 +192,9 @@ Reply with JSON only:
 {{"score": <1-5>, "issues": ["<section or file: problem and fix>"], "summary": "<one sentence>"}}"""
 
 REPAIR_TRIES = 3  # diagram repairs before a broken diagram goes to the review
-MERMAID = re.compile(r"^```\s*(?:mermaid|\{\.mermaid([^}]*)\})\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
+# A diagram block: Mermaid, or an architecture diagram spec (YAML) that law.diagram draws (ADR-0038).
+MERMAID = re.compile(r"^```\s*(?:mermaid|\{\.(mermaid|architecture)([^}]*)\})\s*\n(.*?)^```\s*$",
+                     re.MULTILINE | re.DOTALL)
 CAPTION = re.compile(r'caption\s*=\s*"([^"]*)"')
 # Documents this module renders and emails: the file stem, its label, and the section quoted in the email.
 DOCS = {"proposal": {"label": "Proposal", "summary": "Executive summary"},
@@ -196,15 +206,21 @@ def slug(text: str, limit: int = 40) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:limit].strip("-") or "proposal"
 
 
-def extract_diagrams(markdown: str) -> tuple[str, list[tuple[str, str]]]:
-    """Replace each Mermaid block with an image reference. Returns the new text and (caption, source) pairs."""
-    diagrams: list[tuple[str, str]] = []
+class Diagram(NamedTuple):
+    caption: str
+    code: str
+    kind: str  # "mermaid" | "architecture"
+
+
+def extract_diagrams(markdown: str) -> tuple[str, list[Diagram]]:
+    """Replace each diagram block with an image reference. Returns the new text and the diagrams in order."""
+    diagrams: list[Diagram] = []
 
     def swap(match: re.Match[str]) -> str:
         n = len(diagrams) + 1
-        cap = CAPTION.search(match.group(1) or "")
+        cap = CAPTION.search(match.group(2) or "")
         caption = cap.group(1) if cap else f"Diagram {n}"
-        diagrams.append((caption, match.group(2)))
+        diagrams.append(Diagram(caption, match.group(3), match.group(1) or "mermaid"))
         return f"![{caption}](assets/diagram-{n}.png){{width=100%}}\n"
 
     return MERMAID.sub(swap, markdown), diagrams
@@ -335,7 +351,13 @@ This section covers: {description}
 Base every fact on {out}/research.md and stay consistent with the sections already in proposal.md. Do not browse
 the web; a fact research.md lacks is written as an assumption or estimate.
 Format rules:
-- Diagrams are Mermaid in fenced blocks written as ```{{.mermaid caption="<caption>"}}; keep them valid Mermaid.
+- Architecture views (context, container, deployment, data flow, integration), process flows, flowcharts and
+  swimlane diagrams are LAW diagrams: a fenced block ```{{.architecture caption="<caption>"}} holding the YAML
+  spec `law diagram guide` prints (type: flow for the flows; name the parts or steps and how they connect; LAW
+  lays them out and draws them to an enterprise standard). Check one by saving it as x.arch.yaml and running
+  `law diagram render x.arch.yaml` (no problems listed = good).
+- Other diagrams (sequence, state, entity-relationship, screen navigation) are Mermaid in fenced blocks written as
+  ```{{.mermaid caption="<caption>"}}; keep them valid Mermaid.
   LAW draws the images when it builds the PDF; to check a block, save it as x.mmd and run
   `mmdc -p ~/LAW/config/puppeteer.json -i x.mmd -o x.svg` once (no output error = valid). Ids cannot be Mermaid
   keywords (end, off, opt, loop, alt, note; any case). Do not render or inspect images yourself.
@@ -474,8 +496,10 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         mailer.recipient(rt.paths.env_file)  # fail now, not after an hour of work, if no address is set
         return Stages(proposal_stages(rt, request, workdir, out))
 
-    async def _draw(ctx: Context, docs: Path, n: int, caption: str, code: str) -> str | None:
-        """Draw one Mermaid diagram to assets/diagram-<n>.png. Returns the parse error, or None when it drew."""
+    async def _draw(ctx: Context, docs: Path, n: int, caption: str, code: str, kind: str = "mermaid") -> str | None:
+        """Draw one diagram to assets/diagram-<n>.png. Returns what is wrong with it, or None when it drew cleanly."""
+        if kind == "architecture":
+            return await _draw_architecture(docs, n, code)
         mmd = docs / "assets" / f"diagram-{n}.mmd"
         mmd.parent.mkdir(parents=True, exist_ok=True)
         mmd.write_text(code)
@@ -494,6 +518,18 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             return None
         return mermaid_error(out.decode(errors="replace"))
 
+    async def _draw_architecture(docs: Path, n: int, code: str) -> str | None:
+        """An architecture diagram spec drawn by law.diagram; a spec error or a check problem is returned to fix."""
+        src = docs / "assets" / f"diagram-{n}.arch.yaml"
+        src.parent.mkdir(parents=True, exist_ok=True)
+        src.write_text(code)
+        (src.parent / f"diagram-{n}.png").unlink(missing_ok=True)  # never mistake an earlier draft's picture for it
+        try:
+            _, problems = await asyncio.to_thread(diagram.render_file, src, src.parent)
+        except (ValueError, RuntimeError, OSError, yaml.YAMLError) as exc:
+            return str(exc)
+        return "; ".join(problems) or None
+
     async def proposal_check(ctx: Context) -> Outcome:
         """Before the review: draw every diagram. The reviewer reads text and cannot tell that a diagram will not
         draw (seen: invalid Mermaid passed a 5/5 review), so failures go to the review as issues to fix."""
@@ -503,18 +539,18 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             raise Fatal(f"the agent did not produce {source}")
         _, diagrams = extract_diagrams(source.read_text())
         errors, repaired = [], 0
-        for n, (caption, code) in enumerate(diagrams, start=1):
+        for n, (caption, code, kind) in enumerate(diagrams, start=1):
             await ctx.progress(f"🖼 checking diagram {n}/{len(diagrams)}: {caption}")
-            error = await _draw(ctx, docs, n, caption, code)
+            error = await _draw(ctx, docs, n, caption, code, kind)
             original, attempt = code, 0
             while error and attempt < REPAIR_TRIES:  # repair it here: short, verified by drawing it again
                 attempt += 1
                 await ctx.progress(f"🛠 repairing diagram {n} (try {attempt}): {error[:80]}")
-                fixed = await _repair(ctx, code, error)
+                fixed = await _repair(ctx, code, error, kind)
                 if not fixed:
                     continue
                 code = fixed  # the next try improves on this attempt
-                error = await _draw(ctx, docs, n, caption, fixed)
+                error = await _draw(ctx, docs, n, caption, fixed, kind)
             if code is not original and not error:
                 text = source.read_text()  # what is in the file is the original, whichever try worked
                 if original in text:
@@ -523,13 +559,23 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 else:
                     error = "repaired, but the original diagram was not found in the document to replace"
             if error:
-                errors.append(f"Diagram \"{caption}\" does not draw: {error}. Fix its Mermaid syntax.")
+                fix = "its spec (`law diagram guide`)" if kind == "architecture" else "its Mermaid syntax"
+                errors.append(f"Diagram \"{caption}\" does not draw cleanly: {error}. Fix {fix}.")
         if ctx.job.payload.get("spec"):
             errors += spec_link_errors(source.read_text())
         return Done({"diagram_errors": errors, "diagrams_repaired": repaired})
 
-    async def _repair(ctx: Context, code: str, error: str) -> str | None:
-        """Ask the writer's model for a corrected diagram (just the Mermaid, no prose)."""
+    async def _repair(ctx: Context, code: str, error: str, kind: str = "mermaid") -> str | None:
+        """Ask the writer's model for a corrected diagram (just the diagram, no prose)."""
+        if kind == "architecture":
+            ask = (f"This architecture diagram spec does not draw cleanly: {error}\n\nSpec:\n{code}\n\n"
+                   f"{diagram.GUIDE}\n\n"
+                   "Return the corrected spec only, as YAML inside one ```yaml block. Keep its components and flows; "
+                   "change only what is needed (shorter names, other groups, direction, or a split into views).")
+            reply = await answer(rt, "writer", [{"role": "user", "content": ask}], ctx)
+            m = re.search(r"```(?:yaml)?\s*\n(.*?)```", reply, re.DOTALL)
+            fixed = (m.group(1) if m else reply).strip()
+            return fixed + "\n" if fixed and fixed != code.strip() else None
         prompt = (f"This Mermaid diagram does not render. Error from mermaid-cli:\n{error}\n\nDiagram:\n{code}\n"
                   "Return the corrected diagram only, as Mermaid inside one ```mermaid block. Keep its meaning, nodes "
                   "and labels; change only what is needed so it renders (one node per line, quote labels that "
@@ -548,10 +594,12 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             raise Fatal(f"the agent did not produce {source}")
         text, diagrams = extract_diagrams(source.read_text())
         failed: list[str] = []
-        for n, (caption, code) in enumerate(diagrams, start=1):
+        for n, (caption, code, kind) in enumerate(diagrams, start=1):
             await ctx.progress(f"🖼 rendering diagram {n}/{len(diagrams)}: {caption}")
             image = f"![{caption}](assets/diagram-{n}.png){{width=100%}}\n"
-            if await _draw(ctx, docs, n, caption, code):
+            error = await _draw(ctx, docs, n, caption, code, kind)
+            drawn = (docs / "assets" / f"diagram-{n}.png").exists()
+            if error and not (kind == "architecture" and drawn):  # an architecture diagram with a flaw still drew
                 failed.append(caption)
                 text = text.replace(image, f"```\n{code}```\n\n: {caption} (diagram source; it could not be drawn)\n")
             else:

@@ -153,7 +153,7 @@ Service status: **Homepage** (gethomepage). Health checks: **Uptime Kuma** (opti
 
 ### 5.8 Computation & documentation
 - **Computation:** Open WebUI code interpreter (Jupyter), JupyterLab, NumPy/SciPy/SymPy/pandas/Polars, DuckDB.
-- **Documents:** pandoc, Typst, Marp (slides), Mermaid/Graphviz (diagrams), LibreOffice headless (Office round-trips), python-docx/python-pptx/openpyxl. House-style templates go in `templates/docs/`.
+- **Documents:** pandoc, Typst, Marp (slides), Mermaid/Graphviz (diagrams; architecture diagrams: `law diagram`, ELK + house style, ADR-0038), LibreOffice headless (Office round-trips), python-docx/python-pptx/openpyxl. House-style templates go in `templates/docs/`.
 
 ### 5.9 Security testing
 Out of scope for v6 (removed at the user's request). Code security scanning (semgrep, gitleaks, trivy, osv-scanner) remains part of the SDLC quality gates.
