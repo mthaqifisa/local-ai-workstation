@@ -288,7 +288,7 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
     async def speak(request: Request, board_id: str, body: SpeakRequest) -> dict[str, Any]:
         """Read the AI's answer aloud: a `tts` job (Kokoro, on this Mac)."""
         _board(board_id)
-        job = Job(kind="tts", source="draw", payload={"text": body.text})
+        job = Job(kind="tts", source="draw", payload={"text": body.text, "ephemeral": True})
         job = await request.app.state.store.submit(request.app.state.resolve(job))
         return {"job": job.id}
 
@@ -314,8 +314,10 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         job = await voice_job(request, job_id)
         audio = Path(str((job.result or {}).get("audio", "")))
 
-        def servable() -> bool:  # only a file LAW wrote into its outputs folder
-            return audio.is_file() and audio.resolve().is_relative_to(paths.outputs.resolve())
+        def servable() -> bool:  # only a file LAW wrote: its spoken replies live briefly in LAW's tmp folder
+            where = audio.resolve()
+            return audio.is_file() and (where.is_relative_to(paths.tmp.resolve())
+                                        or where.is_relative_to(paths.outputs.resolve()))
 
         if job.kind != "tts" or not await asyncio.to_thread(servable):
             raise HTTPException(404, "no audio for this job")

@@ -3,6 +3,7 @@ the plain error when an input is missing or the tool writes nothing. The tools t
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -153,3 +154,22 @@ async def test_a_board_recording_is_deleted_after_transcription_but_never_a_file
     mine.write_text("wav")
     await run.call("stt", {"audio": str(mine), "delete_audio": True})
     assert mine.exists()
+
+
+async def test_a_voice_note_leaves_no_transcript_and_a_spoken_reply_lives_in_law_tmp(run: Any) -> None:
+    run.rt.paths.tmp.mkdir(parents=True, exist_ok=True)
+    note = run.rt.paths.tmp / "tg-voice.ogg"
+    note.write_text("ogg")
+    got = await run.call("stt", {"audio": str(note), "delete_audio": True})
+    assert got == {"text": "transcribed words"} and not note.exists()
+    assert not list(run.rt.paths.outputs.rglob("stt-*")) and not list(run.rt.paths.tmp.rglob("stt-*"))
+
+
+def test_old_voice_files_are_swept_and_new_ones_kept(tmp_path: Path) -> None:
+    old, new = tmp_path / "tts-old.wav", tmp_path / "tts-new.wav"
+    old.write_text("x")
+    new.write_text("x")
+    os.utime(old, (1000.0, 1000.0))
+    os.utime(new, (5000.0, 5000.0))
+    media.sweep_voice(tmp_path, now=1000.0 + media.VOICE_KEEP_S + 1)
+    assert not old.exists() and new.exists()

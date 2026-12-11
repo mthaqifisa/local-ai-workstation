@@ -7,6 +7,7 @@ music job never fights a resident LLM for memory.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import time
 from pathlib import Path
@@ -15,13 +16,28 @@ from typing import Any
 from law.handlers.base import Runtime, run_cmd
 from law.queue.worker import Context, Done, Fatal, Outcome
 
+VOICE_KEEP_S = 600  # a spoken reply in LAW's tmp folder lives this long: long enough to be sent or played
 
-def _out(rt: Runtime, kind: str, ext: str) -> Path:
+
+def _out(rt: Runtime, kind: str, ext: str, *, ephemeral: bool = False) -> Path:
+    """Where a media job writes. `ephemeral` (the owner's voice and Tony's spoken replies, owner 2026-12-12: keep
+    nothing) goes to LAW's tmp folder, where earlier ones older than VOICE_KEEP_S are swept away."""
     sub = {"image": "images", "edit": "images", "upscale": "images", "tts": "audio", "voice": "audio",
            "stt": "audio", "music": "audio", "video": "video", "animate": "video"}[kind]
-    d = rt.paths.outputs / sub
+    d = rt.paths.tmp / "voice" if ephemeral else rt.paths.outputs / sub
     d.mkdir(parents=True, exist_ok=True)
+    if ephemeral:
+        sweep_voice(d)
     return d / f"{kind}-{time.strftime('%Y%m%d-%H%M%S')}-{int(time.time() * 1000) % 1000:03d}.{ext}"
+
+
+def sweep_voice(folder: Path, now: float | None = None) -> None:
+    """Remove the voice files in LAW's tmp voice folder older than VOICE_KEEP_S."""
+    cutoff = (now or time.time()) - VOICE_KEEP_S
+    for old in folder.glob("*"):
+        with contextlib.suppress(OSError):
+            if old.is_file() and old.stat().st_mtime < cutoff:
+                old.unlink()
 
 
 DURATION_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds?|m|min|mins|minutes?)\b", re.IGNORECASE)
@@ -108,7 +124,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
     async def _speak(ctx: Context, kind: str) -> Outcome:
         spec = rt.reg.media[kind]
         p = ctx.job.payload
-        out = _out(rt, kind, "wav")
+        out = _out(rt, kind, "wav", ephemeral=bool(p.get("ephemeral")))
         cmd = [_bin(rt, spec.tool), "--model", spec.model, "--text", p["text"],
                "--output_path", str(out.parent), "--file_prefix", out.stem, "--audio_format", "wav"]
         voice_name = p.get("voice") or spec.voice
@@ -138,7 +154,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         if not Path(p["audio"]).is_file():
             raise Fatal(f"no such audio: {p['audio']}")
         fmt = p.get("format", "txt")
-        stem = _out(rt, "stt", fmt).with_suffix("")  # the tool appends the extension itself
+        gone = bool(p.get("delete_audio"))  # a recording not kept leaves no transcript behind either
+        stem = _out(rt, "stt", fmt, ephemeral=gone).with_suffix("")  # the tool appends the extension itself
         cmd = [_bin(rt, spec.tool), "--model", spec.model, "--audio", p["audio"],
                "--output-path", str(stem), "--format", fmt]
         await ctx.progress("transcribing")
@@ -153,7 +170,12 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         produced = sorted(stem.parent.glob(f"{stem.name}*"))
         if not produced:
             raise Fatal("transcription produced no file")
-        return Done({"text": produced[0].read_text().strip(), "file": str(produced[0])})
+        text = produced[0].read_text().strip()
+        if gone:
+            for made in produced:
+                made.unlink(missing_ok=True)
+            return Done({"text": text})
+        return Done({"text": text, "file": str(produced[0])})
 
     async def music(ctx: Context) -> Outcome:
         spec = rt.reg.media["music"]

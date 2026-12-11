@@ -430,8 +430,8 @@ async def test_replies_are_spoken_and_only_law_outputs_are_served(client: httpx.
     res = await client.post(f"/draw/boards/{board['id']}/speak", json={"text": "I added a login screen."})
     store = client._transport.app.state.store  # type: ignore[attr-defined]
     job = await store.get(res.json()["job"])
-    assert job.kind == "tts" and job.payload == {"text": "I added a login screen."}
-    wav = sandbox / "LAW" / "outputs" / "audio" / "reply.wav"
+    assert job.kind == "tts" and job.payload == {"text": "I added a login screen.", "ephemeral": True}
+    wav = sandbox / "LAW" / "cache" / "tmp" / "voice" / "reply.wav"  # a spoken reply is not kept
     wav.parent.mkdir(parents=True, exist_ok=True)
     wav.write_bytes(tiny_wav())
     await store.finish(job, Status.DONE, result={"audio": str(wav)})
