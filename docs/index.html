@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="bd32bd63c0e9112866d7c5681770a6ad122d428a9a35fc5b29c730186a542cad">
+  <meta name="law-docs-source" content="e0c3b8814ee3700171aee2995c17d52e369e22c1817bafdec6406c954c677c95">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -369,7 +369,7 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1090</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">1091</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-12-11 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">38</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
@@ -1816,9 +1816,10 @@ matching key. Stored in <code>~/LAW/state/.env</code></td>
 (<code>law secrets</code>; the email must be an account in the Mac’s
 Mail app). Opening the board on an address without a key, or with a
 trial key ending within 3 days, makes LAW fill tldraw’s form, wait up to
-5.5 h for the email, save the key and message you on Telegram. Console →
-Draw → tldraw licence shows each request and has Ask tldraw for a key
-for this address</td>
+5.5 h for the email, save the key and message you on Telegram. At most
+one request a day in all, so nothing can loop. Console → Draw → tldraw
+licence shows each request and has Ask tldraw for a key for this
+address</td>
 </tr>
 <tr>
 <td>Use a VS Code port forward or dev tunnel</td>

@@ -38,7 +38,7 @@ def paths(sandbox: Path) -> LawPaths:
 
 
 def test_when_law_may_ask_tldraw(paths: LawPaths) -> None:
-    now = time.time()
+    now, day, other = time.time(), 86400, "other.example.com"
     assert keyfetch.refusal(paths, TUNNEL, "missing", now) is None
     assert keyfetch.refusal(paths, "localhost", "missing", now) == "this address needs no key"
     assert keyfetch.refusal(paths, "my-mac.local", "missing", now) == "a saved key already covers this address"
@@ -46,13 +46,29 @@ def test_when_law_may_ask_tldraw(paths: LawPaths) -> None:
     keyfetch.record(paths, TUNNEL, status="waiting", requested=now)
     assert "waiting for its email" in str(keyfetch.refusal(paths, TUNNEL, "owner", now))
     keyfetch.record(paths, TUNNEL, status="no-reply", requested=now - 7 * 3600)
+    assert "at most once a day" in str(keyfetch.refusal(paths, TUNNEL, "owner", now))  # the owner's button too
+    assert "at most once a day" in str(keyfetch.refusal(paths, other, "missing", now))  # any address
+    keyfetch.record(paths, TUNNEL, status="failed", requested=now - day - 60)
+    assert keyfetch.refusal(paths, other, "missing", now) is None  # a day later
     assert "less than a week ago" in str(keyfetch.refusal(paths, TUNNEL, "missing", now))
-    assert keyfetch.refusal(paths, TUNNEL, "owner", now) is None  # the owner's own press always asks
-    keyfetch.record(paths, TUNNEL, status="trial-again", requested=now - 30 * 86400)
+    assert keyfetch.refusal(paths, TUNNEL, "owner", now) is None  # the owner may ask again after a day
+    keyfetch.record(paths, TUNNEL, status="trial-again", requested=now - 30 * day)
     assert "trial keys twice" in str(keyfetch.refusal(paths, TUNNEL, "trial-ending", now))
     values = secrets.read(paths.env_file)
     secrets.write(paths.env_file, {k: v for k, v in values.items() if k != keyfetch.EMAIL_KEY})
-    assert "TLDRAW_EMAIL" in str(keyfetch.refusal(paths, "other.example.com", "missing", now))
+    assert "TLDRAW_EMAIL" in str(keyfetch.refusal(paths, other, "missing", now))
+
+
+def test_no_loop_a_day_of_page_loads_sends_one_request(paths: LawPaths) -> None:
+    """Every reload of a board without a key asks; only the first in a day reaches tldraw, whatever happened to it."""
+    start, sent = time.time(), 0
+    for minute in range(0, 24 * 60, 5):
+        now = start + minute * 60
+        for host in (TUNNEL, f"h{minute}.example.com"):
+            if keyfetch.refusal(paths, host, "owner" if minute % 2 else "missing", now) is None:
+                sent += 1
+                keyfetch.record(paths, host, status="failed", requested=now)  # the form failed: still counts
+    assert sent == 1
 
 
 def test_a_trial_key_near_its_end_may_be_replaced(paths: LawPaths) -> None:
@@ -113,7 +129,8 @@ async def test_a_second_trial_is_kept_but_law_stops_asking(paths: LawPaths) -> N
                                  mail=lambda _since: [trial], poll_s=0, wait_s=60)
     assert entry["status"] == "trial-again" and entry["until"] == "2027-01-08"
     assert "will not ask again" in rec.said[-1]
-    assert "trial keys twice" in str(keyfetch.refusal(paths, TUNNEL, "trial-ending"))
+    assert "at most once a day" in str(keyfetch.refusal(paths, TUNNEL, "trial-ending"))
+    assert "trial keys twice" in str(keyfetch.refusal(paths, TUNNEL, "trial-ending", time.time() + 2 * 86400))
 
 
 async def test_no_email_and_a_refused_form_are_reported(paths: LawPaths) -> None:
