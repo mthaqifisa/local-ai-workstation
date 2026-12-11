@@ -171,6 +171,8 @@ def test_licence_hosts_are_read_from_the_key_and_junk_gives_none() -> None:
     assert licence.hosts(fake_key("A.Example.com", "b.example.com")) == ["a.example.com", "b.example.com"]
     assert licence.hosts("tldraw-abc") == [] and licence.hosts("x/bm90IGpzb24=.sig") == []
     assert licence.keys_of(" a, b  a\nc ") == ["a", "b", "c"]
+    trial = "tldraw-2026/" + base64.b64encode(json.dumps(["id", ["*"], 16, "2026-12-25"]).encode()).decode() + ".c2ln"
+    assert licence.covered(f"{fake_key('*.my-mac.local')} {trial}") == ["*.my-mac.local", "* (trial key, until 2026-12-25)"]
 
 def fake_key(*hosts_or_serial: str | int) -> str:
     """A key shaped like tldraw's (prefix/base64 JSON.signature) for the given hosts; not a real key."""

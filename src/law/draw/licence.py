@@ -28,16 +28,31 @@ def keys_of(value: str | None) -> list[str]:
     return seen
 
 
-def hosts(key: str) -> list[str]:
-    """The addresses a key covers; empty when it is not a readable tldraw key."""
+EVALUATION = 1 << 4  # tldraw's EVALUATION_LICENSE flag: a trial key that stops working on its expiry date
+
+
+def _decoded(key: str) -> list[object]:
+    """The key's JSON list ([id, hosts, flags, expiry]); empty when it is not a readable tldraw key."""
     try:
         data = key.split(".", 1)[0].split("/", 1)[1]
         decoded = json.loads(base64.b64decode(data + "=" * (-len(data) % 4)))
     except (IndexError, ValueError, binascii.Error):
         return []
-    if not isinstance(decoded, list) or len(decoded) < 2 or not isinstance(decoded[1], list):
-        return []
-    return [h.strip().lower() for h in decoded[1] if isinstance(h, str) and h.strip()]
+    return decoded if isinstance(decoded, list) and len(decoded) >= 2 and isinstance(decoded[1], list) else []
+
+
+def hosts(key: str) -> list[str]:
+    """The addresses a key covers; empty when it is not a readable tldraw key."""
+    found = _decoded(key)
+    listed = found[1] if found and isinstance(found[1], list) else []
+    return [h.strip().lower() for h in listed if isinstance(h, str) and h.strip()]
+
+
+def describe(key: str) -> list[str]:
+    """The key's addresses for the Console; a trial key says when it stops working."""
+    found = _decoded(key)
+    trial = len(found) >= 4 and isinstance(found[2], int) and found[2] & EVALUATION and isinstance(found[3], str)
+    return [f"{h} (trial key, until {found[3]})" if trial else h for h in hosts(key)]
 
 
 def add(stored: str | None, key: str) -> str:
@@ -51,5 +66,5 @@ def covered(stored: str | None) -> list[str]:
     """Every address the stored keys cover, for the Console."""
     out: list[str] = []
     for key in keys_of(stored):
-        out.extend(h for h in hosts(key) if h not in out)
+        out.extend(h for h in describe(key) if h not in out)
     return out

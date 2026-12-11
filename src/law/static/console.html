@@ -746,7 +746,7 @@ async function loadDraw() {
   const local = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)$/.test(here) || location.protocol === "http:";
   $("#draw-lic-state").textContent = !settings.tldraw_license_key
     ? "No key: fine on this Mac and plain-HTTP LAN links; HTTPS addresses (the iPad mic link, a tunnel) need one."
-    : "Keys saved for: " + hosts.join(", ") + (local || hosts.some(covers) ? "."
+    : "Keys saved for: " + hosts.join(", ") + (local || hosts.some((h) => covers(h.split(" ")[0])) ? "."
       : ". None covers " + here + ", so the board stays blank here: get a hobby key for this address and add it.");
   $("#draw-lic-clear").hidden = !settings.tldraw_license_key;
   openBoard(drawBoard);
