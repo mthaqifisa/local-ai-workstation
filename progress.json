@@ -1,29 +1,18 @@
 {
   "stage": "F-draw-tab",
-  "task": "Draw tab: LAW gets tldraw keys (form + Mail)",
+  "task": "README + HTML docs refresh; push to v6-simplified-mlx",
   "status": "done",
   "files_touched": [
-    "src/law/draw/keyfetch.py",
-    "src/law/draw/licence.py",
-    "src/law/draw/routes.py",
-    "src/law/handlers/draw.py",
-    "src/law/app.py",
-    "src/law/secrets.py",
-    "src/law/static/console.html",
-    "board/src/client/App.tsx",
-    "board/src/client/base.ts",
-    "tests/unit/test_draw_keyfetch.py",
-    "board/test/apply.test.ts",
-    "docs/adr/0037-draw-tab.md",
-    "docs/RUNBOOK.md",
-    "docs/index.html"
+    "README.md",
+    "docs/index.html",
+    "PROGRESS.md",
+    "progress.json"
   ],
   "commands": [
+    "python3 scripts/build_docs.py",
     "pytest",
-    "vitest",
-    "form dry run",
-    "law install --only compose"
+    "git push origin feature/draw-tab:v6-simplified-mlx"
   ],
-  "next_step": "Owner: OK a real tldraw_key run; iPad mic test; push decision",
-  "timestamp": "2026-12-11T11:00"
+  "next_step": "Owner: iPad mic test; real tldraw_key run if wanted; then P7 testing",
+  "timestamp": "2026-12-11T11:17"
 }
