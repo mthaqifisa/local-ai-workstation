@@ -40,6 +40,9 @@ def resolver(rt: Runtime) -> Any:
     def resolve(job: Job) -> Job:
         if job.kind in ("draw_turn", "draw_brief"):
             return draw.resolve(rt, job)
+        if job.kind == "tldraw_key":  # sends a form: never sent twice by a retry
+            job.resource, job.lane, job.mem_gb, job.max_attempts = "", "none", 0.0, 1
+            return job
         if job.kind in NO_MODEL:
             job.resource, job.lane, job.mem_gb = "", "none", 0.0
             return job

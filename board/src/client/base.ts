@@ -59,6 +59,26 @@ export function licenceHosts(key: string): string[] {
   }
 }
 
+/** The day a trial key stops working (tldraw's evaluation flag, 16); null for any other key. */
+export function trialEnd(key: string): string | null {
+  try {
+    const data = key.split('.')[0]?.split('/')[1] ?? ''
+    const decoded: unknown = JSON.parse(atob(data))
+    if (!Array.isArray(decoded) || typeof decoded[2] !== 'number' || typeof decoded[3] !== 'string') return null
+    return (decoded[2] & 16) !== 0 ? decoded[3] : null
+  } catch {
+    return null
+  }
+}
+
+/** A trial key that stops working within `days` (LAW then asks tldraw for a key, law.draw.keyfetch). */
+export function trialEnding(key: string, now: Date, days = 3): boolean {
+  const end = trialEnd(key)
+  if (!end) return false
+  const ms = Date.parse(`${end}T00:00:00`)
+  return !Number.isNaN(ms) && ms - now.getTime() <= days * 86_400_000
+}
+
 /** tldraw's own host rule: exact, with or without www., '*', or a glob such as *.my-mac.local (www. counts). */
 export function hostMatches(hostname: string, pattern: string): boolean {
   const host = hostname.toLowerCase()

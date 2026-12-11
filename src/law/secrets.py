@@ -8,8 +8,10 @@ from pathlib import Path
 
 GENERATED = ("LAW_SERVICE_KEY", "WEBUI_SECRET_KEY", "SEARXNG_SECRET", "PORTAINER_ADMIN_PASSWORD")
 # LAW_REPORT_EMAIL is personal rather than secret, but it must stay out of the public repo too.
-# TLDRAW_LICENSE_KEY: the owner's own tldraw licence for the Draw tab (optional; LAW ships none, ADR-0037).
-USER_PROVIDED = ("LAW_TELEGRAM_TOKEN", "LAW_TELEGRAM_USER_IDS", "HF_TOKEN", "LAW_REPORT_EMAIL", "TLDRAW_LICENSE_KEY")
+# TLDRAW_LICENSE_KEY: the owner's own tldraw licence keys for the Draw tab (optional; LAW ships none, ADR-0037).
+# TLDRAW_NAME, TLDRAW_EMAIL: what LAW puts on tldraw's licence form when it asks for a key (law.draw.keyfetch).
+USER_PROVIDED = ("LAW_TELEGRAM_TOKEN", "LAW_TELEGRAM_USER_IDS", "HF_TOKEN", "LAW_REPORT_EMAIL", "TLDRAW_LICENSE_KEY",
+                 "TLDRAW_NAME", "TLDRAW_EMAIL")
 # Paid cloud keys for the Draw tab's board AI (ADR-0037). Opt-in only: set when the owner picks a cloud provider (Draw
 # tab or `law secrets set`), never taken from the shell environment, so having e.g. ANTHROPIC_API_KEY exported for
 # other tools does not switch anything in LAW to a paid service.

@@ -10,6 +10,7 @@ import functools
 import io
 import json
 import subprocess
+import time
 import uuid
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -21,7 +22,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from law import registry, secrets
-from law.draw import actions, licence, providers, render, storage
+from law.draw import actions, keyfetch, licence, providers, render, storage
 from law.draw.autosave import Coalescer
 from law.paths import LawPaths, display
 from law.queue.jobs import Job
@@ -69,6 +70,11 @@ MAX_VOICE_BYTES = 16 * 1024 * 1024  # 16 kHz mono 16-bit WAV: about 8 minutes
 
 class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+
+
+class KeyRequest(BaseModel):
+    host: str = Field(min_length=1, max_length=253, pattern=r"^[A-Za-z0-9.-]+$")
+    reason: Literal["missing", "trial-ending", "owner"] = "missing"
 
 
 class LicenceKey(BaseModel):
@@ -513,6 +519,24 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
             values.pop(licence.ENV_NAME, None)
         secrets.write(paths.env_file, values)
         return licence_state(values.get(licence.ENV_NAME))
+
+    @router.post("/licence/request")
+    async def request_key(request: Request, body: KeyRequest) -> dict[str, Any]:
+        """The board page found no key for its address, or a trial key near its end; the Console's Ask tldraw again
+        sends reason 'owner'. LAW asks tldraw at most as law.draw.keyfetch.refusal allows."""
+        host = body.host.lower()
+        why = keyfetch.refusal(paths, host, body.reason)
+        if why:
+            return {"asked": False, "why": why, **keyfetch.load(paths).get(host, {})}
+        keyfetch.record(paths, host, status="waiting", requested=time.time(), reason=body.reason, error=None)
+        job = Job(kind="tldraw_key", source="draw", payload={"host": host, "reason": body.reason})
+        job = await request.app.state.store.submit(request.app.state.resolve(job))
+        return {"asked": True, "job": job.id, "status": "waiting"}
+
+    @router.get("/licence/requests")
+    def key_requests() -> dict[str, Any]:
+        """LAW's requests to tldraw, by address, for the Console."""
+        return {"requests": keyfetch.load(paths)}
 
     @router.post("/settings/folder/check")
     def check_folder(body: FolderChoice) -> dict[str, Any]:

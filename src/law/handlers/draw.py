@@ -9,16 +9,19 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 from pathlib import Path
 from typing import Any
 
-from law.draw import agent, providers, render
+from law.draw import agent, keyfetch, providers, render
 from law.draw.storage import Boards
 from law.handlers.base import Runtime
 from law.handlers.core import sampling_body
 from law.llm import TruncatedError
 from law.queue.jobs import Job
 from law.queue.worker import Context, Done, Fatal, Outcome
+
+log = logging.getLogger(__name__)
 
 DRAW_ROLE = "designer"
 
@@ -153,4 +156,32 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             raise Fatal(f"the local AI could not draft a usable brief: {exc}") from exc
         return Done({"brief": text})
 
-    return {"draw_turn": draw_turn, "draw_brief": draw_brief}
+    async def tldraw_key(ctx: Context) -> Outcome:
+        """Get the owner's tldraw licence key for an address: tldraw's form, then its email (law.draw.keyfetch)."""
+        p = ctx.job.payload
+        host, reason = str(p.get("host", "")).lower(), p.get("reason", "missing")
+        if reason not in ("missing", "trial-ending", "owner"):
+            raise Fatal(f"unknown reason {reason!r}")
+
+        async def say(text: str) -> None:
+            await ctx.progress(text)
+            await asyncio.to_thread(_tell_owner, rt, text)
+
+        try:
+            entry = await keyfetch.fetch(rt.paths, host, reason, say)
+        except keyfetch.KeyFetchError as exc:
+            keyfetch.record(rt.paths, host, status="failed", error=str(exc))
+            raise Fatal(str(exc)) from exc
+        return Done(entry)
+
+    return {"draw_turn": draw_turn, "draw_brief": draw_brief, "tldraw_key": tldraw_key}
+
+
+def _tell_owner(rt: Runtime, text: str) -> None:
+    """A message to the owner's Telegram (Tony's chat); a failure is only logged, the job goes on."""
+    from law import deliver
+
+    try:
+        deliver.to_telegram(rt.paths.env_file, [], text)
+    except deliver.DeliveryError as exc:
+        log.warning("could not message the owner: %s", exc)

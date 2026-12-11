@@ -48,11 +48,34 @@ def hosts(key: str) -> list[str]:
     return [h.strip().lower() for h in listed if isinstance(h, str) and h.strip()]
 
 
+def trial_end(key: str) -> str | None:
+    """The date (YYYY-MM-DD) a trial key stops working; None for any other key."""
+    found = _decoded(key)
+    if len(found) >= 4 and isinstance(found[2], int) and found[2] & EVALUATION and isinstance(found[3], str):
+        return found[3]
+    return None
+
+
 def describe(key: str) -> list[str]:
     """The key's addresses for the Console; a trial key says when it stops working."""
-    found = _decoded(key)
-    trial = len(found) >= 4 and isinstance(found[2], int) and found[2] & EVALUATION and isinstance(found[3], str)
-    return [f"{h} (trial key, until {found[3]})" if trial else h for h in hosts(key)]
+    end = trial_end(key)
+    return [f"{h} (trial key, until {end})" if end else h for h in hosts(key)]
+
+
+def matches(hostname: str, pattern: str) -> bool:
+    """tldraw's own host rule: exact, with or without www., '*', or a glob such as *.my-mac.local (www. counts)."""
+    host, pattern = hostname.lower(), pattern.lower()
+    if pattern in ("*", host) or f"www.{pattern}" == host or pattern == f"www.{host}":
+        return True
+    if "*" not in pattern:
+        return False
+    glob = re.compile(re.escape(pattern).replace(r"\*", ".*?") + "$")
+    return bool(glob.search(host) or glob.search(f"www.{host}"))
+
+
+def key_for(hostname: str, keys: list[str]) -> str | None:
+    """Of the keys, the first that covers this address."""
+    return next((k for k in keys if any(matches(hostname, h) for h in hosts(k))), None)
 
 
 def add(stored: str | None, key: str) -> str:
