@@ -1,18 +1,27 @@
 {
   "stage": "F-draw-tab",
-  "task": "README + HTML docs refresh; push to v6-simplified-mlx",
+  "task": "Port forwarding in LAW (devtunnel, Console, Tony, installer)",
   "status": "done",
   "files_touched": [
+    "src/law/tunnel.py",
+    "src/law/tunnel_api.py",
+    "src/law/api.py",
+    "src/law/telegram_bot.py",
+    "src/law/cli.py",
+    "src/law/install/steps.py",
+    "Brewfile",
+    "src/law/static/console.html",
+    "tests/unit/test_tunnel.py",
+    "tests/unit/test_public_console.py",
     "README.md",
-    "docs/index.html",
-    "PROGRESS.md",
-    "progress.json"
+    "docs/RUNBOOK.md",
+    "docs/index.html"
   ],
   "commands": [
-    "python3 scripts/build_docs.py",
     "pytest",
-    "git push origin feature/draw-tab:v6-simplified-mlx"
+    "PUT /tunnel/ports/8100",
+    "/portforward default via Tony"
   ],
-  "next_step": "Owner: iPad mic test; real tldraw_key run if wanted; then P7 testing",
-  "timestamp": "2026-12-11T11:17"
+  "next_step": "Owner: push OK; iPad mic test",
+  "timestamp": "2026-12-11T11:34"
 }

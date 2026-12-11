@@ -157,6 +157,8 @@
   html[data-readonly] :is(#asks, #asks-bell) { display: none !important; }
   /* Draw tab (ADR-0037): never on the read-only public Console, which has no /draw routes either. */
   html[data-readonly] :is(nav button[data-tab="draw"], section#draw) { display: none !important; }
+  #tunnel-card a { color: var(--accent); word-break: break-all; }
+  #tunnel-card td { padding: 6px 8px 6px 0; vertical-align: middle; }
   main:has(#draw.active) { max-width: none; }  /* the canvas gets the whole window width */
   #draw.active { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
   #draw .draw-main { display: flex; flex-direction: column; min-width: 0; }
@@ -334,6 +336,7 @@
   <section id="settings">
     <div class="toolbar"><h2>Settings</h2></div>
     <div class="card" id="settings-body"><div class="empty">Loading…</div></div>
+    <div class="card" id="tunnel-card" style="margin-top:16px"><div class="empty">Loading…</div></div>
   </section>
 </main>
 <div class="asks" id="asks" role="region" aria-label="Waiting for your approval" aria-live="polite"></div>
@@ -1103,7 +1106,80 @@ function showRole() {
 }
 
 // ---- settings ----
+const DURATIONS = [["", "Always"], ["1", "1 hour"], ["2", "2 hours"], ["4", "4 hours"], ["8", "8 hours"],
+  ["24", "1 day"], ["72", "3 days"], ["168", "1 week"]];
+function durationOptions(hours) {
+  const cur = hours == null ? "" : String(hours);
+  const list = DURATIONS.some(([v]) => v === cur) ? DURATIONS : [...DURATIONS, [cur, cur + " hours"]];
+  return list.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`).join("");
+}
+function tunnelRow(p) {
+  const left = p.on && p.until ? ` · closes ${new Date(p.until * 1000).toLocaleString([], {dateStyle: "short", timeStyle: "short"})}` : "";
+  return `<tr data-port="${p.port}">
+    <td><input class="tp-port" type="number" min="1" max="65535" value="${p.port}" style="width:90px" aria-label="Port"></td>
+    <td><select class="tp-on" aria-label="On or off"><option value="1" ${p.on ? "selected" : ""}>On</option><option value="0" ${p.on ? "" : "selected"}>Off</option></select></td>
+    <td><select class="tp-public" aria-label="Access"><option value="0" ${p.public ? "" : "selected"}>Private</option><option value="1" ${p.public ? "selected" : ""}>Public</option></select></td>
+    <td><select class="tp-hours" aria-label="Open for">${durationOptions(p.hours)}</select></td>
+    <td class="sub">${p.on && p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url)}</a>` : (p.on ? "starting…" : "closed")}${left}</td>
+    <td><button class="btn tp-save">Save</button> <button class="btn tp-del">Remove</button></td></tr>`;
+}
+function tunnelChoice(row) {
+  const h = row.querySelector(".tp-hours").value;
+  return {on: row.querySelector(".tp-on").value === "1", public: row.querySelector(".tp-public").value === "1",
+          hours: h ? Number(h) : null};
+}
+async function loadTunnel(result) {
+  const card = $("#tunnel-card");
+  let t = result;
+  try { t = t || await api("/tunnel"); } catch (e) { card.innerHTML = `<h3>Port forwarding</h3><div class="sub">Not available: ${esc(e.message)}</div>`; return; }
+  const sign = !t.installed ? `<div class="sub" style="color:var(--bad)">The devtunnel tool is not installed: run <code>./install.sh</code>.</div>`
+    : !t.signed_in ? `<div class="row" style="margin-top:8px"><span class="sub">Not signed in. Port forwarding uses your GitHub account.</span><span class="spacer"></span><button class="btn primary" id="tn-login">Sign in with GitHub</button></div><div class="sub" id="tn-code"></div>` : "";
+  card.innerHTML = `<h3>Port forwarding</h3>
+    <div class="sub">Reach this Mac from anywhere without VS Code: LAW's own dev tunnel (Microsoft Dev Tunnels, the service VS Code uses). Each port keeps the same link.
+      <b>Private</b> = only your GitHub account can open it. <b>Public</b> = anyone with the link, no sign-in: the LAW Console has no login, so a public 8100 lets anyone control LAW.
+      Telegram: <code>/portforward default</code> sends the Console link.</div>
+    ${sign}
+    ${t.error ? `<div class="sub" style="color:var(--bad);margin-top:8px">${esc(t.error)}</div>` : ""}
+    <table style="margin-top:12px;width:100%"><thead><tr><th>Port</th><th>State</th><th>Access</th><th>Open for</th><th>Link</th><th></th></tr></thead>
+      <tbody>${t.ports.map(tunnelRow).join("") || `<tr><td colspan="6" class="sub">No ports yet.</td></tr>`}</tbody></table>
+    <div class="row" style="margin-top:12px"><input id="tn-new" type="number" min="1" max="65535" placeholder="Port, e.g. 3000" style="width:160px;flex:none" aria-label="New port">
+      <select id="tn-new-public" style="width:auto;flex:none" aria-label="Access"><option value="0">Private</option><option value="1">Public</option></select>
+      <select id="tn-new-hours" style="width:auto;flex:none" aria-label="Open for">${durationOptions(null)}</select>
+      <button class="btn primary" id="tn-add" style="flex:none">Add and open</button></div>
+    <div class="sub" id="tn-warn" style="color:var(--bad);margin-top:6px"></div>`;
+  const warn = () => { const pub = [...card.querySelectorAll(".tp-public"), $("#tn-new-public")].some((x) => x.value === "1");
+    $("#tn-warn").textContent = pub ? "A public port is open to anyone on the internet who has its link." : ""; };
+  card.querySelectorAll("select").forEach((x) => x.addEventListener("change", warn)); warn();
+  const send = async (method, port, body) => {
+    toast("Applying…");
+    try { const r = await api(`/tunnel/ports/${port}`, {method, body: body ? JSON.stringify(body) : undefined});
+          toast(r.error ? "Saved, but: " + r.error : "Done"); loadTunnel(r); }
+    catch (e) { toast("Not saved: " + e.message); }
+  };
+  card.querySelectorAll("tr[data-port]").forEach((row) => {
+    const port = Number(row.dataset.port);
+    row.querySelector(".tp-save").onclick = () => {
+      const body = tunnelChoice(row), next = Number(row.querySelector(".tp-port").value);
+      if (next !== port) body.new_port = next;
+      send("PUT", port, body);
+    };
+    row.querySelector(".tp-del").onclick = () => send("DELETE", port);
+  });
+  $("#tn-add").onclick = () => {
+    const port = Number($("#tn-new").value);
+    if (!port) { toast("Enter a port number"); return; }
+    const h = $("#tn-new-hours").value;
+    send("PUT", port, {on: true, public: $("#tn-new-public").value === "1", hours: h ? Number(h) : null});
+  };
+  const login = $("#tn-login");
+  if (login) login.onclick = async () => {
+    try { const r = await api("/tunnel/login", {method: "POST"});
+          $("#tn-code").innerHTML = `Open <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a> and enter <b class="mono">${esc(r.code)}</b>, then reload this page.`; }
+    catch (e) { toast("Sign-in did not start: " + e.message); }
+  };
+}
 async function loadSettings() {
+  loadTunnel();
   const s = await api("/settings");
   $("#settings-body").innerHTML = `
     <h3>Telegram</h3>

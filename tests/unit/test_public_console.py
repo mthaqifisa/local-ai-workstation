@@ -78,7 +78,8 @@ def test_the_page_can_still_draw_what_it_gets(public):
     ("get", "/client/install.sh"), ("get", "/jobs/a1"), ("get", "/jobs/a1/events"), ("get", "/docs"),
     ("get", "/openapi.json"), ("get", "/redoc"), ("get", "/draw/boards"), ("get", "/draw/settings"),
     ("get", "/draw/config"), ("get", "/draw/boards/x/file"), ("get", "/draw/boards/x/qr.svg"),
-    ("put", "/draw/boards/x/file"), ("put", "/draw/settings/folder"), ("put", "/draw/settings/license")])
+    ("put", "/draw/boards/x/file"), ("put", "/draw/settings/folder"), ("put", "/draw/settings/license"),
+    ("get", "/tunnel"), ("put", "/tunnel/ports/8100"), ("delete", "/tunnel/ports/8100"), ("post", "/tunnel/login")])
 def test_only_the_read_routes_exist(public, method, path):
     client, asked = public
     assert getattr(client, method)(path).status_code in {404, 405}

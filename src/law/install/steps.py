@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -190,6 +191,38 @@ class Secrets:
     def verify(self) -> list[str]:
         cur = secrets.read(self.c.paths.env_file)
         return [f"missing {k}" for k in secrets.GENERATED if not cur.get(k)]
+
+
+class TunnelSignIn:
+    """Port forwarding (law.tunnel) needs devtunnel signed in to the owner's GitHub once. Asked only when someone is
+    at the keyboard and it is not signed in yet; skipping asks again next run. Also possible later from the Console
+    (Settings → Port forwarding → Sign in with GitHub)."""
+
+    name = "tunnel"
+
+    def __init__(self, c: Ctx) -> None:
+        self.c = c
+
+    def _should_ask(self) -> bool:
+        from law import tunnel
+
+        return (self.c.interactive and sys.stdin.isatty() and tunnel.installed()
+                and not tunnel.Tunnel(self.c.paths).signed_in())
+
+    def plan(self) -> list[str]:
+        return ["ask to sign devtunnel in with GitHub (port forwarding)"] if self._should_ask() else []
+
+    def apply(self) -> None:
+        from law import tunnel
+
+        if not self._should_ask():
+            return
+        answer = input("Sign in to GitHub now so LAW can forward ports without VS Code (/portforward)? [Y/n] ")
+        if answer.strip().lower() in ("", "y", "yes"):
+            subprocess.run([tunnel.devtunnel(), "user", "login", "-g"], check=False)
+
+    def verify(self) -> list[str]:
+        return []
 
 
 class Brew:
@@ -1403,7 +1436,7 @@ class OmlxPython:
 
 def default_steps(c: Ctx) -> list[Step]:
     return [
-        Skeleton(c), EnvProfile(c), Secrets(c), Brew(c), OmlxPython(c), OpenCodePin(c), GitHooks(c), LawVenv(c),
-        CalcEnv(c), DocTools(c), ApiTools(c), MediaTools(c), Models(c), MediaModels(c), OpenCodeConfig(c), Services(c),
-        OmlxSettings(c), ComfyUIStep(c), Colima(c), Compose(c), OpenWebUIState(c),
+        Skeleton(c), EnvProfile(c), Secrets(c), Brew(c), TunnelSignIn(c), OmlxPython(c), OpenCodePin(c), GitHooks(c),
+        LawVenv(c), CalcEnv(c), DocTools(c), ApiTools(c), MediaTools(c), Models(c), MediaModels(c), OpenCodeConfig(c),
+        Services(c), OmlxSettings(c), ComfyUIStep(c), Colima(c), Compose(c), OpenWebUIState(c),
     ]
