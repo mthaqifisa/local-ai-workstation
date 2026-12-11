@@ -22,18 +22,21 @@ from law.diagram.spec import Spec, load
 CRITERIA = ("flow", "layout", "labels", "grouping", "finish", "fidelity")
 PASS = 4  # every criterion at least this
 
-RUBRIC = """Score the diagram in the picture (an architecture diagram, or with type: flow a process flow, flowchart or
-swimlane diagram) from 1 (poor) to 5 (board-ready) on each criterion:
+RUBRIC = """Score the diagram in the picture (an architecture diagram; with type: flow a process flow, flowchart or
+swimlane diagram; with type: sequence a sequence diagram) from 1 (poor) to 5 (board-ready) on each criterion:
 - flow: the main path reads at a glance in one direction; arrows clearly show who calls or feeds whom (or which step
-  follows which, and which branch a decision takes)
+  follows which, and which branch a decision takes; in a sequence diagram, the numbered calls read top to bottom
+  and each reply is clearly the answer to its call)
 - layout: nothing overlaps or is cramped; few crossings; aligned; whitespace balanced; no wasted area
 - labels: every component or step has a clear name (and technology, where given); every flow label says what
-  moves or which outcome it is; text is legible
+  moves or which outcome it is; a payload card sits with the message that carries it; text is legible
 - grouping: tiers, zones, boundaries or swimlanes are meaningful and visually clear (a flow without lanes: its
-  shapes say what each step is: start, step, decision, end)
+  shapes say what each step is: start, step, decision, end; a sequence diagram: its alt, opt, loop and par frames
+  hold the right messages and say their condition)
 - finish: consistent, professional style; icons fit what they stand for; it looks like an enterprise
   figure, not a sketch
-- fidelity: every component and flow in the spec is drawn, with nothing invented or dropped
+- fidelity: every component and flow (every message and payload line) in the spec is drawn, with nothing invented
+  or dropped
 Reply with JSON only:
 {"scores": {"flow": n, "layout": n, "labels": n, "grouping": n, "finish": n, "fidelity": n},
  "problems": ["<what a reader would trip on, and the fix>", ...], "summary": "<one sentence>"}"""

@@ -77,10 +77,11 @@ class="input spread">••••••••<i class="ic ic-eye"></i></div></di
 </div><div class="foot"><button class="btn primary block">Log in</button><span class="muted center small">New here?
 <b>Create an account</b></span></div>. At most 6 mockups per answer.
 When the owner asks for an architecture, system, solution, infrastructure, deployment, data-flow or integration
-diagram, or for a process flow, flowchart, decision flow or swimlane diagram, draw it as ONE "architecture" action
-(type: flow for the flows), never with shapes: name the parts or steps and how they connect, and LAW draws it to an
-enterprise standard. Two diagrams asked for together are two actions, the second below the first (give it y).
-To change one already on the board (its text starts with "architecture: " followed by its spec),
+diagram, for a process flow, flowchart, decision flow or swimlane diagram, or for a sequence diagram (who calls
+whom, with the request and response payloads), draw it as ONE "architecture" action (type: flow for the flows,
+type: sequence for a sequence diagram), never with shapes: name the parts or steps and how they connect, and LAW
+draws it to an enterprise standard. Two diagrams asked for together are two actions, the second below the first
+(give it y). To change one already on the board (its text starts with "architecture: " followed by its spec),
 send the whole changed spec with "replace" set to its id. The spec:
 ARCH_GUIDE
 For a rough idea, a mind map or any other sketch, use shapes; use a frame to group shapes, and put its parts "in"

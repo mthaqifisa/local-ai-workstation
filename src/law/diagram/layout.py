@@ -318,8 +318,9 @@ def graph(spec: Spec, flat: bool = False, where: dict[str, tuple[float, float]] 
             "elk.layered.nodePlacement.strategy", "elk.layered.cycleBreaking.strategy")})
     widest = max((text_width(e.label, EDGE_PX) + 14 for e in spec.edges if e.label), default=0)
     gap = round(max(40, widest + 36))  # room for the widest label chip between two columns (labels placed by LAW)
-    if at is not None:
-        root["layoutOptions"]["elk.layered.spacing.nodeNodeBetweenLayers"] = str(gap)
+    if at is not None:  # top to bottom a label between two rows needs only its height
+        rows = gap if right else 2 * EDGE_H + 40
+        root["layoutOptions"]["elk.layered.spacing.nodeNodeBetweenLayers"] = str(rows)
     if flat:
         root["layoutOptions"].update({"elk.layered.wrapping.strategy": "MULTI_EDGE",
                                       "elk.aspectRatio": str(TARGET_ASPECT),

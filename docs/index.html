@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="59e32be0e4aad61a20c0d83680c994710c4c65897ccc8564cb89fca1101e2bef">
+  <meta name="law-docs-source" content="570fdc7cc890bdb464d947f8735c89ab27d69c3e0e48238d564165fbddf1c160">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -372,7 +372,7 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1139</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">1150</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-12-11 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">39</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
@@ -1256,13 +1256,14 @@ Telegram opens that tunnel without VS Code and sends you the link (see
 holds a request without answering: the page retries reads, the recording
 and the read-aloud request. On a narrow screen the AI bar puts the
 question on its own line.</li>
-<li><strong>Architecture diagrams and flows.</strong> Ask for an
-architecture, system or deployment diagram, a process flow, a flowchart
-or a swimlane diagram and the AI draws it to an enterprise standard (see
-<a href="#architecture-diagrams">Architecture diagrams</a>) as one
-picture in empty space. Ask for a change (“add a Redis cache”) and it
-redraws that diagram in place. Ask for “another page” and it draws on a
-new page.</li>
+<li><strong>Architecture diagrams, flows and sequence diagrams.</strong>
+Ask for an architecture, system or deployment diagram, a process flow, a
+flowchart, a swimlane diagram or a sequence diagram (with each call’s
+request and response payload) and the AI draws it to an enterprise
+standard (see <a href="#architecture-diagrams">Architecture
+diagrams</a>) as one picture in empty space. Ask for a change (“add a
+Redis cache”) and it redraws that diagram in place. Ask for “another
+page” and it draws on a new page.</li>
 <li><strong>Claude Code at the board.</strong> In a Claude Code session
 on this Mac, <code>law draw show &lt;board&gt; --json</code> reads a
 board and <code>law draw apply &lt;board&gt; actions.json</code> draws
@@ -1306,7 +1307,13 @@ labelled right-angled flows (solid request, dashed event or message,
 dotted data flow) with a legend. A flow (<code>type: flow</code>) has
 start and end pills, step boxes and decision diamonds whose Yes / No
 branches leave from their tips; give it groups and they become
-swimlanes, one per role or system.</p>
+swimlanes, one per role or system. A sequence diagram
+(<code>type: sequence</code>) puts the participants across the top as
+the same icon tiles, and runs the numbered calls down the page: solid
+arrows for calls, open heads for async messages, dashed arrows for
+replies, each with a card of the payload it carries
+(<code>amount: 25.00</code>, <code>status: APPLIED</code>), plus notes
+and alt / opt / loop / par frames.</p>
 <p>The agent writes only what the system is, never where to put
 things:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">title</span><span class="kw">:</span><span class="at"> Mobile Transaction &amp; CDC Streaming</span></span>
@@ -1328,11 +1335,11 @@ and <code>x.png</code> and lists any problem;
 <code>law diagram judge x.arch.yaml</code> asks an independent vision
 model (the <code>diagram_reviewer</code> role) to score it;
 <code>law diagram eval</code> runs the reference cases in
-<code>evals/diagrams/</code> (five architectures, a swimlane flow and a
-flowchart). In proposals the agents write
+<code>evals/diagrams/</code> (five architectures, a swimlane flow, a
+flowchart and a sequence diagram). In proposals the agents write
 <code>```{.architecture caption=&quot;...&quot;}</code> blocks; in R&amp;D and
 books, <code>diagrams/&lt;name&gt;.arch.yaml</code>. Mermaid stays for
-sequence, state and ER diagrams.</p>
+state and ER diagrams.</p>
 <h2 id="port-forwarding">Port forwarding</h2>
 <p>Reach this Mac from anywhere, without keeping VS Code open. LAW runs
 its own tunnel on Microsoft Dev Tunnels (the service behind VS Code’s

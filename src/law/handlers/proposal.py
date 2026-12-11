@@ -55,12 +55,13 @@ Then these sections, as level-1 headings in this order:
 {sections}
 
 Rules:
-- Architecture views (context, container, deployment, data flow, integration), process flows, flowcharts and
-  swimlane diagrams are LAW diagrams: a fenced block ```{{.architecture caption="<caption>"}} holding the YAML
-  spec `law diagram guide` prints (type: flow for the flows; name the parts or steps and how they connect; LAW
-  lays them out and draws them to an enterprise standard). Check one by saving it as x.arch.yaml and running
+- Architecture views (context, container, deployment, data flow, integration), process flows, flowcharts,
+  swimlane diagrams and sequence diagrams are LAW diagrams: a fenced block ```{{.architecture caption="<caption>"}}
+  holding the YAML spec `law diagram guide` prints (type: flow for the flows; type: sequence for a sequence diagram,
+  with the request and response payload of each call; name the parts or steps and how they connect; LAW lays them
+  out and draws them to an enterprise standard). Check one by saving it as x.arch.yaml and running
   `law diagram render x.arch.yaml` (no problems listed = good).
-- Other diagrams (sequence, state, entity-relationship, screen navigation) are Mermaid in fenced blocks written as
+- Other diagrams (state, entity-relationship, screen navigation) are Mermaid in fenced blocks written as
   ```{{.mermaid caption="<caption>"}}; keep them valid Mermaid.
   LAW draws the images when it builds the PDF; to check a block, save it as x.mmd and run
   `mmdc -p ~/LAW/config/puppeteer.json -i x.mmd -o x.svg` once (no output error = valid). Ids cannot be Mermaid
@@ -89,7 +90,8 @@ SECTION_LISTS: dict[str, list[tuple[str, str]]] = {
         ("Technical design", "a stack table with rationale, the data model, APIs, security, non-functional "
                              "requirements"),
         ("Architecture", "context and container architecture diagrams; the deployment view"),
-        ("User flows and system flows", "process flows (type: flow) and sequence diagrams for the key journeys"),
+        ("User flows and system flows", "process flows (type: flow) and sequence diagrams (type: sequence, with "
+                                        "payloads) for the key journeys"),
         ("Wireframes", "the key screens"),
         ("Delivery plan", "phases, a Gantt chart, team and governance"),
         ("Investment", "the effort and cost estimate with every assumption stated"),
@@ -351,12 +353,13 @@ This section covers: {description}
 Base every fact on {out}/research.md and stay consistent with the sections already in proposal.md. Do not browse
 the web; a fact research.md lacks is written as an assumption or estimate.
 Format rules:
-- Architecture views (context, container, deployment, data flow, integration), process flows, flowcharts and
-  swimlane diagrams are LAW diagrams: a fenced block ```{{.architecture caption="<caption>"}} holding the YAML
-  spec `law diagram guide` prints (type: flow for the flows; name the parts or steps and how they connect; LAW
-  lays them out and draws them to an enterprise standard). Check one by saving it as x.arch.yaml and running
+- Architecture views (context, container, deployment, data flow, integration), process flows, flowcharts,
+  swimlane diagrams and sequence diagrams are LAW diagrams: a fenced block ```{{.architecture caption="<caption>"}}
+  holding the YAML spec `law diagram guide` prints (type: flow for the flows; type: sequence for a sequence diagram,
+  with the request and response payload of each call; name the parts or steps and how they connect; LAW lays them
+  out and draws them to an enterprise standard). Check one by saving it as x.arch.yaml and running
   `law diagram render x.arch.yaml` (no problems listed = good).
-- Other diagrams (sequence, state, entity-relationship, screen navigation) are Mermaid in fenced blocks written as
+- Other diagrams (state, entity-relationship, screen navigation) are Mermaid in fenced blocks written as
   ```{{.mermaid caption="<caption>"}}; keep them valid Mermaid.
   LAW draws the images when it builds the PDF; to check a block, save it as x.mmd and run
   `mmdc -p ~/LAW/config/puppeteer.json -i x.mmd -o x.svg` once (no output error = valid). Ids cannot be Mermaid
