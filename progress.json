@@ -1,21 +1,23 @@
 {
-  "stage": "book",
-  "task": "Book tickets broken into section tickets per milestone before it starts (law.breakdown)",
+  "stage": "docs",
+  "task": "Website and README: Draw tab, current model roster, site link; push and release",
   "status": "done",
   "files_touched": [
-    "src/law/breakdown.py",
-    "src/law/handlers/tasks.py",
-    "tests/unit/test_breakdown.py",
-    "tests/unit/test_tickets.py",
+    "README.md",
+    "docs/landing.md",
+    "docs/ARCHITECTURE.md",
+    "docs/index.html",
+    "docs/images/request-flow.png",
+    "docs/images/screenshots/console-draw.png",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "ruff check src tests",
-    "mypy --strict src",
-    "pytest tests/unit (1177 passed)",
-    "launchctl kickstart worker"
+    "law draw new/apply (demo board)",
+    "mmdc (request flow)",
+    "python3 scripts/build_docs.py",
+    "pytest tests/unit (1177 passed)"
   ],
-  "next_step": "/go digital-bank via Tony; watch M1's breakdown and first tickets",
-  "timestamp": "2026-12-12T09:10:20+08:00"
+  "next_step": "push to v6-simplified-mlx (GitHub Pages), main README link, GitHub release v6.0.0; then back to the Digital Bank book",
+  "timestamp": "2026-12-12T17:10:16+08:00"
 }

@@ -72,7 +72,7 @@ brief, always locally.
    - within a priority, prefer the model already loaded, then the model with the most waiting work (fewest swaps);
    - one heavy job at a time; light jobs (speech, embeddings) run alongside while memory allows.
 4. Before a heavy job the worker unloads other large models through oMLX, so a 40 GB image model never collides with a 34 GB LLM.
-5. `ask` jobs (Tony's chat) are drafted on the fast model (Qwen3.6-35B-A3B). A short answer, or one that hands the work to an agent, goes straight back; a long one is judged (Gemma 4, a different family) and revised only if the score is below 4/5 (ADR-0017).
+5. `ask` jobs (Tony's chat) are drafted on the fast model (Qwen4-35B-A3B, the one Qwen model for every Qwen role). A short answer, or one that hands the work to an agent, goes straight back; a long one is judged (Gemma 4, a different family) and revised only if the score is below 4/5 (ADR-0017).
 6. Progress events stream back to the client; results land in `~/LAW/outputs/`.
 
 Crash safety: running jobs hold a lease. If the worker dies, its jobs return to the queue with their original age; retries back off, and jobs that keep failing go to a dead-letter set.
