@@ -1,5 +1,7 @@
 # LAW v6: Local AI Workstation
 
+**Website and full documentation: <https://mthaqifisa.github.io/local-ai-workstation/>**
+
 A private, free, open-source AI server for an Apple Silicon Mac (built and tested on an M5 Pro, 64 GB).
 It runs strong open models locally for chat, judgement, coding, documents, image generation and editing,
 speech and music, and serves them to every device on your network.
@@ -28,7 +30,7 @@ holding the mic button (see [Draw tab](#draw-tab)). When the idea is ready, **St
 a project brief you approve.
 
 Every request goes through one durable job queue with a scheduler that knows how much memory each model needs.
-Big models are swapped in and out as needed, so you can use 30–45 GB models one at a time on 64 GB.
+Big models are swapped in and out as needed, so you can use 25–46 GB models one at a time on 64 GB.
 
 ## Architecture
 
@@ -88,7 +90,7 @@ sequenceDiagram
   participant API as law API
   participant Q as Valkey queue
   participant W as Worker (scheduler)
-  participant Q38 as Qwen3.8-27B (writer)
+  participant Q4 as Qwen4-35B-A3B (writer)
   participant G4 as Gemma 4 31B (judge)
 
   You->>Tony: "Monthly payment on 400k at 4.2% over 30 years?"
@@ -96,13 +98,13 @@ sequenceDiagram
   API->>Q: store job (priority: interactive)
   W->>Q: claim next job (priority → resident model → most waiting work)
   W->>W: unload other large models if memory is needed
-  W->>Q38: draft (bounded reasoning, run_python for every number)
-  Q38-->>Tony: 💭 live thinking in the status message
+  W->>Q4: draft (bounded reasoning, run_python for every number)
+  Q4-->>Tony: 💭 live thinking in the status message
   W->>G4: independent review — recompute figures, score 1-5
   alt score ≥ 4
     W-->>API: draft is the answer
   else score < 4
-    W->>Q38: revise with the reviewer's issues
+    W->>Q4: revise with the reviewer's issues
   end
   API-->>Tony: result → formatted reply (tables, bold, code)
 ```
@@ -136,7 +138,7 @@ LAW creates it directly under `~/SourceCode/`.
 
 | Layer | Component | Version | Licence | Why |
 |---|---|---|---|---|
-| LLM runtime | [oMLX](https://github.com/jundot/omlx) | 0.8.4 (pinned) | Apache-2.0 | MLX on Metal; OpenAI **and** Anthropic APIs; batching; SSD KV cache; load/unload API |
+| LLM runtime | [oMLX](https://github.com/jundot/omlx) | 0.8.5 (pinned) | Apache-2.0 | MLX on Metal; OpenAI **and** Anthropic APIs; batching; SSD KV cache; load/unload API |
 | LAN front door | Caddy | 2.11 | Apache-2.0 | Exposes the LLM API on the LAN without a key (oMLX requires one off-loopback) |
 | Queue | Valkey | 9.1 | BSD-3 | Durable jobs, leases, events; Redis-compatible |
 | API / CLI / worker | LAW (`src/law`) | 6.0 | — | FastAPI, Typer, pydantic; model-aware scheduler; quality loop |
@@ -152,17 +154,16 @@ LAW creates it directly under `~/SourceCode/`.
 
 ## Models (64 GB: one large model at a time, swapped by the scheduler)
 
-| Role | Model | Loaded size |
+| Role | Model | Memory |
 |---|---|---|
-| Reasoning, writing, vision, coding agent (default) | Qwen3.8-27B, 8-bit, with DFlash 2 speculative decoding (2.6–2.8× faster on code) | 28 GB + 4 GB draft |
-| Fast coder for short tasks (32k context) | Qwen3-Coder-Next 80B MoE, 4-bit | 41 GB |
-| Fast / operator | Qwen3.6-35B-A3B, 8-bit | 36 GB |
-| Independent judge, reviewer and QA | Gemma 4 31B, 8-bit (different family → no self-grading) | 34 GB |
-| Document editor and fact-checker (`/rnd`) | Inkling 2 Mini (caught 7 of 7 planted errors where Gemma caught none) | 20 GB |
-| Embeddings / rerank | Qwen3-Embedding-4B · Qwen3-Reranker-0.6B | 3 GB |
-| Images | Qwen-Image 2.1 (8-bit) | ~40 GB |
-| Video | Wan 2.2 A14B T2V / I2V (8-bit) | ~46 GB |
-| Speech / music | Kokoro · Whisper large-v3-turbo · Chatterbox fp16 · ACE-Step 1.5 | small – 20 GB |
+| Every Qwen role: reasoning, writing, research, architecture, design, coding agent, Tony's chat, router, operator, summaries | Qwen4-35B-A3B, 6-bit (`oQ6e`), multi-token prediction, vision, 96k context. One resident model instead of three: 2–7× faster writing and research than the Qwen3.8 it replaced, 22 of 23 eval cases (ADR-0035) | ~31 GB resident, 40 GB budget |
+| Independent judge, reviewer and QA | Gemma 4 31B, 8-bit (different family → no self-grading; kept after two reviewer bake-offs, ADR-0033 and ADR-0036) | 41 GB |
+| Document editor and fact-checker (`/rnd`) | Inkling 2 Mini (caught 7 of 7 planted errors where Gemma caught none, ADR-0030) | 26 GB |
+| Embeddings / rerank | Qwen3-Embedding-4B · Qwen3-Reranker-0.6B | 4 GB |
+| Images | Qwen-Image 2.1 (8-bit) generate and edit · SeedVR2 7B upscaling | 40 GB · 24 GB |
+| Video | Wan 2.2 A14B T2V / I2V (8-bit), with a 4-step Lightning mode | 46 GB |
+| Speech | Kokoro 82M (voices) · Whisper large-v3-turbo (transcription) · Chatterbox fp16 (voice cloning) | 2–4 GB each |
+| Music | ACE-Step 1.5 with its 4B lyrics planner | 24 GB |
 
 Exact repos and pinned revisions: `settings/registry.yaml`. Decisions and trade-offs: `docs/adr/0002-model-roster.md`.
 
@@ -336,6 +337,8 @@ A whiteboard you and an AI work on together (ADR-0037). Open the Console's **Dra
 **Open on the iPad** gives a QR code; both screens show the same board live. Boards save themselves as standard
 `.tldr` files (in `~/LAW/boards`, or Downloads, iCloud Drive or any folder you choose), which also open in tldraw.com.
 
+![The Draw tab: three phone screens of an app flow drawn by the board AI, with the AI bar and the list of boards](docs/images/screenshots/console-draw.png)
+
 - **The board AI** reads the board (its shapes and a picture of it) and answers with drawing actions (add, move,
   label, connect, delete), which LAW checks before they reach the board. Each AI turn can be undone in one step.
 - **Mockups.** Ask for a screen ("draw the login and home screens") and the AI places a clean, rendered wireframe
@@ -475,7 +478,7 @@ OpenCode in a sandbox with internet blocked: it wrote and tested code using only
    opencode
    ```
 
-   It uses this Mac's coding model (Qwen3.8-27B) and edits the files **on the other machine**.
+   It uses this Mac's coding model (Qwen4-35B-A3B) and edits the files **on the other machine**.
 
 5. Check, if anything seems off:
 

@@ -43,9 +43,9 @@ Each figure below was measured on the Mac LAW runs on, and each links to the rec
 
 ```{=html}
 <div class="facts">
-  <div class="fact"><span class="num">2.6–2.8×</span><span class="label">faster code generation from speculative
-    decoding on the main model, with identical tool calls</span><span class="src">measured 2026-11-23 ·
-    <a href="adr/0025-speculative-decoding-dflash.md">ADR-0025</a></span></div>
+  <div class="fact"><span class="num">2–7×</span><span class="label">faster writing and research after one Qwen4
+    model took every Qwen role, with 22 of 23 evaluation cases passed and blind reviews won</span><span class="src">measured
+    2026-12-05 · <a href="adr/0035-qwen4-6bit-for-every-qwen-role.md">ADR-0035</a></span></div>
   <div class="fact"><span class="num">10 / 10</span><span class="label">golden evaluation cases passed through the
     real product, scored by an independent judge</span><span class="src">2026-11-23 · <code>law eval</code></span></div>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
@@ -77,6 +77,10 @@ Each figure below was measured on the Mac LAW runs on, and each links to the rec
   <article class="card"><h3>Proposals, reports and books</h3><p><code>/proposal</code> researches and writes a
     consultant-grade proposal as a PDF. <code>/rnd</code> writes reports, research papers and books chapter by
     chapter: every fact quoted from a saved source, code samples that compile, and an independent editor.</p></article>
+  <article class="card"><h3>Draw with an AI</h3><p>The Console's Draw tab is a shared whiteboard for the Mac and
+    the iPad. Sketch with the Pencil or the mouse, and ask the board AI, by typing or by voice, for app screens,
+    flows, architecture and sequence diagrams on the same board. <strong>Start a project…</strong> turns the board
+    into a brief you approve.</p></article>
   <article class="card"><h3>An agent that uses your Mac</h3><p>The operator opens apps, plays music, changes the
     volume and settings, runs Shortcuts and takes screenshots to check its own work: "play calm jazz on Spotify at
     25% volume" just happens.</p></article>
@@ -107,9 +111,9 @@ Each figure below was measured on the Mac LAW runs on, and each links to the rec
 </ol>
 ```
 
-A single Mac holds one large model at a time, so the scheduler swaps 30–45 GB models in and out as jobs need them:
-a reasoning model with speculative decoding for planning, writing and code, a fast coder, a fast assistant and
-operator, an independent judge, a document editor, and media models for images, video, speech and music. The full picture, with every
+A single Mac holds one large model at a time, so the scheduler swaps 25–46 GB models in and out as jobs need them:
+one Qwen4 model for planning, writing, code, chat and operating the Mac, an independent judge of another family, a
+document editor, and media models for images, video, speech and music. The full picture, with every
 component and port, is in [Architecture](#architecture).
 
 # Screenshots {#screenshots}
@@ -127,6 +131,10 @@ your network). Every tab, as it looks on a working day:</p>
   <figure class="wide"><img src="docs/images/screenshots/console-projects.png" alt="Projects: a project board with To do, In progress, Waiting for approval, Completed and Failed columns">
     <figcaption><strong>Projects.</strong> Every project, software or document, as a board of tickets, with estimates
     that recalibrate to the real pace and a live countdown on the running ticket.</figcaption></figure>
+  <figure class="wide"><img src="docs/images/screenshots/console-draw.png" alt="Draw: a whiteboard with three phone screens of an app flow drawn by the board AI, the AI bar and the list of boards">
+    <figcaption><strong>Draw.</strong> A whiteboard you and the board AI share, live on the Mac and the iPad. Ask
+    for screens, flows or diagrams by typing or holding the mic; each AI turn can be undone, and
+    <strong>Start a project…</strong> turns the board into a project brief.</figcaption></figure>
   <figure><img src="docs/images/screenshots/console-services.png" alt="Services: every LAW service with its live response time">
     <figcaption><strong>Services.</strong> Chat, the image studio, web search, the LLM endpoint, the job API and
     Docker, each with its live response time.</figcaption></figure>
