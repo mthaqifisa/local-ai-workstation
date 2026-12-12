@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-from law import book_kit, book_pdf, bugs, deliver, lead, leftovers, specs, web
+from law import book_kit, book_pdf, breakdown, bugs, deliver, lead, leftovers, specs, web
 from law.board import ID_END
 from law.handlers.base import Runtime, Stalled, Steered, run_cmd
 from law.handlers.core import PASS_SCORE, answer, parse_verdict
@@ -1981,6 +1981,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         folder, version = _workdir(p), int(p.get("version", 1))
         code_dir = Path(p["code_dir"]) if p.get("code_dir") else None
         await _kit_up_to_date(ctx, folder)
+        if (folder / book_kit.KIT_MARK).is_file():
+            await _break_down(ctx, p, folder, version)
         start = next_ticket(folder, version)
         problem, idle, text = "", 0, ""
         began = time.monotonic()
@@ -2060,6 +2062,38 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 return Done({"answer": text, "dir": str(folder)})
         # Open tickets left: ask the worker for one more build stage if the pipeline has none left (ADR-0021).
         return Done({"answer": text, "dir": str(folder), "_again": next_ticket(folder, version) is not None})
+
+    async def _break_down(ctx: Context, p: dict[str, Any], folder: Path, version: int) -> None:
+        """A book's next milestone: each open ticket broken into section tickets before its first session (see
+        law.breakdown). A failed or empty answer keeps the ticket as it is."""
+        from law.handlers.project import kit_conventions, named_files  # project imports this module
+
+        current = next_ticket(folder, version)
+        if current is None:
+            return
+        plan_file = folder / FOLDER / "PLAN.md"
+        section = build_section(folder, version) or ""
+        milestone = current[0] or breakdown.milestone_of(section, (TICKET_ID.match(current[1]) or [""])[0])
+        todo = breakdown.due(section, milestone, breakdown.asked(folder))
+        if not todo:
+            return
+        request = str(p.get("prompt") or "")
+        request += named_files(request)
+        await ctx.progress(f"🧩 breaking {len(todo)} ticket(s) of {milestone or 'this milestone'} into section "
+                           "tickets")
+        for tid, line in todo:
+            prompt = breakdown.PROMPT.format(milestone=milestone, ticket=line, tid=tid,
+                                             others=breakdown.siblings(section, milestone, tid),
+                                             conventions=kit_conventions(folder), request=request)
+            try:
+                reply = await answer(rt, "translator", [{"role": "user", "content": prompt}], ctx)
+            except (Fatal, httpx.HTTPError, TimeoutError) as exc:
+                await ctx.progress(f"🔸 {tid} kept whole: the breakdown failed ({str(exc)[:120]})")
+                continue
+            lines = breakdown.parts(reply, tid)
+            if lines and breakdown.insert(plan_file, tid, lines):
+                await ctx.progress(f"🧩 {tid}: {len(lines)} section tickets")
+            breakdown.record(folder, tid)
 
     async def _send_chapters(ctx: Context, p: dict[str, Any], folder: Path, version: int) -> None:
         """A book's finished chapters go to the owner as they are done (owner 2026-12-12: "1 chapter done, send a

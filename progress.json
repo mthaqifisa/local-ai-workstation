@@ -1,27 +1,21 @@
 {
   "stage": "book",
-  "task": "Book delivery: each finished chapter to the owner, the finished book by Telegram and email, clickable contents checked after every ticket",
+  "task": "Book tickets broken into section tickets per milestone before it starts (law.breakdown)",
   "status": "done",
   "files_touched": [
-    "src/law/book_pdf.py",
+    "src/law/breakdown.py",
     "src/law/handlers/tasks.py",
-    "src/law/handlers/project.py",
-    "templates/rnd/.law/STYLE.md",
-    "tests/unit/test_book_pdf.py",
+    "tests/unit/test_breakdown.py",
     "tests/unit/test_tickets.py",
-    "tests/unit/test_projects.py",
-    "pyproject.toml",
-    "uv.lock",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
     "ruff check src tests",
     "mypy --strict src",
-    "pytest tests/unit (1173 passed)",
-    "uv sync law-venv",
-    "launchctl kickstart worker api telegram"
+    "pytest tests/unit (1177 passed)",
+    "launchctl kickstart worker"
   ],
-  "next_step": "Start the Digital Bank book through Tony (/rnd new, brief ~/RnD/digital-bank-brief/BRIEF.md), review the plan's [sends] tags, then /go and monitor",
-  "timestamp": "2026-12-12T09:01:23+08:00"
+  "next_step": "/go digital-bank via Tony; watch M1's breakdown and first tickets",
+  "timestamp": "2026-12-12T09:10:20+08:00"
 }

@@ -1208,6 +1208,10 @@ async def test_a_books_finished_chapter_is_sent_and_its_contents_must_link(
             return json.dumps({"type": "text", "part": {"type": "text", "text": "done"}})
         return "BUILD SUCCESS" if cmd[0] == "bash" else ""
 
+    async def keep(*args: Any, **kw: Any) -> str:
+        return "KEEP"
+
+    monkeypatch.setattr(tasks, "answer", keep)
     monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
     monkeypatch.setattr(tasks.deliver, "to_telegram",
                         lambda env, files, message="": sent.append((files, message)) or 1)
@@ -1215,3 +1219,45 @@ async def test_a_books_finished_chapter_is_sent_and_its_contents_must_link(
     assert "contents must link every chapter" in prompts[1] and "chapters/02-beta.md" in prompts[1]
     assert len(sent) == 1 and sent[0][0][0].name == "01-alpha.pdf" and "1 Alpha is written" in sent[0][1]
     assert (project / ".law" / "sent-chapters.txt").read_text() == "chapters/01-alpha.md\n"
+
+
+async def test_a_books_milestone_is_broken_into_section_tickets_first(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from law import book_kit
+    from law.handlers import project as _registers_project_specs  # noqa: F401
+    from law.handlers import tasks
+
+    project = tmp_path / "book"
+    (project / "tools").mkdir(parents=True)
+    (project / book_kit.KIT_MARK).write_text("")
+    plan = project / ".law" / "PLAN.md"
+    plan.parent.mkdir()
+    plan.write_text("# Plan\n\n## Build version 1\n### M1 Data\n- [ ] B-1 cover\n- [ ] B-2 ch 8 data "
+                    "[sends chapters/08-data.md]\n### M2 Later\n- [ ] B-3 ch 9\n")
+    (project / ".law" / "check.sh").write_text("exit 0\n")
+    asked: list[str] = []
+    sessions: list[str] = []
+
+    async def fake_answer(rt: Any, role: str, messages: list[dict[str, Any]], ctx: Any = None, **kw: Any) -> str:
+        asked.append(messages[0]["content"])
+        return "KEEP" if "ticket, in milestone" in asked[-1] and "B-1 cover" in asked[-1].split("other")[0] else (
+            "- [ ] B-2.1 research ch 8\n- [ ] B-2.2 8.1 protection [sends chapters/08-data.md]\n")
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        if cmd[0] == "opencode":
+            ticket = cmd[-1].rsplit("This session: ticket ", 1)[1].split(" ", 1)[0]
+            sessions.append(ticket)
+            _tick(plan, ticket)
+            return json.dumps({"type": "text", "part": {"type": "text", "text": "done"}})
+        return "BUILD SUCCESS" if cmd[0] == "bash" else ""
+
+    monkeypatch.setattr(tasks, "answer", fake_answer)
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    await tasks.make_handlers(_rt(tmp_path))["task_work"](_ctx(_payload(project)))
+    assert len(asked) == 2 and "B-3" not in asked[0].split("THE BRIEF")[0]  # only this milestone's tickets
+    assert "- B-2 ch 8 data" in asked[0] and "- B-1 cover" in asked[1]  # each sees the other tickets
+    assert sessions == ["B-1", "B-2.1", "B-2.2"]
+    text = plan.read_text()
+    assert "- [x] B-2 ch 8 data [sends chapters/08-data.md]\n  - [x] B-2.1 research ch 8\n  - [x] B-2.2 8.1 " \
+        "protection\n" in text and "- [ ] B-3 ch 9" in text
+    assert (project / ".law" / "broken-down.txt").read_text() == "B-1\nB-2\n"
