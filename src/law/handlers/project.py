@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from law import book_kit, bugs, specs
+from law import book_kit, book_pdf, bugs, deliver, specs
 from law.handlers.base import Runtime, run_cmd
 from law.handlers.core import answer
 from law.handlers.proposal import proposal_stages
@@ -219,6 +219,39 @@ def written_document(project: Project) -> Path | None:
     return pdf if pdf.is_file() else None
 
 
+BOOK_MAIL_BYTES = 20 * 1024 * 1024  # a message most mail servers accept (Gmail's limit is 25 MB with encoding)
+BOOK_CHAT_BYTES = deliver.MAX_FILE_BYTES - 2 * 1024 * 1024
+
+
+def send_book(env_file: Path, work: Path, name: str, book: Path) -> tuple[list[Path], str]:
+    """A finished book to the owner (owner 2026-12-12: "once all done, send it to me via email and tony"). By email:
+    the PDF, in volumes cut at chapters when it is over BOOK_MAIL_BYTES, one email each, and the HTML when it fits.
+    In the chat: the PDF files to attach, the whole book when it fits Telegram's limit, otherwise its volumes.
+    Returns (the files for the chat, what happened to the email)."""
+    folder = book.parent
+    try:
+        chat = book_pdf.volumes(folder, BOOK_CHAT_BYTES, folder / "build" / "send" / "chat")
+    except (book_pdf.BookPdfError, OSError):
+        chat = [book]  # Tony attaches it as it is, or says it could not
+    try:
+        mail = book_pdf.volumes(folder, BOOK_MAIL_BYTES, folder / "build" / "send" / "mail")
+        html = folder / "book.html"
+        for n, part in enumerate(mail, start=1):
+            vol = f" (volume {n} of {len(mail)})" if len(mail) > 1 else ""
+            deliver.by_email(env_file, work, [part], f"{name}{vol}",
+                             f"{name}{vol}: the finished book, after its final review.")
+        if html.is_file() and html.stat().st_size <= BOOK_MAIL_BYTES:
+            deliver.by_email(env_file, work, [html], f"{name} (HTML edition)",
+                             f"{name}: the same book as one HTML file; open it in any browser.")
+            sent_html = " and the HTML edition"
+        else:
+            sent_html = f" (the HTML edition is too big to email: `{display(html)}`)" if html.is_file() else ""
+        what = f"in {len(mail)} volumes" if len(mail) > 1 else "the PDF"
+        return chat, f"emailed to you ({what}{sent_html})"
+    except (deliver.DeliveryError, book_pdf.BookPdfError, OSError) as exc:
+        return chat, f"⚠️ not emailed: {str(exc)[:200]}"
+
+
 DOC_PLAN = """Plan this document (a book, report or research paper) for the owner to approve in a chat message.
 Plain Markdown, at most about 450 words, no preamble, with exactly these parts:
 **What I'll write**: the document, its readers and its formats in two or three sentences.
@@ -228,7 +261,9 @@ shows something no other diagram does (the ch.1 trial drew the same licensing pa
 home section that the others refer back to.
 **Milestones**: 3 to 8 parts in writing order, each ending with a PDF and HTML build that passes .law/check.sh.
 Each chapter starts with a research ticket (primary sources read, every fact recorded with its source in
-.law/RESEARCH.md); its writing tickets follow. LAW's book kit is already installed: plan no tooling or template work.
+.law/RESEARCH.md); its writing tickets follow, and the one that completes it ends with
+`[sends chapters/<file>.md]` (LAW then sends the owner that chapter). LAW's book kit is already installed: plan no
+tooling or template work.
 **Code** (only when the request has working code): its services, one per folder in the document's code repo,
 each built by "[role coder]" tickets before the chapters that quote it.
 **Readers**: 3 to 5 kinds of reader the document must serve, from the request (who they are and what each needs
@@ -819,13 +854,23 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             summary = f"{' (' + review.get('summary', '') + ')' if review.get('summary') else ''}"
             book = written_document(project)
             if book is not None:  # a book or report: the owner reads the document itself (2026-12-11: never sent)
+                chat, mailed = await asyncio.to_thread(send_book, rt.paths.env_file, rt.paths.tmp, project.name, book)
+                parts = f" in {len(chat)} volumes" if len(chat) > 1 else ""
                 text = (f"{head} **{project.name} v{project.version}** is written. Independent review: {score}"
-                        f"{summary}.\n\n{status}The document is attached here (`{display(book)}`; the HTML "
-                        f"version is beside it); progress is in `.law/PROGRESS.md`.{waiting}\n\n"
-                        "Is it good, or what should change?")
+                        f"{summary}.\n\n{status}The document is attached here{parts} and {mailed} "
+                        f"(`{display(book)}`; the HTML version is beside it); progress is in "
+                        f"`.law/PROGRESS.md`.{waiting}\n\nIs it good, or what should change?")
                 actions = ["allgood", "changes"]
+                project.log("book sent", f"v{project.version}: chat{parts or ''}, {mailed}")
                 store.save(project)
-                return Done({"answer": text, "gate": {"project": project.id, "actions": actions}, "pdf": str(book)})
+                if len(chat) > 1:  # Tony attaches one file with the answer: the volumes go first, in order
+                    try:
+                        await asyncio.to_thread(deliver.to_telegram, rt.paths.env_file, chat,
+                                                f"📚 {project.name}: the finished book in {len(chat)} volumes")
+                    except deliver.DeliveryError as exc:
+                        text += f"\n\n⚠️ The volumes could not be sent here: {str(exc)[:200]}"
+                    return Done({"answer": text, "gate": {"project": project.id, "actions": actions}})
+                return Done({"answer": text, "gate": {"project": project.id, "actions": actions}, "pdf": str(chat[0])})
             text = (f"{head} **{project.name} v{project.version}** is built. Independent review: {score}"
                     f"{summary}.\n\n{status}"
                     f"To try it, {handover if carry.get('pdf') else 'see README.md in `' + project.dir + '`'}; "
