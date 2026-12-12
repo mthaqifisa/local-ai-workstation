@@ -1172,3 +1172,46 @@ def test_the_coders_standing_prompt_carries_the_work_cycle_through_compaction() 
     assert "test everything, fix all, test everything again" in prompt
     assert "check.sh > $TMPDIR/check.log" in prompt
     assert "run the checks after each step" not in prompt
+
+
+async def test_a_books_finished_chapter_is_sent_and_its_contents_must_link(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_book_pdf import _book
+
+    from law import book_kit
+    from law.handlers import project as _registers_project_specs  # noqa: F401
+    from law.handlers import tasks
+
+    project = tmp_path / "book"
+    _book(project, link=("alpha",))  # the contents miss chapter 2 at first
+    (project / "tools").mkdir()
+    (project / book_kit.KIT_MARK).write_text("")
+    plan = project / ".law" / "PLAN.md"
+    plan.parent.mkdir()
+    plan.write_text("# Plan\n\n## Build version 1\n### M1 Part one\n"
+                    "- [ ] B-1 1 recipe (acceptance: done) [sends chapters/01-alpha.md]\n- [ ] B-2 2 prose\n")
+    (project / ".law" / "check.sh").write_text("exit 0\n")
+    prompts: list[str] = []
+    sent: list[tuple[list[Path], str]] = []
+
+    async def fake_run_cmd(ctx: Any, cmd: list[str], **kw: Any) -> str:
+        if cmd[0] == "opencode":
+            prompts.append(cmd[-1])
+            if len(prompts) == 1:
+                _tick(plan, "B-1")
+            else:  # the session that fixes the contents
+                (project / "chapters").rename(project / "chapters.old")
+                (project / "book.pdf").unlink()
+                (project / "book.html").unlink()
+                _book(project)
+                _tick(plan, "B-2")
+            return json.dumps({"type": "text", "part": {"type": "text", "text": "done"}})
+        return "BUILD SUCCESS" if cmd[0] == "bash" else ""
+
+    monkeypatch.setattr(tasks, "run_cmd", fake_run_cmd)
+    monkeypatch.setattr(tasks.deliver, "to_telegram",
+                        lambda env, files, message="": sent.append((files, message)) or 1)
+    await tasks.make_handlers(_rt(tmp_path))["task_work"](_ctx(_payload(project)))
+    assert "contents must link every chapter" in prompts[1] and "chapters/02-beta.md" in prompts[1]
+    assert len(sent) == 1 and sent[0][0][0].name == "01-alpha.pdf" and "1 Alpha is written" in sent[0][1]
+    assert (project / ".law" / "sent-chapters.txt").read_text() == "chapters/01-alpha.md\n"

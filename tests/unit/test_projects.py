@@ -189,7 +189,10 @@ def test_gates_record_the_state_and_offer_buttons(tmp_path: Path):
     assert done.result["answer"].startswith("⚠️") and "2 bug(s) still open (1 blocking)" in done.result["answer"]
 
 
-def test_a_finished_document_project_sends_its_pdf_with_the_verify_question(tmp_path: Path):
+def test_a_finished_document_project_sends_its_pdf_with_the_verify_question(tmp_path: Path, monkeypatch: Any):
+    mailed: list[tuple[list[Path], str]] = []
+    monkeypatch.setattr(project_handlers.deliver, "by_email",
+                        lambda env, work, files, subject, message, to=None: mailed.append((files, subject)) or "x")
     rt = _rt(tmp_path)
     store = projects.Projects(rt.paths)
     p = store.create(projects.parse_template(FILLED), chat=7)
@@ -202,6 +205,7 @@ def test_a_finished_document_project_sends_its_pdf_with_the_verify_question(tmp_
     done = _run(rt, "project_gate", {"project": p.id, "gate": "verify", "_carry": {"review": {"score": 4}}})
     assert done.result["pdf"] == str(Path(p.dir, "book.pdf")) and "attached here" in done.result["answer"]
     assert done.result["gate"]["actions"] == ["allgood", "changes"] and "README" not in done.result["answer"]
+    assert [files for files, _ in mailed] == [[Path(p.dir, "book.pdf")]] and "emailed to you" in done.result["answer"]
 
 
 def test_plan_complete_counts_only_this_versions_build_section(tmp_path: Path):

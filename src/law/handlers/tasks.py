@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-from law import book_kit, bugs, deliver, lead, leftovers, specs, web
+from law import book_kit, book_pdf, bugs, deliver, lead, leftovers, specs, web
 from law.board import ID_END
 from law.handlers.base import Runtime, Stalled, Steered, run_cmd
 from law.handlers.core import PASS_SCORE, answer, parse_verdict
@@ -345,6 +345,12 @@ def next_ticket(project: Path, version: int) -> tuple[str, str] | None:
         if tid is None or not any(o is not None and o.group(0).startswith(f"{tid.group(0)}.") for o in ids):
             return milestone, text
     return None
+
+
+TOC_HEAD = ("The book's contents must link every chapter to its page (LAW checks book.pdf and book.html after "
+            "each ticket). Fix the chapter heading or the build so these pass: ")
+CHAPTER_SENT = ("📘 {name}: {title} is written and passed the book's checks ({pages} pages). The whole book still "
+                "goes through the final review; the finished book comes here and by email.")
 
 
 # Development runs one fresh agent session per ticket (ADR-0019): measured on the 27B coder, replies grow with the
@@ -1924,6 +1930,14 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             return GATE_BROKEN_HEAD + " | ".join(broken) + (
                 ". Fix that line of the gate so the check really runs (and fails when it should), run it again "
                 "and make it pass.")
+        if (folder / book_kit.KIT_MARK).is_file():  # a book: its contents must take the reader to every chapter
+            try:
+                toc = await asyncio.to_thread(book_pdf.toc_problems, folder)
+            except book_pdf.BookPdfError as exc:
+                toc = [str(exc)]
+            if toc:
+                await ctx.progress(f"❌ the contents are not all links: {toc[0][:120]}")
+                return TOC_HEAD + " | ".join(toc[:20])
         tid = TICKET_ID.match(commit_as or "")
         if tid and ticket_open(folder, tid.group(0)):
             elsewhere, problem = commit_code_repo(code_dir, str(commit_as)) if code_dir else (False, "")
@@ -1976,8 +1990,11 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             if used >= STAGE_BUDGET_S or left < MIN_SESSION_S:
                 await ctx.progress("⏱ this stage's time is used: the next stage continues the milestone")
                 break
-            for tid in tick_split_parents(folder):
+            parents = tick_split_parents(folder)
+            for tid in parents:
                 await ctx.progress(f"☑️ {tid}: all its sub-tickets are ticked, so LAW ticked it too")
+            if parents and not problem:  # a chapter's tagged ticket may be a split parent
+                await _send_chapters(ctx, p, folder, version)
             ticket = next_ticket(folder, version)
             if ticket is None and build_section(folder, version) is not None and not problem:
                 break
@@ -2030,6 +2047,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             worked = session_ticket[0]
             problem = await _gate_problem(ctx, folder, commit_as=worked[1] if worked else None, code_dir=code_dir,
                                           reply=text, before=before)
+            if not problem:
+                await _send_chapters(ctx, p, folder, version)
             if not problem:  # proven in this project: other projects of this role get it from now on
                 for title in Lessons(rt.paths).harvest(folder, str(p["role"])):
                     await ctx.progress(f"📘 lesson kept for later projects: {title}")
@@ -2041,6 +2060,25 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 return Done({"answer": text, "dir": str(folder)})
         # Open tickets left: ask the worker for one more build stage if the pipeline has none left (ADR-0021).
         return Done({"answer": text, "dir": str(folder), "_again": next_ticket(folder, version) is not None})
+
+    async def _send_chapters(ctx: Context, p: dict[str, Any], folder: Path, version: int) -> None:
+        """A book's finished chapters go to the owner as they are done (owner 2026-12-12: "1 chapter done, send a
+        copy to me"): the plan's `[sends chapters/<file>.md]` ticket is ticked and the gate passed, so book.pdf is
+        current; LAW cuts the chapter out of it and Tony sends it. A failed send is retried after the next ticket."""
+        name = str((p.get("spec_args") or {}).get("name") or folder.name)
+        for file in book_pdf.due_chapters(folder, build_section(folder, version) or ""):
+            try:
+                chapter, pdf = await asyncio.to_thread(book_pdf.chapter_pdf, folder, file,
+                                                       folder / "build" / "chapters")
+                pages = chapter.last - chapter.first + 1
+                caption = CHAPTER_SENT.format(name=name, title=chapter.title, pages=pages)
+                await asyncio.to_thread(deliver.to_telegram, rt.paths.env_file, [pdf], caption)
+            except (book_pdf.BookPdfError, deliver.DeliveryError, OSError, httpx.HTTPError) as exc:
+                await ctx.progress(f"🔸 could not send {file} yet ({str(exc)[:160]}); LAW tries again after the "
+                                   "next ticket")
+                continue
+            book_pdf.mark_sent(folder, file)
+            await ctx.progress(f"📤 sent {chapter.title} ({pages} pages) to the owner")
 
     async def _qa_gate(ctx: Context, folder: Path) -> str:
         """Run the project's gate once for the QA round into a log; the note that tells QA where it is."""

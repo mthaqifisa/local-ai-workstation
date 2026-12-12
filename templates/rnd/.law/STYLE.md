@@ -7,6 +7,9 @@ check is wrong, and say why in .law/PROGRESS.md.
 - One source: book.md holds the metadata (and a preface, if any); each chapter is its own file in chapters/, named
   so they sort in order (`01-what-a-digital-bank-is.md`), starting with its `#` heading; sections are `##`.
   Never keep a second text. Footnote labels are shared by all chapters: prefix them (`[^ch1-bnm-dbf]`).
+- Tickets: each chapter's last ticket (its recipe or closing ticket) ends with `[sends chapters/<file>.md]`, the
+  chapter's own file. When LAW ticks it and the build passes, Tony sends the owner that chapter as a PDF. One such
+  ticket per chapter, on the ticket that completes it, never on a research or cross-check ticket.
 - Metadata in book.md's front matter: title, subtitle, date, edition, author, cover-image (a file in assets/).
 - Citations: a footnote after the claim, `[^ch1-bnm-dbf]`, defined once in that chapter as
   `[^ch1-bnm-dbf]: Bank Negara Malaysia, *Licensing Framework for Digital Banks*, 31 Dec 2020, §5.2. https://...`

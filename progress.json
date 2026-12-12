@@ -1,21 +1,27 @@
 {
-  "stage": "F-diagrams",
-  "task": "No voice audio or transcripts kept on the Mac (Telegram voice notes, /say, Draw read-aloud)",
+  "stage": "book",
+  "task": "Book delivery: each finished chapter to the owner, the finished book by Telegram and email, clickable contents checked after every ticket",
   "status": "done",
   "files_touched": [
-    "src/law/handlers/media.py",
-    "src/law/telegram_bot.py",
-    "src/law/draw/routes.py",
-    "tests/unit/test_media_handlers.py",
-    "tests/unit/test_draw_routes.py",
+    "src/law/book_pdf.py",
+    "src/law/handlers/tasks.py",
+    "src/law/handlers/project.py",
+    "templates/rnd/.law/STYLE.md",
+    "tests/unit/test_book_pdf.py",
+    "tests/unit/test_tickets.py",
+    "tests/unit/test_projects.py",
+    "pyproject.toml",
+    "uv.lock",
     "PROGRESS.md",
     "progress.json"
   ],
   "commands": [
-    "ruff check",
-    "mypy --strict",
-    "pytest tests/unit (1162 passed)"
+    "ruff check src tests",
+    "mypy --strict src",
+    "pytest tests/unit (1173 passed)",
+    "uv sync law-venv",
+    "launchctl kickstart worker api telegram"
   ],
-  "next_step": "Scrap pantry and tng-cashback via Tony, move ~/RnD/digital-bank to LAW trash, delete LAW-generated media, then push to v6-simplified-mlx",
-  "timestamp": "2026-12-12T06:37:39+08:00"
+  "next_step": "Start the Digital Bank book through Tony (/rnd new, brief ~/RnD/digital-bank-brief/BRIEF.md), review the plan's [sends] tags, then /go and monitor",
+  "timestamp": "2026-12-12T09:01:23+08:00"
 }
