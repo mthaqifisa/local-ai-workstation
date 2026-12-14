@@ -18,7 +18,8 @@ check is wrong, and say why in .law/PROGRESS.md.
   committed) and the exact quote or figure before it is written into the book. A fact that cannot be verified is
   not written. Search (`law search`) before calling a fact unknown, and never write about "the sources we hold":
   the reader cares what is published and by whom, not what this project downloaded.
-- Each fact is stated once, where it belongs; later sections refer back to it instead of restating it.
+- Each fact is stated once, where it belongs; later sections refer back to its explanation instead of
+  restating it (a short fact is repeated in place: see Depth below).
 - Architecture diagrams (a system's parts and how they connect: context, container, deployment, data flow):
   diagrams/<name>.arch.yaml in the spec `law diagram guide` prints. Name the parts and the flows; LAW lays them
   out and draws them to an enterprise standard. Never draw an architecture with Mermaid or Graphviz boxes. For a
@@ -74,3 +75,29 @@ Write so every one of them is served at once:
   under 60 characters, and a step a participant does on its own is a `Note right of <who>: ...`, never a message
   to itself (its label covers the line). verify.py checks these.
 - Before you finish a section, run `python3 tools/verify.py --all` and read what it says about your section.
+
+## Depth
+
+Unless the plan sets a length, there is none: explain, never summarise. A section is done when a reader new to the
+field could act on it without opening its sources, not when every topic in the ticket has been named.
+- For each topic: what it is, why it matters to the reader, how it works step by step, and a worked example with
+  real numbers (computed with python, each input cited). A rule or standard: each requirement that binds the work,
+  what it means in practice, and how the design meets it.
+- Cover each key source in full: go through every part of a regulation, standard or specification that bears on the
+  section, not a selection. RESEARCH.md lists the parts covered and the parts judged out of scope, with the reason.
+- A short fact the reader needs here (a limit, a figure, a one-line definition) is repeated in place with its
+  footnote; refer back ("see 7.1") only for a longer explanation. "Each fact once" means no repeated explanations,
+  not a reader sent elsewhere for a number.
+- No padding either: no point made twice, no generic sentences that would fit any book.
+
+## Figures from sources
+
+When a source has a figure that helps the reader (a process or architecture diagram, a requirements table, a screen,
+a chart), the book shows it.
+- Research saves the image in sources/images/ and records it in RESEARCH.md: the source, the page, and the source's
+  reuse terms (its licence or the sentence of its terms of use that allows or forbids reproduction).
+- Reuse allowed (an open licence, public domain, or terms that permit reproduction with acknowledgement): copy it to
+  assets/sources/<name>.png and show it as a figure whose caption ends with `Source: <who>, <title>.`, plus a
+  footnote with the link. verify.py fails an image in assets/sources/ whose caption has no `Source:`.
+- Not allowed or unclear: redraw it as the book's own diagram (diagrams/, as above) from the facts, captioned
+  `Adapted from <who>, <title>.` with the footnote. Never copy logos or brand marks.

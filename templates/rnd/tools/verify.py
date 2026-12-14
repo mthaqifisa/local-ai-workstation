@@ -86,6 +86,9 @@ def check_images(text: str, root: Path) -> list[str]:
             continue
         if not m.group("cap").strip():
             problems.append(f"image {m.group('path')} has no caption")
+        elif m.group("path").startswith("assets/sources/") and "Source:" not in m.group("cap"):
+            problems.append(f"image {m.group('path')} is from a source: its caption must end with "
+                            f"\"Source: <who>, <title>.\" (see .law/STYLE.md, Figures from sources)")
         nat = natural_pt(path) if m.group("path").startswith("diagrams/") else None
         if nat is None:
             continue

@@ -411,8 +411,10 @@ in the book counts); 2 = several; 1 = wrong or missing.
 Check facts and numbers against the cited sources, consistency with .law/STYLE.md and the outline, that each term,
 tool or idea is explained where the reader first meets it in the whole book (search the book in reading order:
 `rg -n -i -w --sort path "<term>" book.md chapters/ | head -5`; an unexplained first use, or one explained only later,
-is a material gap), that the rendered pages look right (run .law/check.sh and look at the page images), and
-that nothing is padding.
+is a material gap), that the rendered pages look right (run .law/check.sh and look at the page images), that
+nothing is padding, and that nothing is thin: a topic named but not explained (what, why, how, with a worked example
+where numbers are involved), a key source covered by a selection, or a short fact the reader is sent elsewhere for,
+is a material gap (see the Depth section of .law/STYLE.md).
 Reply with JSON only: {"score": <1-5>, "issues": ["<file:section problem and fix>"], "summary": "<one sentence>"}"""
 
 

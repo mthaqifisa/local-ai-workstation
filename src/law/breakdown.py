@@ -43,7 +43,9 @@ Rules for the sub-tickets:
   chapter or chapters, or the sections it names: a section number is the brief's section with that number), every
   sub-chapter and every topic named there, in their order, at the depth asked: none is merged away or left out.
 - Research comes first: one research sub-ticket per chapter (every fact recorded with its source and quote in
-  .law/RESEARCH.md) before the writing sub-tickets that use it. A ticket that researches several chapters becomes
+  .law/RESEARCH.md, every part of each key regulation, standard or specification gone through rather than a
+  selection, and the sources' figures worth showing saved with their reuse terms) before the writing sub-tickets
+  that use it. A ticket that researches several chapters becomes
   one research sub-ticket per chapter.
 - Every diagram the brief asks for gets its own sub-ticket, named by its file (diagrams/<name>.arch.yaml or .mmd):
   a sequence diagram for each journey or flow described, an ER diagram for each database or set of tables named,
