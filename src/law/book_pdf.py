@@ -167,24 +167,49 @@ SENT_LOG = ".law/sent-chapters.txt"  # the chapters already sent to the owner, o
 TICKED = re.compile(r"^\s*- \[[xX]\]\s*(.+?)\s*$")
 
 
-def due_chapters(folder: Path, plan: str) -> list[str]:
-    """Chapter files whose `[sends chapters/<file>.md]` ticket is ticked in the plan and that were not sent yet."""
-    log = folder / SENT_LOG
-    sent = set(log.read_text().split()) if log.is_file() else set()
-    due: list[str] = []
+def _sends(plan: str) -> list[tuple[str, str]]:
+    """(ticket, chapter file) for every ticked ticket that sends a chapter, in plan order."""
+    found = []
     for line in plan.splitlines():
         if (ticked := TICKED.match(line)) and (tag := SENDS_TAG.search(ticked.group(1))):
-            file = tag.group(1)
-            if file not in sent and file not in due and (folder / file).is_file():
-                due.append(file)
+            found.append((ticked.group(1).split()[0], tag.group(1)))
+    return found
+
+
+def _sent(folder: Path, plan: str) -> set[tuple[str, str]]:
+    """The (ticket, file) pairs already sent. The log has one "<ticket> <file>" line a send; a line with the file
+    alone (written before sends were kept per ticket) stands for the first ticket that sent that file."""
+    log = folder / SENT_LOG
+    lines = [ln.split() for ln in log.read_text().splitlines()] if log.is_file() else []
+    sent = {(ln[0], ln[1]) for ln in lines if len(ln) == 2}
+    legacy = {ln[0] for ln in lines if len(ln) == 1}
+    for ticket, file in _sends(plan):
+        if file in legacy:
+            sent.add((ticket, file))
+            legacy.discard(file)
+    return sent
+
+
+def due_chapters(folder: Path, plan: str) -> list[str]:
+    """Chapter files a ticked `[sends chapters/<file>.md]` ticket has not had sent yet: a chapter goes to the owner
+    when it is finished and again when a later ticket (a deepening pass) improves it, once per batch."""
+    sent = _sent(folder, plan)
+    due: list[str] = []
+    for ticket, file in _sends(plan):
+        if (ticket, file) not in sent and file not in due and (folder / file).is_file():
+            due.append(file)
     return due
 
 
-def mark_sent(folder: Path, file: str) -> None:
+def mark_sent(folder: Path, file: str, plan: str) -> None:
+    """Record the send for every ticked ticket of the plan that sends this file."""
     log = folder / SENT_LOG
     log.parent.mkdir(parents=True, exist_ok=True)
+    sent = _sent(folder, plan)
     with log.open("a") as fh:
-        fh.write(file + "\n")
+        for ticket, sends in _sends(plan):
+            if sends == file and (ticket, file) not in sent:
+                fh.write(f"{ticket} {file}\n")
 
 
 def _linked(reader: PdfReader, last_page: int) -> set[str]:

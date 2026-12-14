@@ -2100,7 +2100,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         copy to me"): the plan's `[sends chapters/<file>.md]` ticket is ticked and the gate passed, so book.pdf is
         current; LAW cuts the chapter out of it and Tony sends it. A failed send is retried after the next ticket."""
         name = str((p.get("spec_args") or {}).get("name") or folder.name)
-        for file in book_pdf.due_chapters(folder, build_section(folder, version) or ""):
+        plan = build_section(folder, version) or ""
+        for file in book_pdf.due_chapters(folder, plan):
             try:
                 chapter, pdf = await asyncio.to_thread(book_pdf.chapter_pdf, folder, file,
                                                        folder / "build" / "chapters")
@@ -2111,7 +2112,7 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 await ctx.progress(f"🔸 could not send {file} yet ({str(exc)[:160]}); LAW tries again after the "
                                    "next ticket")
                 continue
-            book_pdf.mark_sent(folder, file)
+            book_pdf.mark_sent(folder, file, plan)
             await ctx.progress(f"📤 sent {chapter.title} ({pages} pages) to the owner")
 
     async def _qa_gate(ctx: Context, folder: Path) -> str:
