@@ -62,6 +62,11 @@ def _brand_dir() -> Path:
     return modules() / "node_modules" / "simple-icons" / "icons"
 
 
+def has_logo(slug: str) -> bool:
+    """Whether Simple Icons, as installed, has this logo."""
+    return (_brand_dir() / f"{slug}.svg").is_file()
+
+
 def fold(name: str) -> str:
     """A product name folded the way Simple Icons folds titles into slugs."""
     return re.sub(r"[^a-z0-9]", "", name.lower().replace("+", "plus").replace("&", "and").replace(".", "dot"))
@@ -145,5 +150,5 @@ def tile(kind: Kind, color: Tint | None, name: str | None, tech: str = "",
     tint, default_icon = KINDS[kind]
     if not name and kind != "user":
         slug = brand_for(tech) or brand_for(label, proper_only=True)
-        name = f"brand:{slug}" if slug and (_brand_dir() / f"{slug}.svg").is_file() else None
+        name = f"brand:{slug}" if slug and has_logo(slug) else None
     return TINTS[color or tint], name or default_icon

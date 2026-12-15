@@ -148,6 +148,23 @@ def logo_css(body: str) -> str:
     return "".join(rules)
 
 
+# An initials badge followed by a name: <div class="avatar">S</div><span>Samsung Pay</span>.
+BADGE = re.compile(r"<(?P<tag>\w+)[^>]*\bclass=['\"][^'\"]*\bavatar\b[^'\"]*['\"][^>]*>\s*[\w.&]{1,3}\s*</(?P=tag)>"
+                   r"(?P<gap>(?:\s*<[^>]+>)*\s*)(?P<name>[^<]{2,40})")
+
+
+def logos_for_badges(body: str) -> str:
+    """A letter badge beside a product with its own logo becomes that logo: models reach for initials (a person's
+    avatar) where the kit has the brand's mark."""
+    def swap(m: re.Match[str]) -> str:
+        slug = diagram_icons.brand_for(m.group("name").strip(), proper_only=True)
+        if not slug or not diagram_icons.has_logo(slug):
+            return m.group(0)
+        return f'<i class="ic l logo-{slug}"></i>{m.group("gap")}{m.group("name")}'
+
+    return BADGE.sub(swap, body)
+
+
 def plain(text: str) -> str:
     """The text without emoji: a mockup shows icons and logos from its kit, not emoji."""
     return EMOJI.sub("", text)
@@ -278,7 +295,7 @@ def frame_size(w: float, h: float, notes: bool) -> tuple[int, int]:
 
 def page_html(body: str, w: float = 390, h: float = 844, notes: list[str] | tuple[str, ...] = ()) -> str:
     """The model's markup inside a device frame, in a page that loads nothing from anywhere (strict CSP)."""
-    body, notes = plain(body), [plain(n) for n in notes]
+    body, notes = logos_for_badges(plain(body)), [plain(n) for n in notes]
     kind = device_of(w)
     bezel = BEZEL[kind]
     top = CHROME_H if kind == "desktop" else 0
