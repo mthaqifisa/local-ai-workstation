@@ -67,11 +67,11 @@ no scripts, no <img> or links to files or the web, no colours or fonts of your o
 - icons: home search bell user settings menu more back next close check check-circle x-circle alert info plus minus
   qr scan send transfer wallet card bank bill receipt phone mail lock eye eye-off history chart pie gift star heart
   cart tag calendar clock location camera image upload download share edit trash filter globe wifi bolt car shield
-  fingerprint face chat help logout copy
+  fingerprint face chat help logout copy circle radio square check-square (empty and chosen options)
 - logos: a named product, company, app, bank, card scheme, wallet or platform shows its own logo, never an emoji:
   <i class="ic logo-<slug>"></i> with its Simple Icons slug (logo-applepay, logo-googlepay, logo-visa,
-  logo-mastercard, logo-paypal, logo-apple, logo-google, logo-whatsapp, logo-telegram); works in a tile, a list row
-  or a button, with s or l. A brand it has no logo for gets its name in words. Never use emoji anywhere.
+  logo-mastercard, logo-samsungpay, logo-paypal, logo-grab, logo-shopee, logo-apple, logo-google, logo-whatsapp);
+  works in a tile, a list row or a button, with s or l. Never a letter or emoji standing in for a logo. Never emoji.
 - notes: put <span class="pin">1</span> in the HTML next to the part, and its explanation as plain text in "notes"
   (the first note is pin 1; no HTML or numbers in notes); only where behaviour matters, at most 4 per screen.
 Example phone screen: <div class="status"><span>9:41</span><span>100%</span></div><div class="bar"><i class="ic

@@ -112,6 +112,10 @@ ICONS: dict[str, str] = {
     "help": "<circle cx='12' cy='12' r='9'/><path d='M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.5'/>",
     "logout": "<path d='M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10'/>",
     "copy": "<rect x='8' y='8' width='12' height='12' rx='2'/><path d='M16 8V4H4v12h4'/>",
+    "circle": "<circle cx='12' cy='12' r='9'/>",
+    "radio": "<circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='4' fill='black'/>",
+    "square": "<rect x='4' y='4' width='16' height='16' rx='3'/>",
+    "check-square": "<rect x='4' y='4' width='16' height='16' rx='3'/><path d='M8 12l3 3 5-6'/>",
 }
 
 
@@ -122,7 +126,9 @@ def _icon_url(body: str, filled: bool = False) -> str:
     return "data:image/svg+xml," + quote(svg, safe="")
 
 
-ICON_CSS = "".join(f'.ic-{name}{{--ic:url("{_icon_url(body)}")}}' for name, body in ICONS.items())
+# An icon name the kit does not have draws an empty circle, never a solid block (the mask would be missing).
+ICON_CSS = (f'.ic{{--ic:url("{_icon_url(ICONS["circle"])}")}}'
+            + "".join(f'.ic-{name}{{--ic:url("{_icon_url(body)}")}}' for name, body in ICONS.items()))
 
 # A named product, company, app or card scheme shows its own logo (Simple Icons, CC0, read from disk like the
 # architecture diagrams' logos), never an emoji (owner, 2026-12-15): <i class="ic logo-applepay"></i>.
