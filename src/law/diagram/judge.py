@@ -33,8 +33,8 @@ swimlane diagram; with type: sequence a sequence diagram) from 1 (poor) to 5 (bo
 - grouping: tiers, zones, boundaries or swimlanes are meaningful and visually clear (a flow without lanes: its
   shapes say what each step is: start, step, decision, end; a sequence diagram: its alt, opt, loop and par frames
   hold the right messages and say their condition)
-- finish: consistent, professional style; icons fit what they stand for; it looks like an enterprise
-  figure, not a sketch
+- finish: consistent, professional style; icons fit what they stand for (a named product shows its own
+  logo, never an emoji); it looks like an enterprise figure, not a sketch
 - fidelity: every component and flow (every message and payload line) in the spec is drawn, with nothing invented
   or dropped
 Reply with JSON only:

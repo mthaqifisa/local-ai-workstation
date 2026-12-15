@@ -163,7 +163,7 @@ def _lanes(lay: Layout) -> list[str]:
 
 
 def _node(n: NodeBox) -> str:
-    (top, bottom), name = icons.tile(n.node.kind, n.node.color, n.node.icon)
+    (top, bottom), name = icons.tile(n.node.kind, n.node.color, n.node.icon, n.node.tech, n.node.label)
     body, filled = icons.icon(name)
     t = n.tile
     grad = f"g-{top[1:]}-{bottom[1:]}"

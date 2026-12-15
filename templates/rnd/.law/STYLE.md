@@ -37,6 +37,9 @@ check is wrong, and say why in .law/PROGRESS.md.
   Typst or HTML: it shows in one format only.
   verify.py fails a diagram whose text would be under 7 pt at page width or that is taller than a page:
   split it into parts (or lay it out top-to-bottom), never shrink it.
+- In a diagram, a part that is a named product, company, app, card scheme or platform shows its own logo
+  (icon: brand:<slug>, see `law diagram guide`); anything else its kind's icon. Never an emoji in a diagram:
+  `law diagram` and verify.py send one back.
 - Tables: Markdown pipe tables with a header row; keep them under about 6 columns so they fit A4.
 - Code: fenced blocks with the language; lines at most 92 characters (verify.py checks).
 - When book.md names a `code-repo:`, the code lives there and the text quotes it: a listing is

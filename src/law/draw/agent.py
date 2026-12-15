@@ -68,6 +68,10 @@ no scripts, no <img> or links to files or the web, no colours or fonts of your o
   qr scan send transfer wallet card bank bill receipt phone mail lock eye eye-off history chart pie gift star heart
   cart tag calendar clock location camera image upload download share edit trash filter globe wifi bolt car shield
   fingerprint face chat help logout copy
+- logos: a named product, company, app, bank, card scheme, wallet or platform shows its own logo, never an emoji:
+  <i class="ic logo-<slug>"></i> with its Simple Icons slug (logo-applepay, logo-googlepay, logo-visa,
+  logo-mastercard, logo-paypal, logo-apple, logo-google, logo-whatsapp, logo-telegram); works in a tile, a list row
+  or a button, with s or l. A brand it has no logo for gets its name in words. Never use emoji anywhere.
 - notes: put <span class="pin">1</span> in the HTML next to the part, and its explanation as plain text in "notes"
   (the first note is pin 1; no HTML or numbers in notes); only where behaviour matters, at most 4 per screen.
 Example phone screen: <div class="status"><span>9:41</span><span>100%</span></div><div class="bar"><i class="ic
@@ -85,7 +89,8 @@ draws it to an enterprise standard. Two diagrams asked for together are two acti
 send the whole changed spec with "replace" set to its id. The spec:
 ARCH_GUIDE
 For a rough idea, a mind map or any other sketch, use shapes; use a frame to group shapes, and put its parts "in"
-it. A frame is a "create" with "kind":"frame" (there is no "frame" op).
+it. Shapes hold words, never emoji; where a named product's logo matters, show it in a mockup or an architecture.
+A frame is a "create" with "kind":"frame" (there is no "frame" op).
 Put new work in empty space, below or to the right of what is on the board (see the shapes' x/y/w/h), never on top
 of it; LAW moves a new drawing that would cover existing shapes below them.
 If the owner only asks a question, answer in "say" with an empty "actions" list. At most 60 actions."""

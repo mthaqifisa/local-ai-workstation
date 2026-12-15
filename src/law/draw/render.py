@@ -21,6 +21,8 @@ import re
 from typing import Any
 from urllib.parse import quote
 
+from law.diagram import icons as diagram_icons
+from law.diagram.spec import EMOJI
 from law.draw.actions import ARCH_PREFIX, Checked
 from law.paths import LawPaths
 
@@ -113,13 +115,36 @@ ICONS: dict[str, str] = {
 }
 
 
-def _icon_url(body: str) -> str:
-    svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' "
-           f"stroke-linecap='round' stroke-linejoin='round'>{body}</svg>")
+def _icon_url(body: str, filled: bool = False) -> str:
+    paint = ("fill='black'" if filled else "fill='none' stroke='black' stroke-width='2' stroke-linecap='round' "
+             "stroke-linejoin='round'")
+    svg = f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' {paint}>{body}</svg>"
     return "data:image/svg+xml," + quote(svg, safe="")
 
 
 ICON_CSS = "".join(f'.ic-{name}{{--ic:url("{_icon_url(body)}")}}' for name, body in ICONS.items())
+
+# A named product, company, app or card scheme shows its own logo (Simple Icons, CC0, read from disk like the
+# architecture diagrams' logos), never an emoji (owner, 2026-12-15): <i class="ic logo-applepay"></i>.
+LOGO = re.compile(r"\blogo-([a-z0-9][a-z0-9-]*)")
+
+
+def logo_css(body: str) -> str:
+    """CSS for each logo-<name> the markup uses; one Simple Icons does not have shows the picture placeholder."""
+    rules = []
+    for name in sorted(set(LOGO.findall(body))):
+        hit = diagram_icons.brands().get(diagram_icons.fold(name))
+        try:
+            url = _icon_url(diagram_icons.icon(f"brand:{hit[0]}")[0], filled=True) if hit else None
+        except ValueError:
+            url = None
+        rules.append(f'.logo-{name}{{--ic:url("{url or _icon_url(ICONS["image"])}")}}')
+    return "".join(rules)
+
+
+def plain(text: str) -> str:
+    """The text without emoji: a mockup shows icons and logos from its kit, not emoji."""
+    return EMOJI.sub("", text)
 
 KIT_CSS = """
 *{box-sizing:border-box;margin:0;padding:0}
@@ -247,6 +272,7 @@ def frame_size(w: float, h: float, notes: bool) -> tuple[int, int]:
 
 def page_html(body: str, w: float = 390, h: float = 844, notes: list[str] | tuple[str, ...] = ()) -> str:
     """The model's markup inside a device frame, in a page that loads nothing from anywhere (strict CSP)."""
+    body, notes = plain(body), [plain(n) for n in notes]
     kind = device_of(w)
     bezel = BEZEL[kind]
     top = CHROME_H if kind == "desktop" else 0
@@ -257,7 +283,7 @@ def page_html(body: str, w: float = 390, h: float = 844, notes: list[str] | tupl
     return ("<!doctype html><html><head><meta charset='utf-8'>"
             "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; "
             "img-src data:; font-src data:\">"
-            f"<style>{KIT_CSS}{ICON_CSS}</style></head><body>"
+            f"<style>{KIT_CSS}{ICON_CSS}{logo_css(body)}</style></head><body>"
             f"<div class='stage' style='padding:{MARGIN}px;gap:{GAP}px'>"
             f"<div class='device {kind}' style='width:{w + 2 * bezel}px;height:{h + 2 * bezel + top}px'>{extra}"
             f"<div class='view'>{body}</div></div>{listed}</div></body></html>")

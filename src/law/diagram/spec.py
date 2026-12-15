@@ -8,6 +8,7 @@ like an enterprise architecture figure: grouped tiers, icon tiles, technology li
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Annotated, Any, Literal, Union
 
@@ -22,6 +23,11 @@ Tint = Literal["blue", "sky", "indigo", "violet", "purple", "pink", "red", "oran
                "teal", "slate", "grey"]
 Style = Literal["sync", "async", "data"]
 Shape = Literal["start", "end", "step", "decision", "data"]
+# Pictographs, emoji dingbats, flags and the emoji variation selector: never a diagram's icons (owner, 2026-12-15).
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u26FF\u2705\u270A\u270B\u2728\u274C\u274E"
+                   "\u2753-\u2755\u2757\u2795-\u2797\u27B0\u27BF\u2B1B\u2B1C\u2B50\u2B55\uFE0F]")
+NO_EMOJI = ("has an emoji: a named product, company or app shows its own logo (icon: brand:<slug>), anything else "
+            "its kind's icon or a Tabler icon; the words stay plain text")
 
 MAX_NODES = 30  # more than this does not read on one page: split the system into views
 MAX_EDGES = 60
@@ -251,8 +257,23 @@ class Spec(BaseModel):
                 raise ValueError(f"{n.id} is a start: nothing comes into it")
 
 
+def _emoji_at(data: Any, where: str = "") -> str | None:
+    """Where the first emoji in a spec's text is (e.g. nodes.2.label), or None."""
+    if isinstance(data, str):
+        return where or "spec" if EMOJI.search(data) else None
+    items = data.items() if isinstance(data, dict) else enumerate(data) if isinstance(data, list) else ()
+    for key, value in items:
+        found = _emoji_at(value, f"{where}.{key}" if where else str(key))
+        if found:
+            return found
+    return None
+
+
 def parse(data: Any) -> Spec:
     """A spec from parsed YAML/JSON; a ValueError says what is wrong in words an agent can act on."""
+    emoji = _emoji_at(data)
+    if emoji:
+        raise ValueError(f"{emoji}: {NO_EMOJI}")
     try:
         return Spec.model_validate(data)
     except ValidationError as exc:
@@ -292,8 +313,11 @@ edges:                                          # style: sync (request), async (
 kind sets the tile colour and default icon: user, client, web, gateway, service, function, database, cache, queue,
 stream, connector, storage, search, ai, security, monitoring, external, network, compute, container, scheduler,
 analytics, email, payment, ledger, file. icon: a Tabler icon name (e.g. server, cloud, lock, credit-card) or
-brand:<simple-icons slug> for a product logo (brand:apachekafka, brand:postgresql, brand:redis, brand:kubernetes,
-brand:nginx, brand:rabbitmq; AWS, Azure and OpenAI logos are not in the set: use kind and tech instead).
+brand:<simple-icons slug> for a product logo. A part that is a named product, company, app, card scheme or
+platform with its own logo shows that logo (brand:applepay, brand:visa, brand:mastercard, brand:googlepay,
+brand:apachekafka, brand:postgresql, brand:redis, brand:kubernetes); LAW also picks it when tech (or the label)
+names one product it has a logo for. Simple Icons has no logo for some (AWS, Azure, OpenAI, most banks): use kind
+and tech then. Never an emoji, in any text: a diagram with one is sent back.
 color overrides the tint: blue, sky, indigo, violet, purple, pink, red, orange, amber, yellow, green, teal, slate,
 grey.
 Write for the reader: label = the component's name (Title Case, under 30 characters), tech = what it runs on,

@@ -57,6 +57,9 @@ SENT_SPLIT = re.compile(r"(?<=[.!?])[\"”’)]*\s+(?=[A-Z0-9“\"(])")
 QUOTED = re.compile(r"“([^”]*)”|\"([^\"]*)\"")  # left to right, so one quote's end never pairs with the next
 SELF_MSG = re.compile(r"^\s*(\w+)\s*-[-)x>]*>>?[+-]?\s*\1\s*:", re.MULTILINE)
 SEQ_LABEL = re.compile(r"^\s*\w+\s*-[-)x>]+[+-]?\s*\w+\s*:\s*(.+)$", re.MULTILINE)
+# Emoji (pictographs, emoji dingbats, flags): a diagram shows logos and icons, never emoji (see .law/STYLE.md).
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u26FF\u2705\u270A\u270B\u2728\u274C\u274E"
+                   "\u2753-\u2755\u2757\u2795-\u2797\u27B0\u27BF\u2B1B\u2B1C\u2B50\u2B55\uFE0F]")
 
 
 def check_outputs(root: Path) -> list[str]:
@@ -310,11 +313,17 @@ def check_style(root: Path, part: Path, whole: bool) -> list[str]:
 
 def check_diagrams(root: Path, whole: bool) -> list[str]:
     problems = []
-    for src in sorted((root / "diagrams").glob("*.mmd")):
+    for src in sorted([*(root / "diagrams").glob("*.mmd"), *(root / "diagrams").glob("*.dot")]):
         if not whole and changed_lines(root, src) == set():
             continue
         text = src.read_text()
         name = src.relative_to(root)
+        emoji = EMOJI.search(text)
+        if emoji:
+            problems.append(f"{name}: '{emoji.group(0)}' is an emoji: a named product shows its logo (draw it as an "
+                            ".arch.yaml with icon: brand:<slug>), anything else plain words (see .law/STYLE.md)")
+        if src.suffix != ".mmd":
+            continue
         if not re.match(r"\s*(%%.*\n\s*)*sequenceDiagram\b", text):  # a state's self-transition is fine
             continue
         for m in SELF_MSG.finditer(text):

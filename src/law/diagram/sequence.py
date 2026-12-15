@@ -275,7 +275,7 @@ def _block(c: Canvas, b: Block, cols: dict[str, Head], y: float, numbered: bool)
 
 
 def _head(h: Head, n: Node, y: float) -> str:
-    (top, bottom), name = icons.tile(n.kind, n.color, n.icon)
+    (top, bottom), name = icons.tile(n.kind, n.color, n.icon, n.tech, n.label)
     body, filled = icons.icon(name)
     x = h.cx - HEAD_TILE / 2
     out = [f'<g class="node" data-id="{_t(h.id)}"><rect x="{x:.1f}" y="{y:.1f}" width="{HEAD_TILE}" '
