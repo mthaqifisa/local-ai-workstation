@@ -322,6 +322,11 @@ def temperatures(readings: dict[str, list[float]] | None = None) -> dict[str, An
     return out
 
 
+def sensors() -> dict[str, Any]:
+    """Only the temperatures and fans (the Console's Overview polls these every few seconds)."""
+    return {"temperature": temperatures(), "fans": fans()}
+
+
 def snapshot() -> dict[str, Any]:
     """Everything /status shows about the machine; a part this Mac cannot report is None or empty."""
     mem = memory()

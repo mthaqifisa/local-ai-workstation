@@ -73,6 +73,29 @@
   .agent-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .agent-head h3 { margin: 0; font-size: 15px; text-transform: none; letter-spacing: 0; color: var(--text); }
   .h-working { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .hwhead { display: flex; align-items: flex-start; justify-content: space-between; }
+  svg.hw { width: 30px; height: 30px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round;
+    stroke-linejoin: round; opacity: .85; margin: -4px -2px 0 0; }
+  .thermo-row { display: flex; gap: 16px; align-items: center; }
+  svg.thermo { width: 40px; height: 120px; flex: none; }
+  svg.thermo .tube { fill: var(--panel-2); stroke: var(--line); stroke-width: 2; }
+  svg.thermo .mercury { fill: var(--t-color, var(--ok)); transition: y .8s ease, height .8s ease, fill .8s; }
+  svg.thermo .ticks path { stroke: var(--muted); stroke-width: 1.5; }
+  dl.mini { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 8px 0 0; font-size: 12px; }
+  dl.mini dt { color: var(--muted); } dl.mini dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .fans { display: flex; gap: 20px; flex-wrap: wrap; }
+  .fan { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; }
+  .fan b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  svg.turbine { width: 96px; height: 96px; }
+  svg.turbine .cowl { fill: var(--panel-2); stroke: var(--line); stroke-width: 3; }
+  svg.turbine .lip { fill: none; stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1; }
+  svg.turbine .blade { fill: color-mix(in srgb, var(--muted) 70%, var(--panel)); stroke: var(--panel); stroke-width: .6; }
+  svg.turbine .spinner { fill: var(--panel); stroke: color-mix(in srgb, var(--muted) 60%, transparent); stroke-width: 1; }
+  svg.turbine .swirl { fill: none; stroke: var(--text); stroke-width: 2.2; stroke-linecap: round; }
+  svg.turbine .rotor { transform-origin: 0 0; animation: turbine-spin var(--spin, 1s) linear infinite;
+    animation-play-state: var(--play, running); }
+  @keyframes turbine-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { svg.turbine .rotor { animation: none; } }
   .h-thinking, .h-queued { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
   .h-stalled, .h-stuck { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
   .h-failed, .h-cancelled { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
@@ -201,14 +224,29 @@
 <main>
   <section id="overview" class="active">
     <div class="grid">
-      <div class="card"><h3>CPU</h3><div class="big" id="cpu">–</div><div class="sub" id="cpu-sub"></div>
+      <div class="card hwcard"><div class="hwhead"><h3>CPU</h3><svg class="hw" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1l0 -12"/><path d="M9 9h6v6h-6l0 -6"/><path d="M3 10h2"/><path d="M3 14h2"/><path d="M10 3v2"/><path d="M14 3v2"/><path d="M21 10h-2"/><path d="M21 14h-2"/><path d="M14 21v-2"/><path d="M10 21v-2"/></svg></div><div class="big" id="cpu">–</div><div class="sub" id="cpu-sub"></div>
         <div class="bar" id="cpu-bar"><i></i></div></div>
-      <div class="card"><h3>Memory</h3><div class="big" id="mem">–</div><div class="sub" id="mem-sub"></div>
+      <div class="card hwcard"><div class="hwhead"><h3>Memory</h3><svg class="hw" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v2"/><path d="M16 11v2"/><path d="M3 7h18a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1a1 1 0 0 0 -1 1v1a1 1 0 0 0 1 1a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1a1 1 0 0 0 1 -1v-1a1 1 0 0 0 -1 -1a1 1 0 0 1 -1 -1v-1a1 1 0 0 1 1 -1"/><path d="M8 11v2"/><path d="M4 17v2"/><path d="M7 17v2"/><path d="M10 17v2"/><path d="M20 17v2"/><path d="M17 17v2"/><path d="M13 17v2"/></svg></div><div class="big" id="mem">–</div><div class="sub" id="mem-sub"></div>
         <div class="bar" id="mem-bar"><i></i></div></div>
-      <div class="card"><h3>GPU</h3><div class="big" id="gpu">–</div><div class="sub">Apple GPU utilisation</div>
+      <div class="card hwcard"><div class="hwhead"><h3>GPU</h3><svg class="hw" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v14"/><path d="M3 6h17a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-17"/><path d="M9 13a2 2 0 1 0 0 -4a2 2 0 0 0 0 4"/><path d="M15 9v4"/><path d="M18 9v4"/><path d="M7 16v3h8v-3"/></svg></div><div class="big" id="gpu">–</div><div class="sub">Apple GPU utilisation</div>
         <div class="bar" id="gpu-bar"><i></i></div></div>
-      <div class="card"><h3>Storage</h3><div class="big" id="disk">–</div><div class="sub" id="disk-sub"></div>
+      <div class="card hwcard"><div class="hwhead"><h3>Storage</h3><svg class="hw" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21h10a2 2 0 0 0 2 -2v-14a2 2 0 0 0 -2 -2h-6.172a2 2 0 0 0 -1.414 .586l-3.828 3.828a2 2 0 0 0 -.586 1.414v10.172a2 2 0 0 0 2 2"/><path d="M13 6v2"/><path d="M16 6v2"/><path d="M10 7v1"/></svg></div><div class="big" id="disk">–</div><div class="sub" id="disk-sub"></div>
         <div class="bar" id="disk-bar"><i></i></div></div>
+    </div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card"><h3>Temperature</h3>
+        <div class="thermo-row">
+          <svg class="thermo" id="thermo" viewBox="0 0 40 120" role="img" aria-label="Chip temperature">
+            <rect class="tube" x="13" y="6" width="14" height="88" rx="7"/>
+            <circle class="tube" cx="20" cy="100" r="14"/>
+            <rect class="mercury" id="thermo-fill" x="17" y="90" width="6" height="0" rx="3"/>
+            <circle class="mercury" cx="20" cy="100" r="9"/>
+            <g class="ticks"><path d="M29 14h5M29 32h4M29 50h5M29 68h4M29 86h5"/></g>
+          </svg>
+          <div><div class="big" id="temp">–</div><div class="sub" id="temp-sub">hottest chip sensor</div>
+            <dl class="mini" id="temp-list"></dl></div>
+        </div></div>
+      <div class="card"><h3>Fans</h3><div class="fans" id="fans"><span class="muted">–</span></div></div>
     </div>
     <div class="grid" style="margin-top:16px">
       <div class="card"><h3>Models in memory</h3><div class="chips" id="models"><span class="muted">none</span></div></div>
@@ -464,6 +502,52 @@ async function refreshSystem() {
     $("#queue").textContent = `${h.running} running`; $("#queue-sub").textContent = `${h.queued} waiting in the queue`;
   } catch (e) { $("#health-dot").style.background = "var(--bad)"; }
 }
+
+// ---- temperature and fans (Overview) ----
+const levelColor = (pct) => pct >= 90 ? "var(--bad)" : pct >= 75 ? "var(--warn)" : "var(--ok)";
+function turbineSvg() {
+  // a turbofan seen from the front: cowling, 18 swept blades and the spinner's swirl (it shows the rotation)
+  const blades = Array.from({length: 18}, (_, i) => `<path class="blade" transform="rotate(${i * 20})"
+      d="M-2.6 -12 C 3 -20 7 -30 6.5 -42 L 0.5 -42.5 C 0 -31 -3 -21 -6.6 -12 Z"/>`).join("");
+  return `<svg class="turbine" viewBox="-50 -50 100 100" aria-hidden="true">
+    <circle class="cowl" r="47"/><circle class="lip" r="43.5"/>
+    <g class="rotor">${blades}<circle class="spinner" r="12"/>
+      <path class="swirl" d="M0 0 C 1.5 -4.5 7 -5.5 9 -1.5"/></g></svg>`;
+}
+async function refreshSensors() {
+  let d;
+  try { d = await api("/machine/sensors"); } catch (e) { return; }
+  const t = d.temperature || {}, chip = t.chip;
+  if (chip) {
+    $("#temp").textContent = `${chip.max_c} °C`;
+    $("#temp-sub").textContent = `hottest chip sensor · ${Math.round(chip.percent)}% of ${chip.limit_c} °C`;
+    const h = Math.max(0, Math.min(1, chip.max_c / chip.limit_c)) * 84;
+    const fill = $("#thermo-fill"); fill.setAttribute("y", String(92 - h)); fill.setAttribute("height", String(h + 4));
+    $("#thermo").style.setProperty("--t-color", levelColor(chip.percent));
+  } else { $("#temp").textContent = "n/a"; }
+  $("#temp-list").innerHTML = [["Chip average", chip && chip.avg_c], ["SSD", t.ssd && t.ssd.c], ["Battery", t.battery && t.battery.c]]
+    .filter(([, v]) => v != null).map(([k, v]) => `<dt>${k}</dt><dd>${v} °C</dd>`).join("");
+  const box = $("#fans"), fans = d.fans || [];
+  if (!fans.length) { box.innerHTML = '<span class="muted">This Mac reports no fans</span>'; return; }
+  if (box.querySelectorAll(".fan").length !== fans.length) {
+    box.innerHTML = fans.map((_, i) => `<div class="fan" data-fan="${i}">${turbineSvg()}<b>–</b><span class="sub"></span></div>`).join("");
+  }
+  fans.forEach((f, i) => {
+    const el = box.querySelector(`[data-fan="${i}"]`), rotor = el.querySelector(".rotor");
+    el.querySelector("b").textContent = `${f.rpm.toLocaleString()} rpm`;
+    el.querySelector(".sub").textContent = `Fan ${i + 1} · ${Math.round(f.percent)}% of ${f.max_rpm.toLocaleString()}`;
+    // one turn takes longer the slower the fan: full speed ≈ 0.3 s a turn; a stopped fan stands still
+    const spin = f.rpm > 0 ? Math.min(4, 0.3 * f.max_rpm / f.rpm) : 0;
+    const last = Number(rotor.dataset.spin || 0);
+    if (!spin) rotor.style.setProperty("--play", "paused");
+    else if (Math.abs(spin - last) / (last || 1) > 0.08) {  // retime only on a real change (a retime jumps the blades)
+      rotor.style.setProperty("--spin", spin.toFixed(2) + "s"); rotor.style.setProperty("--play", "running");
+      rotor.dataset.spin = String(spin);
+    }
+  });
+}
+setInterval(() => { if ($("#overview").classList.contains("active") && !document.hidden) refreshSensors(); }, 5000);
+refreshSensors();
 
 // ---- agents ----
 const HEALTH = {working: "🟢 working", thinking: "🔵 thinking", queued: "🔵 queued", stalled: "🟠 stalled",

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, HTTPException
@@ -15,6 +17,8 @@ from law.paths import LawPaths
 log = logging.getLogger(__name__)
 WATCH_S = 60.0
 SIGNIN_EVERY = 10  # rounds of the watch between sign-in checks while a port is on
+CODE_EVERY_S = 3600.0  # a fresh sign-in code at most hourly while the sign-in stays lost
+CODES_MAX = 3
 
 
 class PortChoice(BaseModel):
@@ -87,15 +91,16 @@ def status_of(t: tunnel.Tunnel) -> dict[str, Any]:
 async def watch(paths: LawPaths, rounds: int | None = None) -> None:
     """Runs with the API: brings back the ports that are on (after a restart), then closes ports whose hours are up
     (a check of the saved choices each minute; devtunnel is called only when something is due). While a port is on
-    it also checks the GitHub sign-in every ten minutes: a lapsed sign-in leaves the host running but refused, so the
-    owner is told once (with how to sign in again), and the host is restarted once the sign-in is back."""
+    it also checks the GitHub sign-in every ten minutes (each minute once it is lost): a lapsed sign-in leaves the
+    host running but refused, so LAW starts a device sign-in itself and Tony sends the owner the page and the code
+    (owner 2026-12-17); the host is restarted as soon as the owner has entered it."""
     t = tunnel.Tunnel(paths)
     if any(p.get("on") for p in t.load()["ports"].values()):
         try:
             await asyncio.to_thread(t.apply)
         except tunnel.TunnelError as exc:
             log.warning("port forwarding not restored: %s", exc)
-    lost = False
+    state = SignIn()
     n = 0
     while rounds is None or n < rounds:
         n += 1
@@ -104,22 +109,43 @@ async def watch(paths: LawPaths, rounds: int | None = None) -> None:
             if t.due():
                 for port in await asyncio.to_thread(t.apply):
                     await asyncio.to_thread(_tell_owner, paths, f"🔒 Port {port} closed: its open time is up.")
-            if n % SIGNIN_EVERY == 0 and any(p.get("on") for p in t.load()["ports"].values()):
-                lost = await check_signin(paths, t, lost)
+            if (state.lost or n % SIGNIN_EVERY == 0) and any(p.get("on") for p in t.load()["ports"].values()):
+                await check_signin(paths, t, state)
         except Exception as exc:  # the watch must outlive any one failure
             log.warning("port forwarding watch: %s", exc)
 
 
-async def check_signin(paths: LawPaths, t: tunnel.Tunnel, lost: bool) -> bool:
-    """One sign-in check; returns whether the sign-in is lost now."""
+@dataclass
+class SignIn:
+    """The watch's memory of a lost sign-in: when the last code went out and how many were sent."""
+
+    lost: bool = False
+    code_at: float = 0.0
+    codes: int = 0
+
+
+async def check_signin(paths: LawPaths, t: tunnel.Tunnel, state: SignIn, now: float | None = None) -> None:
+    """One sign-in check. Lost: start a device sign-in and send its page and code through Tony; a new code once the
+    last one has expired (GitHub codes last 15 minutes), at most CODES_MAX per outage so a night away is not a
+    stream of messages. Back: restart the host so the links work again."""
+    now = time.time() if now is None else now
     if not await asyncio.to_thread(t.signed_in):
-        if not lost:
-            await asyncio.to_thread(_tell_owner, paths, "⚠️ Port forwarding is down: the tunnel's GitHub sign-in has "
-                                    "expired. Send /portforward login for a code (or Console → Settings → Port "
-                                    "forwarding → Sign in).")
-        return True
-    if lost:
+        state.lost = True
+        if state.codes == 0 or (state.codes < CODES_MAX and now - state.code_at >= CODE_EVERY_S):
+            state.code_at, state.codes = now, state.codes + 1
+            try:
+                code = await asyncio.to_thread(t.start_login)
+                text = (f"⚠️ Port forwarding is down: the tunnel's GitHub sign-in has expired.\n🔑 Open {code['url']} "
+                        f"and enter {code['code']} (valid about 15 minutes). The links work again a minute after.")
+            except tunnel.TunnelError as exc:
+                text = (f"⚠️ Port forwarding is down: the tunnel's GitHub sign-in has expired, and a sign-in code "
+                        f"could not be made ({exc}). Send /portforward login to try again.")
+            if state.codes == CODES_MAX:
+                text += "\nNo more codes will come by themselves: /portforward login gives a new one."
+            await asyncio.to_thread(_tell_owner, paths, text)
+        return
+    if state.lost:
         await asyncio.to_thread(t.restart_host)
         await asyncio.to_thread(t.apply)
         await asyncio.to_thread(_tell_owner, paths, "✅ Port forwarding is back: signed in again, the links work.")
-    return False
+    state.lost, state.code_at, state.codes = False, 0.0, 0

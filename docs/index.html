@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="834eb066535cda9e2839961fad000ab9577ce990a4290e53635887f7a0885eb0">
+  <meta name="law-docs-source" content="99094ea487024bc5103d8b57bf7e0fc74df798f8af6b47999000388e3e70a628">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -372,7 +372,7 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1209</span><span class="label">automated tests, with lint and strict type
+  <div class="fact"><span class="num">1210</span><span class="label">automated tests, with lint and strict type
     checks on every change</span><span class="src">2026-12-17 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">39</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
@@ -1398,9 +1398,11 @@ and their links; <code>/portforward default</code> opens the Console
 <code>/portforward 3000</code> opens another port;
 <code>/portforward off 3000</code> closes one;
 <code>/portforward login</code> gives a GitHub code when the tunnel’s
-sign-in has expired (LAW checks it every ten minutes while a port is
-open, tells you once, and restarts the tunnel when you have signed in
-again).</li>
+sign-in has expired. LAW checks the sign-in every ten minutes while a
+port is open; when it has expired, LAW starts the GitHub device sign-in
+itself and Tony sends you the page and the code (a new code hourly,
+three at most), then restarts the tunnel a minute after you have entered
+it.</li>
 <li><strong>Terminal</strong>: <code>law tunnel</code> lists,
 <code>law tunnel 3000</code> opens, <code>law tunnel 3000 --off</code>
 closes.</li>
@@ -1533,6 +1535,14 @@ token in the project).</li>
 <td>Models, caches, containers, generated media, logs, secrets
 (<code>state/.env</code>)</td>
 <td>No, and that’s fine</td>
+</tr>
+<tr>
+<td>LAW Console → <strong>Overview</strong></td>
+<td>CPU, memory, GPU and storage (each with its icon), the chip
+temperature as a thermometer (with the chip average, SSD and battery),
+each fan as a spinning turbine whose speed follows the fan’s rpm, the
+models in memory and the queue</td>
+<td>—</td>
 </tr>
 <tr>
 <td>LAW Console → <strong>Agents</strong></td>
@@ -1876,10 +1886,11 @@ resumes the held one when it ends). API:
 <td>Port forward link loads forever or loops through GitHub sign-in</td>
 <td>The tunnel’s GitHub sign-in expired
 (<code>devtunnel user show</code> says “Login token expired.”; the host
-keeps running but the relay refuses it). Send
-<code>/portforward login</code> (or Console → Settings → Port forwarding
-→ Sign in) and enter the code on GitHub; LAW restarts the tunnel within
-ten minutes, or
+keeps running but the relay refuses it). Tony sends a GitHub device code
+by itself within ten minutes of the expiry (or send
+<code>/portforward login</code>, or Console → Settings → Port forwarding
+→ Sign in); enter it on GitHub and LAW restarts the tunnel a minute
+later, or
 <code>launchctl kickstart -k gui/$(id -u)/com.law6.tunnel</code></td>
 </tr>
 <tr>

@@ -227,6 +227,15 @@ def mount(app: Any, llm_internal: str, paths: LawPaths) -> None:
 
         return await asyncio.to_thread(machine.snapshot)
 
+    @router.get("/machine/sensors")
+    async def machine_sensors() -> dict[str, Any]:
+        """Temperatures and fan speeds for the Console's Overview."""
+        import asyncio
+
+        from law import machine
+
+        return await asyncio.to_thread(machine.sensors)
+
     @router.get("/roles")
     def get_roles() -> dict[str, Any]:
         return edit.list_roles(paths)
