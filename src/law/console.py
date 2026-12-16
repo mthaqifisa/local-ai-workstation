@@ -218,6 +218,15 @@ def mount(app: Any, llm_internal: str, paths: LawPaths) -> None:
     def system() -> dict[str, Any]:
         return system_stats(llm_internal)
 
+    @router.get("/machine")
+    async def machine_status() -> dict[str, Any]:
+        """The Mac's health for Tony's /status: CPU, GPU, memory, battery, temperatures, fans and storage."""
+        import asyncio
+
+        from law import machine
+
+        return await asyncio.to_thread(machine.snapshot)
+
     @router.get("/roles")
     def get_roles() -> dict[str, Any]:
         return edit.list_roles(paths)

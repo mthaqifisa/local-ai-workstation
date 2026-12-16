@@ -66,6 +66,25 @@ def last_line(error: str | None) -> str | None:
     return (parts[-1] if parts else error)[:240]
 
 
+def current_item(plan: str) -> str | None:
+    """The plan item being worked on: the first open one, or its first open sub-item when it is a parent ticket
+    split into parts (the parent stays open until its parts are done)."""
+    best: tuple[int, str] | None = None
+    top = -1
+    for line in plan.splitlines():
+        m = OPEN.match(line)
+        indent = len(line) - len(line.lstrip())
+        if best is None:
+            if m:
+                best, top = (indent, m.group(1).strip()), indent
+            continue
+        if line.strip() and indent <= top:
+            break
+        if m and indent > best[0]:
+            best = (indent, m.group(1).strip())
+    return best[1] if best else None
+
+
 def plan_summary(project: Path) -> dict[str, Any] | None:
     """Ticked/total items in .law/PLAN.md, the next open item, and the latest PROGRESS.md entry."""
     law = project / ".law"
@@ -74,10 +93,11 @@ def plan_summary(project: Path) -> dict[str, Any] | None:
         return None
     text = plan.read_text(errors="replace")
     done, todo = len(TICK.findall(text)), OPEN.findall(text)
+    current = current_item(text)
     progress = (law / "PROGRESS.md").read_text(errors="replace") if (law / "PROGRESS.md").is_file() else ""
     entries = [e.strip() for e in re.split(r"\n(?=#{2,3} |- \*\*|\d{4}-\d\d-\d\d)", progress) if e.strip()]
     latest = entries[-1] if len(entries) > 1 else ""
-    return {"done": done, "total": done + len(todo), "next": todo[0].strip() if todo else None,
+    return {"done": done, "total": done + len(todo), "next": current,
             "progress": latest[-600:]}
 
 
@@ -178,7 +198,14 @@ async def statuses(store: JobStore, model: dict[str, Any], query: str = "", rece
                    limit: int = 12) -> list[dict[str, Any]]:
     """Live top-level jobs first, then ones that stopped in the last day (failed ones offer Retry)."""
     now = time.time()
-    jobs = [j for j in await store.history(300) if j.parent is None and matches(j, query)]
+    # Live jobs however old (a book's pipeline runs for days while its searches push it out of the history), then
+    # the recent history for the ones that stopped.
+    seen: set[str] = set()
+    jobs = []
+    for j in [*await store.live(), *await store.history(300)]:
+        if j.id not in seen and j.parent is None and matches(j, query):
+            seen.add(j.id)
+            jobs.append(j)
     live = [j for j in jobs if j.status in {Status.QUEUED, Status.RUNNING, Status.WAITING}]
     def age(j: Job) -> float:
         return now - (j.finished or j.created)

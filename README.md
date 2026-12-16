@@ -315,6 +315,7 @@ law install
 | `/music <request>` | A full song: theme, genre/vibe and length (e.g. `2 min`). Tony writes the lyrics, or add a `lyrics:` line with your own; say `instrumental` for no vocals |
 | `/film <request>` | A short film (up to 2 min): shots planned from your theme or a `script:` section, rendered with fast Wan 2.2, scored and cut together. Say `no music` to skip the score |
 | `/agent <role> <task>` | Runs a role, e.g. `/agent architect design a payments API` or `/agent operator play jazz on Spotify` |
+| `/status` | The Mac's health as used / total and %: CPU and GPU cores, RAM and swap, battery (mAh, health, cycles), chip, SSD and battery temperatures, fan speeds, storage. Then each running agent: its role and step, the project and the ticket it is on, its last action, and how long the step and the whole job have run |
 | `/jobs [project or keyword]` | What's running and its health: 🟢 working, 🔵 thinking, 🟠 stalled/stuck, 🔴 failed. With a keyword: the step, last action, to-do progress and model activity, with **Retry / Skip / Restart / Cancel** buttons |
 | `/retry <job>` | Run a failed job again from the step that failed (earlier work is kept). Every failed job also asks you **Retry / Skip** with buttons |
 | `/note <project> <text>` | Tells the agent working on a project something while it works; it gets the note at its next action (also on the project's board) |

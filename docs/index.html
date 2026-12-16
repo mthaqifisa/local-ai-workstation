@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="a7ffe24aba0c1f7c063df5024aada3d03aafef9a225ce9bde4412c91689b74c0">
+  <meta name="law-docs-source" content="ef52396e78507db34bb7c7cc7ec98ec570c1f6f977499983bd49d6bae3d27654">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -372,8 +372,8 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1177</span><span class="label">automated tests, with lint and strict type
-    checks on every change</span><span class="src">2026-12-12 · pytest, ruff, mypy --strict</span></div>
+  <div class="fact"><span class="num">1193</span><span class="label">automated tests, with lint and strict type
+    checks on every change</span><span class="src">2026-12-16 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">39</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
   <div class="fact"><span class="num">0</span><span class="label">changes when the installer runs a second time: it
@@ -1171,6 +1171,14 @@ e.g. <code>/agent architect design a payments API</code> or
 <code>/agent operator play jazz on Spotify</code></td>
 </tr>
 <tr>
+<td><code>/status</code></td>
+<td>The Mac’s health as used / total and %: CPU and GPU cores, RAM and
+swap, battery (mAh, health, cycles), chip, SSD and battery temperatures,
+fan speeds, storage. Then each running agent: its role and step, the
+project and the ticket it is on, its last action, and how long the step
+and the whole job have run</td>
+</tr>
+<tr>
 <td><code>/jobs [project or keyword]</code></td>
 <td>What’s running and its health: 🟢 working, 🔵 thinking, 🟠
 stalled/stuck, 🔴 failed. With a keyword: the step, last action, to-do
@@ -1828,6 +1836,10 @@ steps”</td>
 <td>Is an agent working, thinking or stuck?</td>
 <td>Console → <strong>Agents</strong>, or
 <code>/jobs &lt;project&gt;</code> in Telegram</td>
+</tr>
+<tr>
+<td>How hot, busy or full is the Mac, and what is each agent on?</td>
+<td><code>/status</code> in Telegram</td>
 </tr>
 <tr>
 <td>A job failed or got stuck</td>

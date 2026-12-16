@@ -352,6 +352,17 @@ class LawBot:
                 await self._job(message, "ask", {"prompt": f"Search the web and answer with sources: {command.args}",
                                                  "role": "researcher"})
 
+        @dp.message(Command("status"))
+        async def status(message: Message) -> None:
+            """`/status`: the Mac's health (CPU, GPU, memory, battery, temperatures, fans, storage) and what each
+            agent is doing, on which project and ticket, and for how long."""
+            if not self._ok(message):
+                return
+            async with httpx.AsyncClient(timeout=30) as client:
+                mac = (await client.get(f"{self.api}/machine")).json()
+                agents = (await client.get(f"{self.api}/agents")).json()
+            await self._send(message.chat.id, status_text(mac, agents))
+
         @dp.message(Command("roles"))
         async def roles_(message: Message) -> None:
             if self._ok(message):
@@ -1149,6 +1160,101 @@ def _ago(t: float | None) -> str:
     return "" if not t else f"{max(0, round((time.time() - t) / 60))} min ago"
 
 
+def _span(seconds: float) -> str:
+    """A duration in words: 45 s, 12 min, 3 h 05 min, 2 d 4 h."""
+    s = max(0, int(seconds))
+    if s < 60:
+        return f"{s} s"
+    if s < 3600:
+        return f"{s // 60} min"
+    if s < 86400:
+        return f"{s // 3600} h {s % 3600 // 60:02d} min"
+    return f"{s // 86400} d {s % 86400 // 3600} h"
+
+
+def _bar(percent: float) -> str:
+    full = round(max(0.0, min(100.0, percent)) / 10)
+    return "▰" * full + "▱" * (10 - full)
+
+
+def machine_lines(m: dict[str, Any]) -> list[str]:
+    """The Mac's health as value / total (%) lines; a reading the Mac does not offer is left out."""
+    lines = []
+    c = m.get("cpu") or {}
+    if c:
+        lines.append(f"🧮 CPU {_bar(c['percent'])} {c['busy_cores']} / {c['cores']} cores ({c['percent']:.0f}%)"
+                     + (f" · load {c['load'][0]}" if c.get("load") else ""))
+    g = m.get("gpu")
+    if g:
+        cores = f"{g['busy_cores']} / {g['cores']} cores " if g.get("cores") else ""
+        lines.append(f"🎮 GPU {_bar(g['percent'])} {cores}({g['percent']}%)"
+                     + (f" · holds {g['memory_gb']} GB" if g.get("memory_gb") is not None else ""))
+    r = m.get("memory") or {}
+    if r:
+        swap = f" · swap {r['swap_used_gb']} / {r['swap_total_gb']} GB" if r.get("swap_total_gb") else ""
+        lines.append(f"🧠 RAM {_bar(r['percent'])} {r['used_gb']} / {r['total_gb']} GB ({r['percent']:.0f}%){swap}")
+    b = m.get("battery")
+    if b:
+        mah = f"{b['mah']} / {b['full_mah']} mAh, " if b.get("mah") else ""
+        health = (f" · health {b['full_mah']} / {b['design_mah']} mAh ({b['health_percent']:.0f}%), "
+                  f"{b.get('cycles', '?')} cycles" if b.get("health_percent") else "")
+        left = f", {b['remaining']} left" if b.get("remaining") else ""
+        lines.append(f"🔋 Battery {_bar(b['percent'])} {mah}{b['percent']}% · {b['state']}{left}{health}")
+    t = m.get("temperature") or {}
+    if t.get("chip"):
+        ch = t["chip"]
+        extra = "".join(f" · {name} {t[key]['c']} °C" for key, name in (("ssd", "SSD"), ("battery", "battery"))
+                        if t.get(key))
+        lines.append(f"🌡 Chip {_bar(ch['percent'])} {ch['max_c']} / {ch['limit_c']} °C ({ch['percent']:.0f}%), "
+                     f"average {ch['avg_c']} °C{extra}")
+    for i, f in enumerate(m.get("fans") or [], start=1):
+        lines.append(f"🌀 Fan {i} {_bar(f['percent'])} {f['rpm']} / {f['max_rpm']} rpm ({f['percent']:.0f}%)")
+    for d in m.get("storage") or []:
+        lines.append(f"💾 {d['name']} {_bar(d['percent'])} {d['used_gb']} / {d['total_gb']} GB "
+                     f"({d['percent']:.0f}%) · {d['free_gb']} GB free")
+    return lines
+
+
+def agent_lines(agents: dict[str, Any], now: float | None = None) -> list[str]:
+    """Each running job: its agent and step, the project and ticket, what it is doing, and for how long."""
+    now = now or time.time()
+    live = [j for j in agents.get("jobs", []) if j.get("health") in {"working", "thinking", "stalled", "stuck",
+                                                                       "queued"}]
+    if not live:
+        return ["No agent is running."]
+    out = []
+    for j in live:
+        s = j.get("stage")
+        who = (f"{s.get('role') or s['kind']} (step {s['index']}/{s['total']} {s['kind']})" if s
+               else j.get("kind", "job"))
+        project = Path(j["project"]).name if j.get("project") else None
+        block = [f"{HEALTH.get(j['health'], j['health'])} **{j['title'][:60]}** `{j['id']}`",
+                 f"  🤖 Agent: {who}" + (f" · project `{project}`" if project else "")]
+        plan = j.get("plan") or {}
+        if plan.get("next"):
+            block.append(f"  📌 Task: {plan['next'][:110]}" + (f" ({plan['done']}/{plan['total']} done)"
+                                                              if plan.get("total") else ""))
+        last = j.get("last_action")
+        if last:
+            block.append(f"  ⚙️ Doing: {last['message'][:110]} ({_ago(last['t'])})")
+        started = (s or {}).get("started")
+        block.append("  ⏱ " + (f"this step {_span(now - started)}, " if started else "")
+                     + f"whole job {_span(now - j['created'])}")
+        out.append("\n".join(block))
+    return out
+
+
+def status_text(machine: dict[str, Any], agents: dict[str, Any], now: float | None = None) -> str:
+    """Tony's /status: the Mac first, then the agents and the model they share."""
+    model = agents.get("model") or {}
+    last = model.get("last") or {}
+    gen = ("generating" if model.get("active") else "idle" if model.get("active") is False else "unknown")
+    speed = f" · last step {last['tok_s']} tok/s, context {round(last['context'] / 1000)}K" if last else ""
+    return ("**Mac**\n" + "\n".join(machine_lines(machine) or ["No readings."])
+            + "\n\n**Agents**\n" + "\n\n".join(agent_lines(agents, now))
+            + f"\n\n🧩 Model: {gen}{speed}")
+
+
 def job_line(j: dict[str, Any]) -> str:
     s = j.get("stage")
     where = f" · step {s['index']}/{s['total']} {s.get('role') or ''} {s['kind']}" if s else ""
@@ -1202,6 +1308,8 @@ def forget_spoken(audio: Path, tmp: Path) -> None:
 
 COMMANDS: list[tuple[str, str, str]] = [
     ("help", "Everything Tony can do", "/help"),
+    ("status", "The Mac's health (CPU, GPU, RAM, battery, temperature, fans, storage: used / total and %) and what "
+     "each agent is doing, on which project and task, and for how long", "/status"),
     ("rnd", "Start a book, report or research paper as a project in ~/RnD (template)", "/rnd init"),
     ("amend", "Ask for a change in a project (same as /bugfix): a ticket the agent fixes, then QA (code) or the "
      "editor (R&D) re-checks", "/amend digital-bank Chapter 3: add the DuitNow QR flow"),

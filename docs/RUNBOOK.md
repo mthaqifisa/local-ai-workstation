@@ -23,6 +23,7 @@
 | Deploying while agents work | `law install` prints "restarts on the new code between steps" | Nothing to do; `LAW_FORCE_RESTART=1 law install` restarts at once (interrupts the step) |
 | Disk filling up | Console → **Storage** (sizes per cache) | Clear a cache or all LAW caches there, or `law reclaim`; shorten retention in the same tab |
 | Is an agent working, thinking or stuck? | Console → **Agents**, or `/jobs <project>` in Telegram |
+| How hot, busy or full is the Mac, and what is each agent on? | `/status` in Telegram |
 | A job failed or got stuck | **Retry** (from the failed step, earlier work kept), **Skip** (carry on without that step) or **Restart step** (stuck); buttons in the Console and Telegram, or `law retry <id>` |
 | Cancel a job | `law cancel <id>` (cancelling a pipeline also stops its running stage and agent process) |
 | Service log | `law services logs worker` (also `api`, `omlx`, `caddy`, `valkey`, `telegram`, `comfyui`) |
