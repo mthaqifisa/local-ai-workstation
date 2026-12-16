@@ -324,5 +324,7 @@ def temperatures(readings: dict[str, list[float]] | None = None) -> dict[str, An
 
 def snapshot() -> dict[str, Any]:
     """Everything /status shows about the machine; a part this Mac cannot report is None or empty."""
-    return {"cpu": cpu(), "gpu": gpu(), "memory": memory(), "battery": battery(), "temperature": temperatures(),
-            "fans": fans(), "storage": storage()}
+    mem = memory()
+    chip = _run(["sysctl", "-n", "machdep.cpu.brand_string"]).strip()
+    return {"chip": f"{chip}, {mem['total_gb']:.0f} GB" if chip else None, "cpu": cpu(), "gpu": gpu(),
+            "memory": mem, "battery": battery(), "temperature": temperatures(), "fans": fans(), "storage": storage()}

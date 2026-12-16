@@ -19,7 +19,7 @@ from typing import Any
 import httpx
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandObject
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from law import board, bugs, deliver, improve, lead, projects, registry, secrets
 from law.paths import LawPaths, display
@@ -353,14 +353,25 @@ class LawBot:
                                                  "role": "researcher"})
 
         @dp.message(Command("status"))
-        async def status(message: Message) -> None:
-            """`/status`: the Mac's health (CPU, GPU, memory, battery, temperatures, fans, storage) and what each
-            agent is doing, on which project and ticket, and for how long."""
+        async def status(message: Message, command: CommandObject) -> None:
+            """`/status`: a dashboard picture of the Mac's health (CPU, GPU, memory, battery, temperatures, fans,
+            storage) and what each agent is doing, on which project and ticket, and for how long.
+            `/status text` sends the same as text (also the fallback when the picture cannot be drawn)."""
             if not self._ok(message):
                 return
             async with httpx.AsyncClient(timeout=30) as client:
                 mac = (await client.get(f"{self.api}/machine")).json()
                 agents = (await client.get(f"{self.api}/agents")).json()
+            if (command.args or "").strip().lower() != "text":
+                from law import status_report
+
+                try:
+                    png = await status_report.render(mac, agents)
+                except RuntimeError as exc:
+                    log.warning("status picture: %s", exc)
+                else:
+                    await self.bot.send_photo(message.chat.id, BufferedInputFile(png, "status.png"))
+                    return
             await self._send(message.chat.id, status_text(mac, agents))
 
         @dp.message(Command("roles"))
@@ -1308,8 +1319,9 @@ def forget_spoken(audio: Path, tmp: Path) -> None:
 
 COMMANDS: list[tuple[str, str, str]] = [
     ("help", "Everything Tony can do", "/help"),
-    ("status", "The Mac's health (CPU, GPU, RAM, battery, temperature, fans, storage: used / total and %) and what "
-     "each agent is doing, on which project and task, and for how long", "/status"),
+    ("status", "A dashboard picture of the Mac's health (CPU, GPU, RAM, battery, temperature, fans, storage: used / "
+     "total and %) and what each agent is doing, on which project and task, and for how long; `/status text` for "
+     "text", "/status"),
     ("rnd", "Start a book, report or research paper as a project in ~/RnD (template)", "/rnd init"),
     ("amend", "Ask for a change in a project (same as /bugfix): a ticket the agent fixes, then QA (code) or the "
      "editor (R&D) re-checks", "/amend digital-bank Chapter 3: add the DuitNow QR flow"),
