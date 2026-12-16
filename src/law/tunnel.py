@@ -144,7 +144,9 @@ class Tunnel:
         if not installed():
             return False
         done = self._dt("user", "show", timeout=20)
-        return done.returncode == 0 and "not logged in" not in (done.stdout + done.stderr).lower()
+        # Only "Logged in as …" counts: "Not logged in." and "Login token expired." both exit 0 (seen 2026-12-16,
+        # when an expired GitHub sign-in left the host running but refused by the relay).
+        return done.returncode == 0 and re.search(r"^\s*logged in as\b", done.stdout, re.I | re.M) is not None
 
     def show(self, tunnel_id: str) -> dict[str, Any] | None:
         done = self._dt("show", tunnel_id, "--json")
@@ -247,6 +249,10 @@ class Tunnel:
         elif restart:
             self._launchctl("kickstart", "-k", f"gui/{os.getuid()}/{LABEL}")
 
+    def restart_host(self) -> None:
+        """Restart the host so it picks up a fresh sign-in (it does not reconnect by itself once refused)."""
+        self._launchctl("kickstart", "-k", f"gui/{os.getuid()}/{LABEL}")
+
     def _stop_host(self) -> None:
         self._launchctl("bootout", f"gui/{os.getuid()}/{LABEL}")
 
@@ -278,8 +284,8 @@ class Tunnel:
             return closed
         if not self.signed_in():
             self.save(data)
-            raise TunnelError(f"devtunnel is not signed in: Console → Settings → Port forwarding → Sign in, or run "
-                              f"`{LOGIN_HINT}` on the Mac")
+            raise TunnelError(f"devtunnel is not signed in (or its sign-in expired): send /portforward login, use "
+                              f"Console → Settings → Port forwarding → Sign in, or run `{LOGIN_HINT}` on the Mac")
         tunnel_id = self.tunnel_id(data)
         current = self.ports_of(self.show(tunnel_id) or {})
         changed = False
@@ -320,7 +326,7 @@ class Tunnel:
         open) and return its address. Does nothing to a port that is already on and served."""
         data = self.load()
         entry = data["ports"].get(str(port))
-        if entry and entry.get("on") and entry.get("url") and self.hosting():
+        if entry and entry.get("on") and entry.get("url") and self.hosting() and self.signed_in():
             return Forward(port, str(entry["url"]), already=True)
         if entry is None:
             self.set_port(port, on=True, public=False, hours=None)

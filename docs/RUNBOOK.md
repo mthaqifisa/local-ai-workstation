@@ -26,6 +26,8 @@
 | How hot, busy or full is the Mac, and what is each agent on? | `/status` in Telegram |
 | A job failed or got stuck | **Retry** (from the failed step, earlier work kept), **Skip** (carry on without that step) or **Restart step** (stuck); buttons in the Console and Telegram, or `law retry <id>` |
 | Cancel a job | `law cancel <id>` (cancelling a pipeline also stops its running stage and agent process) |
+| Pause a request, or let another go first | Console → Agents: **Hold** (out of the queue, or its running step stops; work kept), **Resume** (back to its place, at the step it was on), **Run now** (shown when more than one request is live: holds the running one, runs this first, resumes the held one when it ends). API: `POST /jobs/<id>/hold`, `/resume`, `/runnow` |
+| Port forward link loads forever or loops through GitHub sign-in | The tunnel's GitHub sign-in expired (`devtunnel user show` says "Login token expired."; the host keeps running but the relay refuses it). Send `/portforward login` (or Console → Settings → Port forwarding → Sign in) and enter the code on GitHub; LAW restarts the tunnel within ten minutes, or `launchctl kickstart -k gui/$(id -u)/com.law6.tunnel` |
 | Service log | `law services logs worker` (also `api`, `omlx`, `caddy`, `valkey`, `telegram`, `comfyui`) |
 | Restart a service | `law services restart worker` |
 | Models on disk | `law models list` |

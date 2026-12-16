@@ -26,6 +26,7 @@ class Status(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     DEAD = "dead"            # exhausted retries
+    HELD = "held"            # put on hold by the owner: out of the queue, its place and work kept, until resumed
 
     @property
     def terminal(self) -> bool:
@@ -62,6 +63,9 @@ class Job(BaseModel):
     stage: int = 0
     reply_to: dict[str, Any] | None = None  # e.g. {"telegram_chat": 123, "message": 45}
     cancel_requested: bool = False
+    hold_requested: bool = False  # running: stop it and put it on hold (not a failure, the attempt is given back)
+    held_by: str | None = None    # held to let this job run first ("Run now"); resumed when that job ends
+    urgent: bool = False          # "Run now": starts before everything else that is queued
 
     def wait_seconds(self, now: float) -> float:
         return max(0.0, now - self.enqueued)

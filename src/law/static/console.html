@@ -76,6 +76,7 @@
   .h-thinking, .h-queued { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
   .h-stalled, .h-stuck { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
   .h-failed, .h-cancelled { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
+  .h-held { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
   .h-done { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
   .kv { display: grid; grid-template-columns: 120px 1fr; gap: 4px 12px; margin-top: 12px; font-size: 13px; }
   .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
@@ -466,9 +467,12 @@ async function refreshSystem() {
 
 // ---- agents ----
 const HEALTH = {working: "🟢 working", thinking: "🔵 thinking", queued: "🔵 queued", stalled: "🟠 stalled",
-                stuck: "🟠 stuck", failed: "🔴 failed", cancelled: "🔴 cancelled", done: "✅ done"};
+                stuck: "🟠 stuck", held: "⏸ on hold", failed: "🔴 failed", cancelled: "🔴 cancelled", done: "✅ done"};
 const ACTION = {retry: ["🔁 Retry", "primary"], skip: ["⏭ Skip", ""], restart: ["🔄 Restart step", "primary"],
+                hold: ["⏸ Hold", ""], resume: ["▶ Resume", "primary"], runnow: ["⏩ Run now", "primary"],
                 cancel: ["Cancel", "danger"]};
+const DONE_TOAST = {hold: "On hold", resume: "Resumed", runnow: "Running first; the running ones resume after it",
+                    cancel: "Cancelled", retry: "Retrying", skip: "Skipped", restart: "Restarting step"};
 const mins = (t) => t ? Math.max(0, Math.round((Date.now() / 1000 - t) / 60)) : null;
 const hm = (t) => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
 async function refreshAgents() {
@@ -504,8 +508,9 @@ async function refreshAgents() {
   document.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
     const act = b.dataset.act, id = b.dataset.id;
     if (act === "cancel" && !confirm(`Cancel ${id}?`)) return;
+    if (act === "runnow" && !confirm(`Run ${id} now? The running request is held and resumes by itself once ${id} ends.`)) return;
     b.disabled = true;
-    try { await api(`/jobs/${id}/${act}`, {method: "POST"}); toast(`${ACTION[act][0]}: ${id}`); }
+    try { await api(`/jobs/${id}/${act}`, {method: "POST"}); toast(`${DONE_TOAST[act] || ACTION[act][0]}: ${id}`); }
     catch (e) { toast("Not done: " + e.message); }
     refreshAgents();
   });

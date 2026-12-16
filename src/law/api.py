@@ -224,6 +224,30 @@ def create_app(
         job = await store.request_cancel(job_id)
         return CancelResponse(id=job.id, status=job.status.value, cancel_requested=job.cancel_requested)
 
+    @app.post("/jobs/{job_id}/hold", response_model=Job)
+    async def hold(job_id: str, store: StoreDep) -> Job:
+        """Put a request on hold: it leaves the queue, or its running step stops and waits (work kept)."""
+        await _require(store, job_id)
+        return await store.hold(job_id)
+
+    @app.post("/jobs/{job_id}/resume", response_model=Job)
+    async def resume(job_id: str, store: StoreDep) -> Job:
+        """Take a request off hold: back to its place in the queue, at the step it was on."""
+        await _require(store, job_id)
+        try:
+            return await store.resume(job_id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/jobs/{job_id}/runnow", response_model=Job)
+    async def run_now(job_id: str, store: StoreDep) -> Job:
+        """Run a request first: hold what runs now, run this one, then resume the held ones by themselves."""
+        await _require(store, job_id)
+        try:
+            return await store.run_now(job_id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
     @app.post("/jobs/{job_id}/retry", response_model=Job)
     async def retry(job_id: str, store: StoreDep, resolve: ResolveDep) -> Job:
         """Run a failed, cancelled or stuck job again: a pipeline from its stopped stage (earlier results kept),

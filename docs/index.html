@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="4a7b0526702daa321d7957179be44ea5562fabb54935088a029a7d59faf7de3f">
+  <meta name="law-docs-source" content="834eb066535cda9e2839961fad000ab9577ce990a4290e53635887f7a0885eb0">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -372,8 +372,8 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1197</span><span class="label">automated tests, with lint and strict type
-    checks on every change</span><span class="src">2026-12-16 · pytest, ruff, mypy --strict</span></div>
+  <div class="fact"><span class="num">1209</span><span class="label">automated tests, with lint and strict type
+    checks on every change</span><span class="src">2026-12-17 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">39</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
   <div class="fact"><span class="num">0</span><span class="label">changes when the installer runs a second time: it
@@ -1396,7 +1396,11 @@ themselves after the Mac restarts.</li>
 and their links; <code>/portforward default</code> opens the Console
 (8100) if it is not open yet and sends its link;
 <code>/portforward 3000</code> opens another port;
-<code>/portforward off 3000</code> closes one.</li>
+<code>/portforward off 3000</code> closes one;
+<code>/portforward login</code> gives a GitHub code when the tunnel’s
+sign-in has expired (LAW checks it every ten minutes while a port is
+open, tells you once, and restarts the tunnel when you have signed in
+again).</li>
 <li><strong>Terminal</strong>: <code>law tunnel</code> lists,
 <code>law tunnel 3000</code> opens, <code>law tunnel 3000 --off</code>
 closes.</li>
@@ -1533,8 +1537,12 @@ token in the project).</li>
 <tr>
 <td>LAW Console → <strong>Agents</strong></td>
 <td>Live health of every running job (working / thinking / stalled /
-stuck / failed), its step, last actions, to-do progress and the model’s
-activity, with Retry / Skip / Restart / Cancel</td>
+stuck / on hold / failed), its step, last actions, to-do progress and
+the model’s activity, with Retry / Skip / Restart / Cancel, <strong>Hold
+/ Resume</strong> (a held request keeps its place and its work; a
+running step stops and runs again on resume) and, when more than one
+request is live, <strong>Run now</strong> (holds the running request,
+runs this one first, then resumes the held one by itself)</td>
 <td>—</td>
 </tr>
 <tr>
@@ -1853,6 +1861,26 @@ step</strong> (stuck); buttons in the Console and Telegram, or
 <td>Cancel a job</td>
 <td><code>law cancel &lt;id&gt;</code> (cancelling a pipeline also stops
 its running stage and agent process)</td>
+</tr>
+<tr>
+<td>Pause a request, or let another go first</td>
+<td>Console → Agents: <strong>Hold</strong> (out of the queue, or its
+running step stops; work kept), <strong>Resume</strong> (back to its
+place, at the step it was on), <strong>Run now</strong> (shown when more
+than one request is live: holds the running one, runs this first,
+resumes the held one when it ends). API:
+<code>POST /jobs/&lt;id&gt;/hold</code>, <code>/resume</code>,
+<code>/runnow</code></td>
+</tr>
+<tr>
+<td>Port forward link loads forever or loops through GitHub sign-in</td>
+<td>The tunnel’s GitHub sign-in expired
+(<code>devtunnel user show</code> says “Login token expired.”; the host
+keeps running but the relay refuses it). Send
+<code>/portforward login</code> (or Console → Settings → Port forwarding
+→ Sign in) and enter the code on GitHub; LAW restarts the tunnel within
+ten minutes, or
+<code>launchctl kickstart -k gui/$(id -u)/com.law6.tunnel</code></td>
 </tr>
 <tr>
 <td>Service log</td>

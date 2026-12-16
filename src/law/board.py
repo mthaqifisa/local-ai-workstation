@@ -43,7 +43,7 @@ Column = Literal["todo", "progress", "approval", "done", "failed"]
 COLUMNS: list[tuple[Column, str]] = [("todo", "To do"), ("progress", "In progress"),
                                      ("approval", "Waiting for approval"), ("done", "Completed"),
                                      ("failed", "Failed / cancelled")]
-LIVE = {Status.QUEUED, Status.RUNNING, Status.WAITING}
+LIVE = {Status.QUEUED, Status.RUNNING, Status.WAITING, Status.HELD}  # held: paused, not ended
 APPROVE = {"awaiting_go": "go", "awaiting_verification": "allgood"}  # the owner's yes at each gate
 STOPPED = {Status.FAILED, Status.DEAD, Status.CANCELLED}
 DECISIONS = {"go": "Go", "nogo": "No go", "changes": "Needs changes", "allgood": "All good", "resume": "Resumed"}

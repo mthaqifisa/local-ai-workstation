@@ -45,6 +45,9 @@ class Running:
 
 
 def effective_class(job: Job, now: float, aging_s: float) -> int:
+    """-1 for a job the owner chose to "Run now" (before every class), else its class aged toward 0."""
+    if job.urgent:
+        return -1
     return max(0, int(job.priority) - math.floor(job.wait_seconds(now) / aging_s))
 
 

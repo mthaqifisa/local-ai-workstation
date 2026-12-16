@@ -616,7 +616,8 @@ class LawBot:
     async def _port_forward(self, chat: int, arg: str) -> None:
         """`/portforward`: the ports and their links; `/portforward default|<port>`: open it (nothing to do when it
         already is) and send the link; `/portforward off <port>`: close it. LAW's own dev tunnel, no VS Code
-        (owner 2026-12-11, law.tunnel); the same settings as Console → Settings → Port forwarding."""
+        (owner 2026-12-11, law.tunnel); the same settings as Console → Settings → Port forwarding.
+        `/portforward login`: a GitHub device code to sign the tunnel in again."""
         from law import tunnel
 
         t = tunnel.Tunnel(LawPaths.from_env())
@@ -626,6 +627,11 @@ class LawBot:
                 await self._send(chat, "🔌 **Port forwarding**\n" + tunnel.describe(await asyncio.to_thread(t.status))
                                  + "\n\n`/portforward default` opens the Console · `/portforward off 3000` closes a "
                                  "port · more choices (public, hours) in Console → Settings")
+                return
+            if words[0].lower() == "login":
+                code = await asyncio.to_thread(t.start_login)
+                await self._send(chat, f"🔑 Open {code['url']} and enter `{code['code']}` (GitHub, about 15 minutes). "
+                                 "The tunnel picks the sign-in up within ten minutes, or send `/portforward default`.")
                 return
             if words[0].lower() == "off":
                 port = tunnel.parse_port(words[1] if len(words) > 1 else "")
@@ -773,7 +779,7 @@ class LawBot:
         """A pipeline of this project is queued or running."""
         async with httpx.AsyncClient(timeout=30) as client:
             data = (await client.get(f"{self.api}/jobs", params={"limit": 200})).json()
-        return any(j.get("parent") is None and j.get("status") in {"queued", "running", "waiting"}
+        return any(j.get("parent") is None and j.get("status") in LIVE  # a held pipeline still owns the project
                    and (j.get("payload") or {}).get("project") == pid for j in data)
 
     async def _ahead_of(self, job_id: str) -> int:
@@ -1164,7 +1170,8 @@ BUTTONS = {"go": "✅ Go", "nogo": "❌ No go", "allgood": "👍 All good", "cha
 NEEDS_NOTE = {"nogo", "changes", "resume"}
 JOB_BUTTONS = {"retry": "🔁 Retry", "skip": "⏭ Skip", "restart": "🔄 Restart step", "cancel": "🛑 Cancel"}
 HEALTH = {"working": "🟢 working", "thinking": "🔵 thinking", "queued": "🔵 queued", "stalled": "🟠 stalled",
-          "stuck": "🟠 stuck", "failed": "🔴 failed", "cancelled": "🔴 cancelled", "done": "✅ done"}
+          "stuck": "🟠 stuck", "held": "⏸ on hold", "failed": "🔴 failed", "cancelled": "🔴 cancelled",
+          "done": "✅ done"}
 
 
 def _ago(t: float | None) -> str:
@@ -1230,7 +1237,7 @@ def agent_lines(agents: dict[str, Any], now: float | None = None) -> list[str]:
     """Each running job: its agent and step, the project and ticket, what it is doing, and for how long."""
     now = now or time.time()
     live = [j for j in agents.get("jobs", []) if j.get("health") in {"working", "thinking", "stalled", "stuck",
-                                                                       "queued"}]
+                                                                       "queued", "held"}]
     if not live:
         return ["No agent is running."]
     out = []
@@ -1303,7 +1310,7 @@ def job_card(j: dict[str, Any], model: dict[str, Any]) -> str:
     if j.get("project"):
         lines.append(f"Folder: `{j['project']}`")
     return "\n".join(lines)
-LIVE = {"queued", "running", "waiting"}
+LIVE = {"queued", "running", "waiting", "held"}
 def stopped_file() -> Path:
     """What /stopall stopped, for /resume."""
     return LawPaths.from_env().state / "stopped-jobs.json"

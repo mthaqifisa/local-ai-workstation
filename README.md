@@ -436,7 +436,9 @@ sign in with GitHub once (the installer offers it, or Console → Settings → P
 - **Same link every time**: LAW keeps one tunnel, so a port's address never changes, and ports that are on come back
   by themselves after the Mac restarts.
 - **Telegram**: `/portforward` lists the ports and their links; `/portforward default` opens the Console (8100) if it
-  is not open yet and sends its link; `/portforward 3000` opens another port; `/portforward off 3000` closes one.
+  is not open yet and sends its link; `/portforward 3000` opens another port; `/portforward off 3000` closes one; `/portforward login` gives a GitHub code when
+  the tunnel's sign-in has expired (LAW checks it every ten minutes while a port is open, tells you once, and restarts
+  the tunnel when you have signed in again).
 - **Terminal**: `law tunnel` lists, `law tunnel 3000` opens, `law tunnel 3000 --off` closes.
 
 The Console has no login, so a public 8100 lets anyone with the link control LAW: keep it private unless you mean it.
@@ -546,7 +548,7 @@ Apps the agents build may call LAW at runtime (the development rules tell them h
 |---|---|---|
 | `v6/` (git) | Code, `settings/` (models, ports, roles), `knowledge/`, `trained/`, docs | Yes, via git |
 | `~/LAW/` | Models, caches, containers, generated media, logs, secrets (`state/.env`) | No, and that's fine |
-| LAW Console → **Agents** | Live health of every running job (working / thinking / stalled / stuck / failed), its step, last actions, to-do progress and the model's activity, with Retry / Skip / Restart / Cancel | — |
+| LAW Console → **Agents** | Live health of every running job (working / thinking / stalled / stuck / on hold / failed), its step, last actions, to-do progress and the model's activity, with Retry / Skip / Restart / Cancel, **Hold / Resume** (a held request keeps its place and its work; a running step stops and runs again on resume) and, when more than one request is live, **Run now** (holds the running request, runs this one first, then resumes the held one by itself) | — |
 | `<project>/.law/` | A project's brief, requests, research, plan, progress and bug list (commit it with the project) | With the project |
 | `<project>/qa/` | QA's regression pack: black-box checks of the product, re-run every QA round (written by QA only) | With the project |
 | LAW Console → **Projects** | A Jira-style board per project, built from what the agents record (stages and their logs, the coder's `PLAN.md` tickets and commits, `BUGS.md`): proposal, QA, development, bug fixes, your approvals, with notes | — |

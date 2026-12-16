@@ -93,14 +93,14 @@ Resolver = Callable[[Job], Job]  # fills resource / lane / mem_gb from the regis
 
 
 async def submit_stage(store: JobStore, resolve: Callable[[Job], Job], root: Job, index: int,
-                       carry: dict[str, Any]) -> Job:
+                       carry: dict[str, Any], *, held: bool = False) -> Job:
     spec = root.payload["_stages"][index]
     stage = Job(kind=spec["kind"], payload={**spec.get("payload", {}), "_carry": carry},
                 priority=Priority(spec.get("priority", int(root.priority))), source=root.source,
-                parent=root.id, stage=index, reply_to=None)
+                parent=root.id, stage=index, reply_to=None, urgent=root.urgent)
     stage.created = root.created
     stage = resolve(stage)
-    await store.submit(stage)
+    await store.submit(stage, held=held)
     total = len(root.payload["_stages"])
     await store.event(root.id, "progress",
                       {"message": f"stage {index + 1}/{total}: {stage.kind}", "stage_job": stage.id})
@@ -203,6 +203,9 @@ class Worker:
                 continue
             if job.cancel_requested:
                 await self.store.finish(job, Status.CANCELLED, error="cancelled by user")
+            elif job.hold_requested:
+                job.attempts = max(0, job.attempts - 1)
+                await self.store.park(job)
             elif job.attempts >= job.max_attempts:
                 await self.store.finish(job, Status.DEAD, error="worker died; retries exhausted")
                 await self._fail_parent(job, Status.FAILED, f"stage {job.stage} died: worker died; retries exhausted")
@@ -328,8 +331,13 @@ class Worker:
                 await self.store.finish(job, Status.DONE, result=outcome.result)
                 await self._advance_parent(job, outcome.result)
         except Cancelled:
-            await self.store.finish(job, Status.CANCELLED, error="cancelled by user")
-            await self._fail_parent(job, Status.CANCELLED, "stage cancelled")
+            fresh = await self.store.get(job.id)
+            if fresh is not None and fresh.hold_requested and not fresh.cancel_requested:
+                fresh.attempts = max(0, fresh.attempts - 1)  # a hold is not a failed attempt
+                await self.store.park(fresh)  # the pipeline stays on hold with it; resume runs this step again
+            else:
+                await self.store.finish(job, Status.CANCELLED, error="cancelled by user")
+                await self._fail_parent(job, Status.CANCELLED, "stage cancelled")
         except Fatal as exc:
             await self.store.finish(job, Status.FAILED, error=str(exc))
             await self._fail_parent(job, Status.FAILED, f"stage {job.stage} failed: {exc}")
@@ -392,7 +400,8 @@ class Worker:
         root.payload = {**root.payload, "_carry": carry, "_stages": stages}
         await self.store.save(root)
         if nxt < len(stages):
-            await self._submit_stage(root, nxt, carry)
+            # a pipeline put on hold while this step finished: its next step is filed on hold, to start on resume
+            await submit_stage(self.store, self.resolve, root, nxt, carry, held=root.status is Status.HELD)
         else:
             final = {k: v for k, v in carry.items() if not k.startswith("_")}
             await self.store.finish(root, Status.DONE, result=final)

@@ -21,9 +21,9 @@ WIDTH = 1000  # CSS pixels; rendered at SCALE for a sharp photo on a phone
 SCALE = 1.6
 TIMEOUT_MS = 15_000
 CALM, BUSY, HOT = "#4fd1c5", "#f5b942", "#ff6b5e"
-LIVE = {"working", "thinking", "stalled", "stuck", "queued"}
+LIVE = {"working", "thinking", "stalled", "stuck", "queued", "held"}
 HEALTH = {"working": ("Working", CALM), "thinking": ("Thinking", "#7aa7ff"), "queued": ("Queued", "#7aa7ff"),
-          "stalled": ("Stalled", BUSY), "stuck": ("Stuck", HOT)}
+          "stalled": ("Stalled", BUSY), "stuck": ("Stuck", HOT), "held": ("On hold", "#9aa3b2")}
 
 
 def level(percent: float, inverse: bool = False) -> str:

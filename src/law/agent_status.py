@@ -124,6 +124,8 @@ def health(job: Job, stage: Job | None, last_action: float | None, last_write: f
         return "failed"
     if job.status is Status.CANCELLED:
         return "cancelled"
+    if job.status is Status.HELD:
+        return "held"
     target = stage or job
     if target.status is Status.QUEUED:
         return "queued"
@@ -176,12 +178,15 @@ async def job_status(store: JobStore, job: Job, model: dict[str, Any], now: floa
 
 
 def actions_for(state: str, pipeline: bool) -> list[str]:
+    """The buttons of a request. "runnow" is added by `statuses` when more than one request is live."""
     if state in {"failed", "cancelled"}:
         return ["retry", "skip"] if pipeline else ["retry"]
     if state in {"stalled", "stuck"}:
-        return ["restart", "cancel"] if pipeline else ["cancel"]
+        return ["restart", "hold", "cancel"] if pipeline else ["hold", "cancel"]
     if state in {"working", "thinking", "queued"}:
-        return ["cancel"]
+        return ["hold", "cancel"]
+    if state == "held":
+        return ["resume", "cancel"]
     return []
 
 
@@ -206,7 +211,7 @@ async def statuses(store: JobStore, model: dict[str, Any], query: str = "", rece
         if j.id not in seen and j.parent is None and matches(j, query):
             seen.add(j.id)
             jobs.append(j)
-    live = [j for j in jobs if j.status in {Status.QUEUED, Status.RUNNING, Status.WAITING}]
+    live = [j for j in jobs if j.status in {Status.QUEUED, Status.RUNNING, Status.WAITING, Status.HELD}]
     def age(j: Job) -> float:
         return now - (j.finished or j.created)
 
@@ -217,4 +222,10 @@ async def statuses(store: JobStore, model: dict[str, Any], query: str = "", rece
     picked = [await job_status(store, j, model, now) for j in (live + stopped + finished)[:limit]]
     # a job that stopped is superseded once a newer one works in the same folder (e.g. a project restarted)
     busy = {s["project"] for s in picked if s["health"] not in STOPPED and s["project"]}
-    return [s for s in picked if s["health"] not in STOPPED or not s["project"] or s["project"] not in busy]
+    shown = [s for s in picked if s["health"] not in STOPPED or not s["project"] or s["project"] not in busy]
+    # More than one request: each one that waits (queued or on hold) can be run now, ahead of the running ones.
+    if sum(1 for s in shown if s["health"] not in STOPPED) > 1:
+        for s in shown:
+            if s["health"] in {"queued", "held"}:
+                s["actions"] = ["runnow", *s["actions"]]
+    return shown
