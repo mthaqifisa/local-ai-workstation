@@ -122,12 +122,15 @@ component and port, is in [Architecture](#architecture).
 <p class="lede">The LAW Console runs at <code>http://127.0.0.1:8100</code> on the Mac (and at the Mac's address on
 your network). Every tab, as it looks on a working day:</p>
 <div class="gallery">
-  <figure class="wide"><img src="docs/images/screenshots/console-overview.png" alt="Console overview: CPU, memory, GPU, storage, models in memory and the queue">
-    <figcaption><strong>Overview.</strong> CPU, memory, GPU and storage of the Mac, the models in memory and the job
-    queue, live.</figcaption></figure>
-  <figure class="wide"><img src="docs/images/screenshots/console-agents.png" alt="Agents: the model's current generation, the running agent's step, last action and progress">
+  <figure class="wide"><img src="docs/images/screenshots/console-overview.png" alt="Console overview: CPU, memory, GPU and storage cards with icons, a thermometer for the chip temperature, a spinning turbine for each fan, the models in memory and the queue">
+    <figcaption><strong>Overview.</strong> CPU, memory, GPU and storage of the Mac; the chip temperature on a
+    thermometer (with the SSD and battery); each fan as a turbine spinning at its real speed; the models in memory
+    and the job queue, live.</figcaption></figure>
+  <figure class="wide"><img src="docs/images/screenshots/console-agents.png" alt="Agents: the model's current generation, the running agent's step, last action and progress, with Hold and Cancel">
     <figcaption><strong>Agents.</strong> What the model is generating, each agent's current step, its last action and
-    how far it is through its plan, with a Cancel button.</figcaption></figure>
+    how far it is through its plan. <strong>Hold</strong> pauses a request (its work kept), <strong>Resume</strong>
+    continues it, <strong>Run now</strong> lets a waiting request go first and resumes the held one after it, and
+    <strong>Cancel</strong> stops it.</figcaption></figure>
   <figure class="wide"><img src="docs/images/screenshots/console-projects.png" alt="Projects: a project board with To do, In progress, Waiting for approval, Completed and Failed columns">
     <figcaption><strong>Projects.</strong> Every project, software or document, as a board of tickets, with estimates
     that recalibrate to the real pace and a live countdown on the running ticket.</figcaption></figure>
@@ -147,9 +150,10 @@ your network). Every tab, as it looks on a working day:</p>
   <figure><img src="docs/images/screenshots/console-personas.png" alt="Personas: the agent roles and the coder role's editable instructions">
     <figcaption><strong>Personas.</strong> Each role's instructions, model, reasoning and tools, editable; saving
     regenerates the agents.</figcaption></figure>
-  <figure><img src="docs/images/screenshots/console-settings.png" alt="Settings: the Telegram bot, allowed users and the report email">
-    <figcaption><strong>Settings.</strong> The Telegram bot and who may use it, and where finished documents are
-    emailed. Secrets are stored only in <code>~/LAW/state/.env</code>.</figcaption></figure>
+  <figure><img src="docs/images/screenshots/console-settings.png" alt="Settings: the Telegram bot, allowed users, the report email and port forwarding">
+    <figcaption><strong>Settings.</strong> The Telegram bot and who may use it, where finished documents are
+    emailed, and port forwarding: reach the Mac from anywhere over a private link (if its GitHub sign-in expires,
+    Tony sends you a code). Secrets are stored only in <code>~/LAW/state/.env</code>.</figcaption></figure>
 </div>
 
 <h3 class="gallery-title">One example of agent output: a technical book with working Go and Java code</h3>

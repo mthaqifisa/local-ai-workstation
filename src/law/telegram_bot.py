@@ -1378,8 +1378,9 @@ COMMANDS: list[tuple[str, str, str]] = [
     ("cancel", "Stop a job (newest if no id)", "/cancel"),
     ("stopall", "Stop every running job (work so far is kept); /resume starts them again", "/stopall"),
     ("portforward", "Open a port of this Mac over the internet without VS Code and get its link (default = the LAW "
-     "Console, 8100; the link stays the same); no argument lists the ports, `off <port>` closes one; public/private "
-     "and open hours in Console → Settings", "/portforward default"),
+     "Console, 8100; the link stays the same); no argument lists the ports, `off <port>` closes one, `login` sends a "
+     "GitHub code when the tunnel's sign-in has expired; public/private and open hours in Console → Settings",
+     "/portforward default"),
     ("scrap", "Delete a project from LAW: its jobs, board and record; its folder goes to LAW's trash "
      "(asks first)", "/scrap office-chat"),
     ("retry", "Run a failed job again from the step that failed (earlier work is kept)", "/retry 8f22ebbaef49"),
