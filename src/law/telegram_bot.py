@@ -626,7 +626,8 @@ class LawBot:
             if not words or words[0].lower() in ("status", "list"):
                 await self._send(chat, "🔌 **Port forwarding**\n" + tunnel.describe(await asyncio.to_thread(t.status))
                                  + "\n\n`/portforward default` opens the Console · `/portforward off 3000` closes a "
-                                 "port · more choices (public, hours) in Console → Settings")
+                                 "port · `/portforward login` if its GitHub sign-in expired · more choices "
+                                 "(public, hours) in Console → Settings")
                 return
             if words[0].lower() == "login":
                 code = await asyncio.to_thread(t.start_login)
@@ -1377,9 +1378,8 @@ COMMANDS: list[tuple[str, str, str]] = [
      "details with Retry / Skip / Restart buttons", "/jobs lan-chat"),
     ("cancel", "Stop a job (newest if no id)", "/cancel"),
     ("stopall", "Stop every running job (work so far is kept); /resume starts them again", "/stopall"),
-    ("portforward", "Open a port of this Mac over the internet without VS Code and get its link (default = the LAW "
-     "Console, 8100; the link stays the same); no argument lists the ports, `off <port>` closes one, `login` sends a "
-     "GitHub code when the tunnel's sign-in has expired; public/private and open hours in Console → Settings",
+    ("portforward", "Open a port of this Mac over the internet and get its link (default = the Console, 8100); no "
+     "argument lists the ports, `off <port>` closes one, `login` sends a GitHub code if the tunnel's sign-in expired",
      "/portforward default"),
     ("scrap", "Delete a project from LAW: its jobs, board and record; its folder goes to LAW's trash "
      "(asks first)", "/scrap office-chat"),
