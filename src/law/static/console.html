@@ -591,8 +591,11 @@ async function refreshAgents() {
   if (!changed) return;
   document.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
     const act = b.dataset.act, id = b.dataset.id;
-    if (act === "cancel" && !confirm(`Cancel ${id}?`)) return;
-    if (act === "runnow" && !confirm(`Run ${id} now? The running request is held and resumes by itself once ${id} ends.`)) return;
+    const ask = {
+      cancel: ["Cancel this request?", `${id} stops now. Retry runs it again later.`, "Cancel request"],
+      runnow: ["Run this request now?", `The running request is held and resumes by itself once ${id} ends.`, "Run now"],
+    }[act];
+    if (ask && !(await askChoice(ask[0], ask[1], [{label: "Keep as is", value: false}, {label: ask[2], value: true, primary: true}]))) return;
     b.disabled = true;
     try { await api(`/jobs/${id}/${act}`, {method: "POST"}); toast(`${DONE_TOAST[act] || ACTION[act][0]}: ${id}`); }
     catch (e) { toast("Not done: " + e.message); }
@@ -797,7 +800,8 @@ setInterval(() => { if ($("#projects").classList.contains("active") && !document
 const RKEYS = ["jobs_days", "agent_sessions_days", "logs_days", "trash_days", "llm_ssd_cache_gb"];
 const gbs = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
 async function clearCaches(ids, label) {
-  if (!confirm(`Clear ${label}?`)) return;
+  if (!(await askChoice(`Clear ${label}?`, "The cleared files cannot be brought back.",
+    [{label: "Keep", value: false}, {label: "Clear", value: true, primary: true}]))) return;
   toast("Clearing…");
   try {
     const r = await api("/storage/clear", {method: "POST", body: JSON.stringify({ids})});
