@@ -21,7 +21,7 @@ from typing import Any
 import httpx
 
 from law.handlers.base import STALL_GRACE
-from law.queue.jobs import Job, Status
+from law.queue.jobs import ANSWERS_A_PAGE, Job, Status
 from law.queue.store import JobStore
 
 ACTIVE_S = 300
@@ -173,14 +173,15 @@ async def job_status(store: JobStore, job: Job, model: dict[str, Any], now: floa
         "last_10min": {"reads": count("📖"), "commands": count("▶"), "edits": count("✏️"), "web": count("🌐")},
         "project": str(project) if project else None,
         "plan": plan_summary(project) if project and project.is_dir() and state not in STOPPED else None,
-        "actions": actions_for(state, bool(total)),
+        "actions": actions_for(state, bool(total), retryable=job.source not in ANSWERS_A_PAGE),
     }
 
 
-def actions_for(state: str, pipeline: bool) -> list[str]:
-    """The buttons of a request. "runnow" is added by `statuses` when more than one request is live."""
+def actions_for(state: str, pipeline: bool, *, retryable: bool = True) -> list[str]:
+    """The buttons of a request. "runnow" is added by `statuses` when more than one request is live; a request whose
+    answer went to a page (a board turn) is asked again there, so it has no Retry."""
     if state in {"failed", "cancelled"}:
-        return ["retry", "skip"] if pipeline else ["retry"]
+        return ["retry", "skip"] if pipeline else ["retry"] if retryable else []
     if state in {"stalled", "stuck"}:
         return ["restart", "hold", "cancel"] if pipeline else ["hold", "cancel"]
     if state in {"working", "thinking", "queued"}:

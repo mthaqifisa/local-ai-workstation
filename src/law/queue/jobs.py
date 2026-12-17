@@ -40,6 +40,11 @@ def new_id() -> str:
     return uuid.uuid4().hex[:12]
 
 
+# Sources whose jobs answer a page that waits for them (a board's AI turn, its speech): once that page has moved on,
+# no one collects a rerun, so such a job is asked again from its page, never retried from the queue (2026-12-17: a
+# board turn retried from the Console's Agents tab hours later ran for minutes and drew nothing).
+ANSWERS_A_PAGE = frozenset({"draw"})
+
 class Job(BaseModel):
     id: str = Field(default_factory=new_id)
     kind: str

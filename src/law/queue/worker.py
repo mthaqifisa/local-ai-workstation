@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from law.queue.awake import KeepAwake
-from law.queue.jobs import Job, Priority, Status
+from law.queue.jobs import ANSWERS_A_PAGE, Job, Priority, Status
 from law.queue.scheduler import Capacity, Running, pick
 from law.queue.store import JobStore
 
@@ -135,16 +135,23 @@ async def _reopen(store: JobStore, root: Job, message: str) -> None:
 
 async def retry_job(store: JobStore, resolve: Callable[[Job], Job], job_id: str) -> Job:
     """Run a failed, cancelled or stuck job again. A pipeline continues from the stage that stopped, keeping what
-    earlier stages produced; a single job is resubmitted as a new job. Returns the job that now runs."""
+    earlier stages produced; a single job starts afresh under its own id, so the Console and the chat apps keep one
+    card for it (2026-12-17: a retried job showed twice in the Agents tab, failed and queued). Returns the job that
+    now runs."""
     job = await store.get(job_id)
     if job is None:
         raise ValueError(f"no job {job_id}")
+    if job.source in ANSWERS_A_PAGE:
+        raise ValueError(f"{job_id} answered a page that has moved on; ask again from that page")
     if not job.payload.get("_stages"):
         if job.status not in STOPPED:
             raise ValueError(f"{job_id} is {job.status.value}; only a failed or cancelled job can be retried")
         payload = {k: v for k, v in job.payload.items() if not k.startswith("_")}
-        again = resolve(Job(kind=job.kind, payload=payload, priority=job.priority, source=job.source,
-                            reply_to=job.reply_to))
+        runs = int(job.payload.get("_runs", 0)) + 1  # chat apps re-attach to it
+        again = resolve(Job(id=job.id, kind=job.kind, payload={**payload, "_runs": runs}, priority=job.priority,
+                            source=job.source, reply_to=job.reply_to, created=job.created))
+        await store.forget_dead(job.id)
+        await store.event(job.id, "progress", {"message": f"retrying (run {runs + 1})"})
         await store.submit(again)
         return again
     index = await _stopped_stage(store, job)

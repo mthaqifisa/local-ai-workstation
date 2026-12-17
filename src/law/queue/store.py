@@ -150,6 +150,10 @@ class JobStore:
             await pipe.execute()
         await self.event(job.id, "waiting", {})
 
+    async def forget_dead(self, job_id: str) -> None:
+        """A dead job is being run again: it leaves the dead list."""
+        await self.r.zrem(f"{P}dead", job_id)
+
     async def expired_leases(self, now: float | None = None) -> list[str]:
         return [str(x) for x in await self.r.zrangebyscore(f"{P}running", "-inf", now or time.time())]
 
