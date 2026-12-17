@@ -26,6 +26,7 @@ Ref = Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9:_\
 MAX_ACTIONS = 60
 MAX_HTML = 60_000  # one screen's markup
 MAX_MOCKUPS = 6  # pictures per turn (each is rendered, then sent to every screen)
+MAX_PAGES = 5  # pages one turn may open ("page 1 ..., on the 2nd page ..., on the 3rd page ...")
 
 
 class _Action(BaseModel):
@@ -119,8 +120,8 @@ class Architecture(_Action):
 
 
 class Page(_Action):
-    """Open the page with this name (made when there is none); the rest of the turn draws there. At most one a turn,
-    always applied first."""
+    """Open the page with this name (made when there is none); the actions after it, up to the next page, draw there.
+    Up to MAX_PAGES a turn; what comes before the first page goes on the first page."""
 
     op: Literal["page"]
     name: Annotated[str, Field(min_length=1, max_length=80)]
@@ -201,19 +202,9 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
     mockups = 0
     ok: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
-    # A page first, then new shapes (frames before what goes in them): models often connect screens before listing
+    # Each page, then its new shapes (frames before what goes in them): models often connect screens before listing
     # the last one, or list a frame after its contents. Their own order is kept otherwise.
-    raws = [_normalise(r) for r in reply.actions[:MAX_ACTIONS * 2]]
-
-    def rank(r: Any) -> int:
-        op = r.get("op") if isinstance(r, dict) else None
-        if op == "page":
-            return 0
-        if op == "create" and r.get("kind") == "frame":
-            return 1
-        return 2 if op in ("create", "mockup", "architecture") else 3
-
-    raws = sorted(raws, key=rank)  # stable: the model's order within each group
+    raws = _in_page_order([_normalise(r) for r in reply.actions[:MAX_ACTIONS * 2]])
     pages = 0
     for raw in raws:
         if len(ok) >= MAX_ACTIONS:
@@ -228,9 +219,11 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
             continue
         if isinstance(action, Page):
             pages += 1
-            if pages > 1:
-                rejected.append({"action": raw, "reason": "one page a turn"})
+            if pages > MAX_PAGES:
+                rejected.append({"action": raw, "reason": f"more than {MAX_PAGES} pages in one turn"})
                 continue
+            if pages > 1:  # an arrow never crosses pages: what this turn made on an earlier page is out of reach
+                known = set(known_ids) - deleted
         if isinstance(action, Mockup):
             mockups += 1
             if mockups > MAX_MOCKUPS:
@@ -261,6 +254,27 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
             deleted.add(action.id)
         ok.append(action.model_dump(by_alias=True, exclude_none=True))
     return Checked(say=reply.say.strip(), actions=ok, rejected=rejected)
+
+
+def _rank(r: Any) -> int:
+    op = r.get("op") if isinstance(r, dict) else None
+    if op == "page":
+        return 0
+    if op == "create" and r.get("kind") == "frame":
+        return 1
+    return 2 if op in ("create", "mockup", "architecture") else 3
+
+
+def _in_page_order(raws: list[Any]) -> list[Any]:
+    """Split the turn at each page (what comes before the first page belongs to it) and sort each part by _rank,
+    keeping the model's order within a rank. Pages past MAX_PAGES keep their place, for check() to reject."""
+    parts: list[list[Any]] = [[]]
+    for r in raws:
+        if isinstance(r, dict) and r.get("op") == "page" and any(
+                isinstance(x, dict) and x.get("op") == "page" for x in parts[-1]):
+            parts.append([])
+        parts[-1].append(r)
+    return [r for part in parts for r in sorted(part, key=_rank)]
 
 
 def _normalise(raw: Any) -> Any:
@@ -331,6 +345,8 @@ def stacked(checked: Checked) -> Checked:
     placed: list[tuple[float, float, float, float]] = []
     out: list[dict[str, Any]] = []
     for a in checked.actions:
+        if a.get("op") == "page":  # a new page starts empty
+            placed = []
         if a.get("op") != "image" or "in" in a:
             out.append(a)
             continue

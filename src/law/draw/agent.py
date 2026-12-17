@@ -43,8 +43,9 @@ Actions (use only these):
  "notes":["<optional: what part 1 does>","<part 2>"]}
 {"op":"architecture","ref":"<new id>","spec":{<architecture spec, below>},"replace":"<optional: id of an
  architecture picture on the board to redraw in its place>"}   (x/y optional; LAW finds empty space)
-{"op":"page","name":"<page name>"}   (first, only when the owner asks for a new or another page: the rest of your
- actions draw on that page, which starts empty; then place from x=0,y=0)
+{"op":"page","name":"<page name>"}   (only when the owner asks for a new or another page: the actions after it,
+ up to the next "page", draw on that page, which starts empty, from x=0,y=0. For several pages, send each "page"
+ followed by its own actions, in order; arrows stay within one page)
 Colors: black, grey, blue, light-blue, green, light-green, red, light-red, orange, yellow, violet, light-violet.
 A "ref" is your own new id (e.g. "login", "step2") so later actions in the same answer can connect to it.
 When the owner asks for a screen, mockup, wireframe, flow of screens or UI, draw each screen as one "mockup", never
@@ -146,9 +147,16 @@ FIX = ("Your answer could not be used: {error}. Answer again with only the JSON 
        "using only the listed actions and existing shape ids.")
 
 
+SPEC_FIX = ("These diagrams from your answer could not be drawn; the reason follows each one:\n{bad}\n\n"
+            "Answer with only the JSON object described above: \"say\" empty and \"actions\" holding the same "
+            "{n} architecture action(s), each corrected, in this order.")
+
+
 async def turn(ask: Ask, shapes: list[Shape], history: list[Said], words: str,
                image_b64: str | None) -> actions.Checked:
-    """Ask once; if the answer is not usable JSON, ask once more with the error. Unknown ids are dropped."""
+    """Ask once; if the answer is not usable JSON, ask once more with the error. Diagrams whose spec breaks the
+    rules are sent back once to be corrected, and each correction takes its diagram's place (and page). Unknown ids
+    are dropped."""
     text = board_text(shapes, history, words)
     answer = await ask(providers.Call(SYSTEM, text, image_b64))
     try:
@@ -156,7 +164,22 @@ async def turn(ask: Ask, shapes: list[Shape], history: list[Said], words: str,
     except ValueError as exc:
         answer = await ask(providers.Call(SYSTEM, f"{text}\n\n{FIX.format(error=exc)}", image_b64))
         reply = actions.parse_reply(answer)
-    return actions.check(reply, {s.id for s in shapes})
+    known = {s.id for s in shapes}
+    checked = actions.check(reply, known)
+    bad = [r for r in checked.rejected if str(r["reason"]).startswith("spec:")]
+    if not bad:
+        return checked
+    listed = "\n".join(f"{json.dumps(r['action'], ensure_ascii=False)}\nreason: {r['reason']}" for r in bad)
+    try:
+        fixed = actions.parse_reply(await ask(providers.Call(
+            SYSTEM, f"{text}\n\n{SPEC_FIX.format(bad=listed, n=len(bad))}", None))).actions
+    except (ValueError, providers.ProviderError):
+        return checked  # the first answer's good work still stands
+    if len(fixed) != len(bad):
+        return checked
+    swap = {id(r["action"]): new for r, new in zip(bad, fixed, strict=True)}
+    merged = [swap.get(id(a), a) for a in reply.actions]
+    return actions.check(reply.model_copy(update={"actions": merged}), known)
 
 
 # ---- from board to project (ADR-0037 §6): the brief the owner edits and approves -------------------------------

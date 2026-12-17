@@ -24,6 +24,9 @@ from law.queue.worker import Context, Done, Fatal, Outcome
 log = logging.getLogger(__name__)
 
 DRAW_ROLE = "designer"
+MAX_TOKENS = 16384  # several pages of drawings and explanations in one answer (the Claude provider allows 16000)
+RESPONSE_FORMAT: dict[str, Any] = {"type": "json_schema",
+                                   "json_schema": {"name": "board_reply", "schema": actions.REPLY_SCHEMA}}
 
 
 def is_cloud(provider: str) -> bool:
@@ -55,7 +58,8 @@ def _read_image(path: str | None) -> str | None:
         file.unlink(missing_ok=True)
 
 
-def local_ask(rt: Runtime, model: str) -> agent.Ask:
+def local_ask(rt: Runtime, model: str, *, board_reply: bool = True) -> agent.Ask:
+    """The designer model on this Mac. A board turn's answer is held to the reply schema; a brief is plain text."""
     if not rt.reg.model(model).vision:
         raise Fatal(f"{model} cannot see images; the {DRAW_ROLE} role needs a vision model")
     extra = sampling_body(rt, model, "off")
@@ -68,7 +72,10 @@ def local_ask(rt: Runtime, model: str) -> agent.Ask:
         messages: list[dict[str, Any]] = [{"role": "system", "content": call.system},
                                           {"role": "user", "content": content}]
         try:
-            return await rt.llm.chat(model, messages, max_tokens=8192, reasoning="off", extra=extra)
+            # Decoding held to the reply's schema: a local model left free broke its JSON on long answers
+            # (2026-12-17, three pages of flows and explanations: "Expecting ',' delimiter" twice).
+            return await rt.llm.chat(model, messages, max_tokens=MAX_TOKENS, reasoning="off", extra=extra,
+                                     response_format=RESPONSE_FORMAT if board_reply else None)
         except TruncatedError as exc:
             raise Fatal(str(exc)) from exc
 
@@ -156,7 +163,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
         model = ctx.job.resource.removeprefix("llm:") or rt.model_id(DRAW_ROLE)
         await ctx.progress("📝 drafting the project brief on this Mac")
         try:
-            text = await agent.brief(local_ask(rt, model), shapes, history, str(p.get("words", "")), image)
+            ask = local_ask(rt, model, board_reply=False)
+            text = await agent.brief(ask, shapes, history, str(p.get("words", "")), image)
         except ValueError as exc:
             raise Fatal(f"the local AI could not draft a usable brief: {exc}") from exc
         return Done({"brief": text})
