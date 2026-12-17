@@ -237,7 +237,7 @@ def check(reply: Reply, known_ids: set[str], page_ids: dict[str, set[str]] | Non
                 continue
         if isinstance(action, Architecture):
             try:
-                diagram_spec.parse(action.spec)
+                diagram_spec.parse(fitted(action.spec))
             except ValueError as exc:
                 rejected.append({"action": raw, "reason": f"spec: {exc}"})
                 continue
@@ -259,6 +259,41 @@ def check(reply: Reply, known_ids: set[str], page_ids: dict[str, set[str]] | Non
             deleted.add(action.id)
         ok.append(action.model_dump(by_alias=True, exclude_none=True))
     return Checked(say=reply.say.strip(), actions=ok, rejected=rejected)
+
+
+_SPARE = {"and", "or", "the", "a", "an", "of", "to", "with", "for", "in", "on"}
+
+
+def shorten(text: str, limit: int) -> str:
+    """Text cut to `limit` characters at a word boundary, without a dangling "and"; a question keeps its mark."""
+    mark = "?" if text.rstrip().endswith("?") else ""
+    words = text[: limit - len(mark) + 1].split()
+    if len(" ".join(words)) > limit - len(mark):
+        words = words[:-1]
+    while words and words[-1].lower().strip(",;:-") in _SPARE:
+        words.pop()
+    return (" ".join(words).rstrip(",;:- ") + mark) if words else text[:limit]
+
+
+def fitted(spec: dict[str, Any]) -> dict[str, Any]:
+    """A diagram spec whose only faults are words over a length limit, with those words shortened in place (2026-12-17:
+    two flows dropped for a 41-character decision label, and the repair round left them so). Any other fault is
+    kept for the check to report."""
+    for _ in range(20):
+        try:
+            diagram_spec.Spec.model_validate(spec)
+            return spec
+        except ValidationError as exc:
+            errors = exc.errors()
+        if any(e["type"] != "string_too_long" for e in errors):
+            return spec
+        for e in errors:
+            *path, last = e["loc"]
+            at: Any = spec
+            for key in path:
+                at = at[key]
+            at[last] = shorten(str(at[last]), int(e["ctx"]["max_length"]))
+    return spec
 
 
 def _rank(r: Any) -> int:
@@ -346,12 +381,15 @@ def in_place(checked: Checked, shapes: list[dict[str, Any]]) -> Checked:
 def stacked(checked: Checked) -> Checked:
     """Pictures made in one turn never cover each other: the AI does not know how big a rendered diagram is, so one
     that would land on an earlier one goes below it (2026-12-11: a flowchart drawn over the swimlane flow above it).
-    A picture redrawn in place keeps its place."""
+    A picture redrawn in place keeps its place. The turn's other new shapes count too (2026-12-17: a flow diagram at
+    0,0 went under a frame the AI made there and was cut to the frame's size)."""
     placed: list[tuple[float, float, float, float]] = []
     out: list[dict[str, Any]] = []
     for a in checked.actions:
         if a.get("op") == "page":  # a new page starts empty
             placed = []
+        if a.get("op") == "create" and "in" not in a and a.get("kind") != "note":
+            placed.append((float(a["x"]), float(a["y"]), float(a.get("w", 200)), float(a.get("h", 100))))
         if a.get("op") != "image" or "in" in a:
             out.append(a)
             continue

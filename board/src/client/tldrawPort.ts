@@ -113,7 +113,8 @@ export function tldrawPort(editor: Editor): CanvasPort {
       // Inside a frame, a shape's x/y are the frame's own; the AI always speaks page coordinates.
       const parent = a.in === undefined ? undefined : record(a.in)
       const at = parent ? editor.getPointInShapeSpace(parent, { x: a.x, y: a.y }) : { x: a.x, y: a.y }
-      const place = { x: at.x, y: at.y, ...(parent ? { parentId: parent.id } : {}) }
+      // Always name the parent: left out, tldraw puts a new shape in whatever frame lies under it.
+      const place = { x: at.x, y: at.y, parentId: parent ? parent.id : editor.getCurrentPageId() }
       const geo = GEO[a.kind]
       if (geo) {
         editor.createShape({ id, type: 'geo', ...place, meta,
@@ -137,7 +138,7 @@ export function tldrawPort(editor: Editor): CanvasPort {
       const at = parent ? editor.getPointInShapeSpace(parent, { x: a.x, y: a.y }) : { x: a.x, y: a.y }
       editor.createAssets([{ id: assetId, typeName: 'asset', type: 'image', meta: { by: 'ai', turn: tag.turn },
         props: { src: a.src, w: a.w, h: a.h, name: a.name, mimeType: 'image/png', isAnimated: false } }])
-      editor.createShape({ id, type: 'image', x: at.x, y: at.y, ...(parent ? { parentId: parent.id } : {}),
+      editor.createShape({ id, type: 'image', x: at.x, y: at.y, parentId: parent ? parent.id : editor.getCurrentPageId(),
         meta: { by: 'ai', turn: tag.turn, name: a.name }, props: { assetId, w: a.w, h: a.h, altText: a.name } } as never)
       return id
     },

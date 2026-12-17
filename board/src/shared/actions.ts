@@ -74,6 +74,7 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
   // deletes) is its own doing, not the owner's: it may go on to change those too.
   const versions = (): Map<string, string> => new Map(port.list().map((s) => [s.id, s.version]))
   let applied = 0
+  let made: string[] = [] // this page's new shapes outside frames, settled before the turn moves to another page
   const resolve = (id: string): string => refs.get(id) ?? id
   const blocked = (id: string): string | null => {
     if (refs.has(id) || (touched.has(id) && port.version(id) !== null)) return null
@@ -111,7 +112,9 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
             continue
           }
           const placed = parent === undefined ? action : { ...action, in: parent }
-          refs.set(action.ref, placed.op === 'image' ? port.image(placed, tag) : port.create(placed, tag))
+          const id = placed.op === 'image' ? port.image(placed, tag) : port.create(placed, tag)
+          refs.set(action.ref, id)
+          if (parent === undefined) made.push(id)
           break
         }
         case 'connect': {
@@ -132,6 +135,8 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
           port.remove(resolve(action.id))
           break
         case 'page':
+          settle(port, made)
+          made = []
           port.page(action.name)
           break
       }
@@ -143,8 +148,36 @@ export function applyActions(port: CanvasPort, actions: Action[], seen: Map<stri
       }
       applied += 1
     }
+    settle(port, made)
   })
   return { applied, skipped }
+}
+
+const GAP = 40
+
+/**
+ * A turn's new shapes on one page never cover each other. The AI places them before they exist: a note grows with its
+ * text (2026-12-17: notes 250 apart grew to 600 tall and stacked on each other) and a picture's size is known only once
+ * it is rendered. Top to bottom, a shape that would cover one settled above it goes just below it; the rest stay put.
+ */
+export function settle(port: CanvasPort, made: string[]): void {
+  const mine = new Set(made)
+  const order = port.list().filter((s) => mine.has(s.id) && s.kind !== 'arrow' && s.w && s.h)
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+  const done: { x: number; y: number; w: number; h: number }[] = []
+  for (const s of order) {
+    const w = s.w ?? 0
+    const h = s.h ?? 0
+    let y = s.y
+    for (;;) {
+      const hit = done.filter((d) => s.x < d.x + d.w + GAP && d.x < s.x + w + GAP && y < d.y + d.h + GAP
+        && d.y < y + h + GAP)
+      if (hit.length === 0) break
+      y = Math.max(...hit.map((d) => d.y + d.h)) + GAP
+    }
+    if (y !== s.y) port.move(s.id, s.x, y)
+    done.push({ x: s.x, y, w, h })
+  }
 }
 
 /**
