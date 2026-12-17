@@ -47,7 +47,8 @@ Actions (use only these):
  that page. An existing page by its exact name from the list (LAW moves new work clear of what is there; its shapes'
  ids are usable after its "page"); a new name makes an empty page (place from x=0,y=0). For several pages, send each
  "page" followed by its own actions, in order; arrows stay within one page. "All pages" or "every page" means each
- page in the list: one "page" action for each, with that page's own drawings)
+ page in the list: one "page" action for each, with that page's own drawings. When the request is about a topic
+ that another page holds, start with that page's "page" action; without one, everything lands on the page in view)
 Colors: black, grey, blue, light-blue, green, light-green, red, light-red, orange, yellow, violet, light-violet.
 A "ref" is your own new id (e.g. "login", "step2") so later actions in the same answer can connect to it.
 When the owner asks for a screen, mockup, wireframe, flow of screens or UI, draw each screen as one "mockup", never
