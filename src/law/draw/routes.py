@@ -54,6 +54,8 @@ class TurnRequest(BaseModel):
     shapes: list[dict[str, Any]] = Field(default_factory=list, max_length=5000)
     history: list[dict[str, str]] = Field(default_factory=list, max_length=40)
     image: str | None = Field(default=None, max_length=MAX_IMAGE_BYTES * 4 // 3 + 4)  # PNG, base64
+    page: str = Field(default="", max_length=200)  # the page the owner is on (shapes are its shapes)
+    pages: list[dict[str, Any]] = Field(default_factory=list, max_length=60)  # the other pages: {name, shapes}
 
 
 class StartProject(BaseModel):
@@ -263,7 +265,8 @@ def mount(app: FastAPI, paths: LawPaths, boards: storage.Boards | None = None) -
         image_path = await save_png(body.image)
         job = Job(kind="draw_turn", source="draw", payload={
             "board": board_id, "provider": board.ai, "words": body.words, "shapes": body.shapes,
-            "history": body.history, "image": str(image_path) if image_path else None})
+            "history": body.history, "image": str(image_path) if image_path else None,
+            "page": body.page, "pages": body.pages})
         job = await request.app.state.store.submit(request.app.state.resolve(job))
         return {"job": job.id, "provider": board.ai, "cloud": providers.SPECS[board.ai].cloud}
 

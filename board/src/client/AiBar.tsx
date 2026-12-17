@@ -3,8 +3,11 @@ import './aibar.css'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Editor } from 'tldraw'
 import { applyActions, turnId } from '../shared/actions.js'
-import { boardAi, providers as loadProviders, runTurn, setBoardAi, type Provider, type Said } from './ai'
-import { screenshot, tldrawPort } from './tldrawPort'
+import {
+  boardAi, providers as loadProviders, setBoardAi, startTurn, waitTurn, type Provider, type Said, type TurnResult,
+} from './ai'
+import { clearPending, savePending, takePending } from './pending'
+import { pagesOf, screenshot, tldrawPort } from './tldrawPort'
 import { micProblem, Recorder, Speaker, speech, transcribe } from './voice'
 
 export function AiBar({ editor, boardId }: { editor: Editor; boardId: string }) {
@@ -112,35 +115,60 @@ export function AiBar({ editor, boardId }: { editor: Editor; boardId: string }) 
     const seen = new Map(shapes.map((s) => [s.id, s.version]))
     try {
       const image = await screenshot(editor)
-      const result = await runTurn(boardId, {
+      const job = await startTurn(boardId, {
         words: said, image, history: history.current.slice(-8),
-        shapes: shapes.map(({ version: _version, ...rest }) => rest),
-      }, (queued) => setStatus(queued ? 'Waiting for the local model (another job is using it)…' : 'Drawing…'))
-      if (result.cloud_calls !== undefined) setCalls(result.cloud_calls)
-      if (result.error) {
-        setError({ text: result.error, offerLocal: Boolean(result.offer_local) })
-        setStatus('')
-        return
-      }
-      const outcome = applyActions(port, result.actions ?? [], seen, { turn: turnId() })
-      const skipped = outcome.skipped.length + (result.rejected?.length ?? 0)
-      history.current.push({ who: 'owner', text: said || '(look at the board)' }, { who: 'ai', text: result.say ?? '' })
-      setStatus([result.say, outcome.applied ? `Drew ${outcome.applied} change${outcome.applied > 1 ? 's' : ''}.` : '',
-        skipped ? `Left out ${skipped}.` : ''].filter(Boolean).join(' '))
-      setWords('')
-      if (speakOn && result.say) {
-        speaker.current ??= new Speaker()
-        void speech(boardId, result.say).then((url) => speaker.current?.play(url))
-          .catch((e: unknown) => setError({ text: `Could not read the answer aloud: ${String((e as Error).message)}`,
-            offerLocal: false }))
-      }
+        shapes: shapes.map(({ version: _version, ...rest }) => rest), ...pagesOf(editor),
+      })
+      savePending(boardId, { job, said, seen: [...seen], at: Date.now() })
+      const result = await waitTurn(job, (queued) => setStatus(queued
+        ? 'Waiting for the local model (another job is using it)…' : 'Drawing…'))
+      draw(result, said, seen)
     } catch (e) {
       setError({ text: String((e as Error).message), offerLocal: Boolean(current?.cloud) })
       setStatus('')
     } finally {
+      clearPending(boardId)
       setBusy(false)
     }
   }
+
+  /** Draw a finished turn's answer and say what was done. */
+  function draw(result: TurnResult, said: string, seen: Map<string, string>): void {
+    if (result.cloud_calls !== undefined) setCalls(result.cloud_calls)
+    if (result.error) {
+      setError({ text: result.error, offerLocal: Boolean(result.offer_local) })
+      setStatus('')
+      return
+    }
+    const outcome = applyActions(tldrawPort(editor), result.actions ?? [], seen, { turn: turnId() })
+    const skipped = outcome.skipped.length + (result.rejected?.length ?? 0)
+    history.current.push({ who: 'owner', text: said || '(look at the board)' }, { who: 'ai', text: result.say ?? '' })
+    setStatus([result.say, outcome.applied ? `Drew ${outcome.applied} change${outcome.applied > 1 ? 's' : ''}.` : '',
+      skipped ? `Left out ${skipped}.` : ''].filter(Boolean).join(' '))
+    setWords('')
+    if (speakOn && result.say) {
+      speaker.current ??= new Speaker()
+      void speech(boardId, result.say).then((url) => speaker.current?.play(url))
+        .catch((e: unknown) => setError({ text: `Could not read the answer aloud: ${String((e as Error).message)}`,
+          offerLocal: false }))
+    }
+  }
+
+  // A turn sent before the page reloaded: wait for it here and draw it.
+  useEffect(() => {
+    const pending = takePending(boardId)
+    if (!pending) return
+    setBusy(true)
+    setStatus('Still working on your last request…')
+    void waitTurn(pending.job, (queued) => setStatus(queued
+      ? 'Waiting for the local model (another job is using it)…' : 'Still working on your last request…'))
+      .then((result) => draw(result, pending.said, new Map(pending.seen)))
+      .catch((e: unknown) => setError({ text: String((e as Error).message), offerLocal: false }))
+      .finally(() => {
+        clearPending(boardId)
+        setBusy(false)
+      })
+  }, [boardId]) // once per board, when the page loads
 
   return (
     <div className="law-aibar" onPointerDown={(e) => e.stopPropagation()}>

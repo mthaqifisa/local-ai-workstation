@@ -59,18 +59,25 @@ export async function setBoardAi(boardId: string, ai: string): Promise<void> {
 export interface TurnInput {
   words: string
   shapes: unknown[]
+  /** The page the owner is on, and the other pages with their shapes. */
+  page?: string
+  pages?: { name: string; shapes: unknown[] }[]
   history: Said[]
   image: string | null
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Queue a turn and wait for it (polling); `onWait` reports while the job is queued behind other work. */
-export async function runTurn(boardId: string, input: TurnInput, onWait: (queued: boolean) => void,
-  pollMs = 700): Promise<TurnResult> {
+/** Queue a turn; returns its job id (keep it: a reloaded page picks the answer up with waitTurn). */
+export async function startTurn(boardId: string, input: TurnInput): Promise<string> {
   const { job } = await json<{ job: string }>(await lawFetch(`boards/${boardId}/turn`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
   }))
+  return job
+}
+
+/** Wait for a queued turn (polling); `onWait` reports while the job is queued behind other work. */
+export async function waitTurn(job: string, onWait: (queued: boolean) => void, pollMs = 700): Promise<TurnResult> {
   for (;;) {
     await sleep(pollMs)
     const turn = await json<{ status: string; result: TurnResult | null; error: string | null }>(

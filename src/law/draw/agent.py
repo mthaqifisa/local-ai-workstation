@@ -43,9 +43,11 @@ Actions (use only these):
  "notes":["<optional: what part 1 does>","<part 2>"]}
 {"op":"architecture","ref":"<new id>","spec":{<architecture spec, below>},"replace":"<optional: id of an
  architecture picture on the board to redraw in its place>"}   (x/y optional; LAW finds empty space)
-{"op":"page","name":"<page name>"}   (only when the owner asks for a new or another page: the actions after it,
- up to the next "page", draw on that page, which starts empty, from x=0,y=0. For several pages, send each "page"
- followed by its own actions, in order; arrows stay within one page)
+{"op":"page","name":"<page name>"}   (to draw on another page: the actions after it, up to the next "page", go on
+ that page. An existing page by its exact name from the list (LAW moves new work clear of what is there; its shapes'
+ ids are usable after its "page"); a new name makes an empty page (place from x=0,y=0). For several pages, send each
+ "page" followed by its own actions, in order; arrows stay within one page. "All pages" or "every page" means each
+ page in the list: one "page" action for each, with that page's own drawings)
 Colors: black, grey, blue, light-blue, green, light-green, red, light-red, orange, yellow, violet, light-violet.
 A "ref" is your own new id (e.g. "login", "step2") so later actions in the same answer can connect to it.
 When the owner asks for a screen, mockup, wireframe, flow of screens or UI, draw each screen as one "mockup", never
@@ -89,6 +91,18 @@ draws it to an enterprise standard. Two diagrams asked for together are two acti
 (give it y). To change one already on the board (its text starts with "architecture: " followed by its spec),
 send the whole changed spec with "replace" set to its id. The spec:
 ARCH_GUIDE
+When the owner asks for an ERD, entity-relationship, database or schema diagram, draw it as one "architecture"
+action with type: erd (tables with their columns and keys, relationships with card), never as Mermaid text or a flow.
+Draw to the standard of a senior architect preparing for a design review: complete and specific to the owner's
+domain, not a sketch. An architecture or container view names every component a real system of that kind runs
+(clients, edge and gateway, each service, the queues or streams between them, every datastore and cache, the
+external partners, security and observability) with its technology, and labels every flow with what it carries. A
+network diagram shows the internet edge (DNS, CDN, WAF), load balancers, the VPC with its public, private and data
+subnets across availability zones, NAT, firewalls or security groups, private links to partners, and where each
+service runs. An ERD lists each table's keys and the columns that matter, with types. Choose each node's kind for
+what it is (a subnet or VPC is network, a notification service is service, a database is database). When the owner
+asks to explain, put the explanation in text or note shapes beside the drawing on the same page: the steps, the
+choices with their trade-offs, and the reasons, in plain sentences.
 For a rough idea, a mind map or any other sketch, use shapes; use a frame to group shapes, and put its parts "in"
 it. Shapes hold words, never emoji; where a named product's logo matters, show it in a mockup or an architecture.
 A frame is a "create" with "kind":"frame" (there is no "frame" op).
@@ -115,14 +129,22 @@ class Shape(BaseModel):
     by: str | None = None  # "ai" when the AI drew it
 
 
+class BoardPage(BaseModel):
+    """Another page of the board and its shapes (the owner is looking at a different one)."""
+
+    model_config = ConfigDict(extra="ignore")
+    name: str
+    shapes: list[Shape] = Field(default_factory=list)
+
+
 class Said(BaseModel):
     who: str  # "owner" | "ai"
     text: str
 
 
-def board_text(shapes: list[Shape], history: list[Said], words: str) -> str:
+def _rows(shapes: list[Shape]) -> list[str]:
     rows = []
-    for s in shapes[:MAX_SHAPES]:
+    for s in shapes:
         row: dict[str, Any] = {"id": s.id, "kind": s.kind, "x": round(s.x), "y": round(s.y)}
         if s.w is not None and s.h is not None:
             row["w"], row["h"] = round(s.w), round(s.h)
@@ -135,11 +157,35 @@ def board_text(shapes: list[Shape], history: list[Said], words: str) -> str:
         if s.by == "ai":
             row["by"] = "ai"
         rows.append(json.dumps(row, ensure_ascii=False))
-    more = f"\n(and {len(shapes) - MAX_SHAPES} more shapes not listed)" if len(shapes) > MAX_SHAPES else ""
+    return rows
+
+
+def board_text(shapes: list[Shape], history: list[Said], words: str, page: str = "",
+               pages: list[BoardPage] | None = None) -> str:
+    """What the AI reads: the page the owner is on (the picture shows it), then every other page's shapes."""
+    room = MAX_SHAPES
+    listed = _rows(shapes[:room])
+    more = f"\n(and {len(shapes) - room} more shapes not listed)" if len(shapes) > room else ""
+    room -= len(listed)
+    where = f' on page "{page}", the one the owner is looking at' if page else ""
+    out = (f"Shapes{where} ({len(shapes)}):\n" + ("\n".join(listed) or "(this page is empty)") + more)
+    for other in pages or []:
+        rows = _rows(other.shapes[:max(room, 0)])
+        room -= len(rows)
+        cut = f"\n(and {len(other.shapes) - len(rows)} more shapes not listed)" if len(rows) < len(other.shapes) else ""
+        out += (f'\n\nShapes on page "{other.name}" ({len(other.shapes)}):\n'
+                + ("\n".join(rows) or "(this page is empty)") + cut)
     talk = "\n".join(f"{h.who}: {h.text[:500]}" for h in history[-MAX_HISTORY:])
-    return (f"Shapes on the board ({len(shapes)}):\n" + ("\n".join(rows) or "(the board is empty)") + more
-            + (f"\n\nEarlier in this session:\n{talk}" if talk else "")
+    return (out + (f"\n\nEarlier in this session:\n{talk}" if talk else "")
             + f"\n\nThe owner says: {words.strip() or '(nothing; look at the board and help with what they drew)'}")
+
+
+def page_ids(shapes: list[Shape], page: str, pages: list[BoardPage] | None) -> dict[str, set[str]]:
+    """Each page's shape ids by page name, the owner's page included."""
+    out = {p.name: {s.id for s in p.shapes} for p in pages or []}
+    if page:
+        out[page] = {s.id for s in shapes}
+    return out
 
 
 Ask = Callable[[providers.Call], Awaitable[str]]
@@ -153,33 +199,34 @@ SPEC_FIX = ("These diagrams from your answer could not be drawn; the reason foll
 
 
 async def turn(ask: Ask, shapes: list[Shape], history: list[Said], words: str,
-               image_b64: str | None) -> actions.Checked:
+               image_b64: str | None, page: str = "", pages: list[BoardPage] | None = None) -> actions.Checked:
     """Ask once; if the answer is not usable JSON, ask once more with the error. Diagrams whose spec breaks the
     rules are sent back once to be corrected, and each correction takes its diagram's place (and page). Unknown ids
     are dropped."""
-    text = board_text(shapes, history, words)
+    text = board_text(shapes, history, words, page, pages)
     answer = await ask(providers.Call(SYSTEM, text, image_b64))
     try:
         reply = actions.parse_reply(answer)
     except ValueError as exc:
-        answer = await ask(providers.Call(SYSTEM, f"{text}\n\n{FIX.format(error=exc)}", image_b64))
+        answer = await ask(providers.Call(SYSTEM, f"{text}\n\n{FIX.format(error=exc)}", image_b64, strict=True))
         reply = actions.parse_reply(answer)
     known = {s.id for s in shapes}
-    checked = actions.check(reply, known)
+    on_pages = page_ids(shapes, page, pages)
+    checked = actions.check(reply, known, on_pages)
     bad = [r for r in checked.rejected if str(r["reason"]).startswith("spec:")]
     if not bad:
         return checked
     listed = "\n".join(f"{json.dumps(r['action'], ensure_ascii=False)}\nreason: {r['reason']}" for r in bad)
     try:
         fixed = actions.parse_reply(await ask(providers.Call(
-            SYSTEM, f"{text}\n\n{SPEC_FIX.format(bad=listed, n=len(bad))}", None))).actions
+            SYSTEM, f"{text}\n\n{SPEC_FIX.format(bad=listed, n=len(bad))}", None, strict=True))).actions
     except (ValueError, providers.ProviderError):
         return checked  # the first answer's good work still stands
     if len(fixed) != len(bad):
         return checked
     swap = {id(r["action"]): new for r, new in zip(bad, fixed, strict=True)}
     merged = [swap.get(id(a), a) for a in reply.actions]
-    return actions.check(reply.model_copy(update={"actions": merged}), known)
+    return actions.check(reply.model_copy(update={"actions": merged}), known, on_pages)
 
 
 # ---- from board to project (ADR-0037 §6): the brief the owner edits and approves -------------------------------

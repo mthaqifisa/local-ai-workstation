@@ -102,6 +102,7 @@ class Call:
     system: str
     text: str
     image_png_b64: str | None
+    strict: bool = False  # a retry: the answer must be the reply's JSON (the local model is held to its schema)
 
 
 def _openai_messages(call: Call) -> list[dict[str, Any]]:

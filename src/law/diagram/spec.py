@@ -1,4 +1,4 @@
-"""What an architecture, flow or sequence diagram says, as the agents write it (ADR-0038).
+"""What an architecture, flow, sequence or ER diagram says, as the agents write it (ADR-0038).
 
 The agent names the parts and how they connect; it never places anything. LAW lays the diagram out (ELK) and draws it
 in one house style, so every architecture diagram LAW makes, on the board or in a document, looks the same and reads
@@ -33,8 +33,21 @@ MAX_NODES = 30  # more than this does not read on one page: split the system int
 MAX_EDGES = 60
 
 
+MAX_COLUMNS = 16  # a table's rows on an ER diagram; show the ones that matter (keys first)
+Key = Literal["PK", "FK", "UK", "PK FK"]
+
+
+class Column(BaseModel):
+    """One column of a table on an ER diagram: its name, its type and whether it is a key."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, Field(min_length=1, max_length=32)]
+    type: Annotated[str, Field(max_length=24)] = ""
+    key: Key | None = None
+
+
 class Node(BaseModel):
-    """One component: an icon tile, its name and the technology under it."""
+    """One component: an icon tile, its name and the technology under it (an ER diagram: a table and its columns)."""
 
     model_config = ConfigDict(extra="forbid")
     id: Id
@@ -47,6 +60,7 @@ class Node(BaseModel):
     items: Annotated[list[Annotated[str, Field(min_length=1, max_length=24)]], Field(max_length=6)] = Field(
         default_factory=list)
     shape: Shape | None = None  # type: flow only; step when left out
+    columns: Annotated[list[Column], Field(max_length=MAX_COLUMNS)] = Field(default_factory=list)  # type: erd only
 
     @property
     def form(self) -> Shape:
@@ -73,6 +87,7 @@ class Edge(BaseModel):
     label: Annotated[str, Field(max_length=40)] = ""
     style: Style = "sync"
     both: bool = False
+    card: Literal["1:1", "1:N", "N:1", "N:M"] | None = None  # type: erd only: how many rows on each end
 
 
 MAX_BRANCHES = 3  # a decision's tips: ahead and the two sides
@@ -149,7 +164,7 @@ def walk(steps: list[Step], depth: int = 0) -> list[tuple[Step, int]]:
 
 class Spec(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    type: Literal["architecture", "flow", "sequence"] = "architecture"
+    type: Literal["architecture", "flow", "sequence", "erd"] = "architecture"
     title: Annotated[str, Field(min_length=1, max_length=80)]
     subtitle: Annotated[str, Field(max_length=120)] = ""
     direction: Literal["right", "down"] = "right"
@@ -192,10 +207,16 @@ class Spec(BaseModel):
         empty = [g.id for g in self.groups if g.id not in used]
         if empty:
             raise ValueError(f"groups with nothing in them: {', '.join(empty)}")
+        if self.type != "erd":
+            tabled = [n.id for n in self.nodes if n.columns] + [f"{e.from_}->{e.to}" for e in self.edges if e.card]
+            if tabled:
+                raise ValueError(f"columns and card are for type: erd ({', '.join(tabled)})")
         if self.type == "flow":
             self._flow_rules()
         elif self.type == "sequence":
             self._sequence_rules()
+        elif self.type == "erd":
+            self._erd_rules()
         else:
             shaped = [n.id for n in self.nodes if n.shape is not None]
             if shaped:
@@ -234,6 +255,25 @@ class Spec(BaseModel):
             raise ValueError(f"{sent} messages; at most {MAX_MESSAGES}: split the interaction into diagrams")
         if not sent:
             raise ValueError("a sequence diagram needs at least one message")
+
+    def _erd_rules(self) -> None:
+        """An ER diagram: tables (nodes with columns) joined by relationships (edges with a card); no groups."""
+        if self.groups:
+            raise ValueError("an ER diagram has tables and relationships, not groups: one diagram per domain")
+        bare = [n.id for n in self.nodes if not n.columns]
+        if bare:
+            raise ValueError(f"every table needs columns: {', '.join(bare)}")
+        odd = [n.id for n in self.nodes if n.shape is not None or n.items or n.icon or n.tech]
+        if odd:
+            raise ValueError(f"a table has a label and columns, not shape, items, icon or tech: {', '.join(odd)}")
+        loose = [f"{e.from_}->{e.to}" for e in self.edges if e.card is None]
+        if loose:
+            raise ValueError(f"every relationship needs card (1:1, 1:N, N:1 or N:M): {', '.join(loose)}")
+        for n in self.nodes:
+            names = [c.name for c in n.columns]
+            twice = sorted({c for c in names if names.count(c) > 1})
+            if twice:
+                raise ValueError(f"table {n.id}: column names repeat: {', '.join(twice)}")
 
     def _flow_rules(self) -> None:
         """A flow's groups are its swimlanes: one level, and every step in one when there are any."""
@@ -375,4 +415,29 @@ style: sync (a call that waits, the default), async (an event or message: fire a
 dashed). label: the operation (POST /payments, publish payment.settled, 200 OK), under 60 characters. payload: the
 fields that matter, one per line, "name: example value", up to 8 lines; leave it out when nothing is carried. A
 message to the same participant is a self call. Up to 40 messages; one scenario per diagram.
-Mermaid stays for state and ER diagrams."""
+ER diagrams (type: erd): the tables of a database and how they relate. Nodes are tables, each with its columns
+(the keys and the columns that matter, up to 16); edges are relationships with card (rows on the from side : rows on
+the to side) and a short label:
+
+type: erd
+title: Cashback Ledger Schema
+subtitle: PostgreSQL 16
+nodes:
+  - id: users
+    label: users
+    columns: [{name: user_id, type: uuid, key: PK}, {name: phone, type: varchar(15), key: UK},
+              {name: kyc_level, type: smallint}, {name: created_at, type: timestamptz}]
+  - id: txns
+    label: transactions
+    columns: [{name: txn_id, type: uuid, key: PK}, {name: user_id, type: uuid, key: FK},
+              {name: amount, type: "numeric(12,2)"}, {name: status, type: varchar(16)}]
+  - id: cashback
+    label: cashback_credits
+    columns: [{name: credit_id, type: uuid, key: PK}, {name: txn_id, type: uuid, key: FK},
+              {name: amount, type: "numeric(12,2)"}, {name: version, type: int}]
+edges:
+  - {from: users, to: txns, card: "1:N", label: makes}
+  - {from: txns, to: cashback, card: "1:1", label: earns}
+
+key: PK, FK, UK or "PK FK". card: 1:1, 1:N, N:1 or N:M; LAW draws crow's feet on the many side. An ER diagram has
+no groups, kinds or icons; one diagram per domain."""

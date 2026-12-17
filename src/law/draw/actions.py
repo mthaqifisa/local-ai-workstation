@@ -195,8 +195,11 @@ def parse_reply(text: str) -> Reply:
         raise ValueError(f"the AI's reply has the wrong shape: {exc.errors()[0]['msg']}") from exc
 
 
-def check(reply: Reply, known_ids: set[str]) -> Checked:
-    """Keep each action that is well formed and names only shapes on the board or created earlier this turn."""
+def check(reply: Reply, known_ids: set[str], page_ids: dict[str, set[str]] | None = None) -> Checked:
+    """Keep each action that is well formed and names only shapes on the board or created earlier this turn.
+    known_ids: the shapes on the owner's page; page_ids: every page's shapes by name, so a turn that opens another
+    page can work on what is there."""
+    pages_known = page_ids or {}
     known = set(known_ids)
     deleted: set[str] = set()
     mockups = 0
@@ -222,8 +225,10 @@ def check(reply: Reply, known_ids: set[str]) -> Checked:
             if pages > MAX_PAGES:
                 rejected.append({"action": raw, "reason": f"more than {MAX_PAGES} pages in one turn"})
                 continue
-            if pages > 1:  # an arrow never crosses pages: what this turn made on an earlier page is out of reach
-                known = set(known_ids) - deleted
+            # an arrow never crosses pages: what this turn made on an earlier page is out of reach; what comes before
+            # the first page is drawn on it, so the owner's page stays in reach there
+            there = pages_known.get(action.name, set())
+            known = (there | set(known_ids) if pages == 1 else set(there)) - deleted
         if isinstance(action, Mockup):
             mockups += 1
             if mockups > MAX_MOCKUPS:
@@ -363,10 +368,27 @@ def stacked(checked: Checked) -> Checked:
     return checked.model_copy(update={"actions": out})
 
 
-def place(checked: Checked, shapes: list[dict[str, Any]]) -> Checked:
+def place(checked: Checked, shapes: list[dict[str, Any]], pages: dict[str, list[dict[str, Any]]] | None = None) \
+        -> Checked:
     """Where a turn's new work goes, as the board takes it: redrawn pictures in place, pictures clear of each other,
-    the whole drawing clear of what is on the board."""
-    return for_board(clear_of(stacked(in_place(checked, shapes)), shapes))
+    each page's new drawing clear of what is already on that page. shapes: the owner's page; pages: every page's
+    shapes by name (the owner's included)."""
+    on = pages or {}
+    every = shapes + [s for name in on for s in on[name]]
+    checked = stacked(in_place(checked, every))
+    parts: list[list[dict[str, Any]]] = [[]]
+    for a in checked.actions:
+        if a.get("op") == "page":
+            parts.append([])
+        parts[-1].append(a)
+    out: list[dict[str, Any]] = []
+    for part in parts:
+        if part and part[0].get("op") == "page":
+            head, body, there = part[:1], part[1:], on.get(str(part[0]["name"]), [])
+        else:
+            head, body, there = [], part, shapes
+        out += head + clear_of(checked.model_copy(update={"actions": body}), there).actions
+    return for_board(checked.model_copy(update={"actions": out}))
 
 
 def for_board(checked: Checked) -> Checked:

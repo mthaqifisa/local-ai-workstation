@@ -24,7 +24,7 @@ from law.queue.worker import Context, Done, Fatal, Outcome
 log = logging.getLogger(__name__)
 
 DRAW_ROLE = "designer"
-MAX_TOKENS = 16384  # several pages of drawings and explanations in one answer (the Claude provider allows 16000)
+MAX_TOKENS = 32768  # the designer's thinking, then several pages of drawings and explanations in one answer
 RESPONSE_FORMAT: dict[str, Any] = {"type": "json_schema",
                                    "json_schema": {"name": "board_reply", "schema": actions.REPLY_SCHEMA}}
 
@@ -59,10 +59,14 @@ def _read_image(path: str | None) -> str | None:
 
 
 def local_ask(rt: Runtime, model: str, *, board_reply: bool = True) -> agent.Ask:
-    """The designer model on this Mac. A board turn's answer is held to the reply schema; a brief is plain text."""
+    """The designer model on this Mac. A board turn thinks first and writes its JSON freely; a retry (Call.strict) is
+    held to the reply schema, which always parses but leaves no room to think (oMLX starts the grammar at the first
+    token for a model with no reasoning parser). A brief is plain text."""
     if not rt.reg.model(model).vision:
         raise Fatal(f"{model} cannot see images; the {DRAW_ROLE} role needs a vision model")
-    extra = sampling_body(rt, model, "off")
+    # The designer thinks before it draws (owner, 2026-12-17: turns with thinking off gave shallow diagrams).
+    effort = rt.roles.get(DRAW_ROLE).reasoning or "medium"
+    extra, strict_extra = sampling_body(rt, model, effort), sampling_body(rt, model, "off")
 
     async def ask(call: providers.Call) -> str:
         content: list[dict[str, Any]] = []
@@ -72,10 +76,12 @@ def local_ask(rt: Runtime, model: str, *, board_reply: bool = True) -> agent.Ask
         messages: list[dict[str, Any]] = [{"role": "system", "content": call.system},
                                           {"role": "user", "content": content}]
         try:
-            # Decoding held to the reply's schema: a local model left free broke its JSON on long answers
-            # (2026-12-17, three pages of flows and explanations: "Expecting ',' delimiter" twice).
-            return await rt.llm.chat(model, messages, max_tokens=MAX_TOKENS, reasoning="off", extra=extra,
-                                     response_format=RESPONSE_FORMAT if board_reply else None)
+            # A free answer broke its JSON on long turns (2026-12-17: "Expecting ',' delimiter" twice), so the retry
+            # is held to the reply's schema.
+            strict = board_reply and call.strict
+            return await rt.llm.chat(model, messages, max_tokens=MAX_TOKENS, reasoning="off" if strict else effort,
+                                     extra=strict_extra if strict else extra,
+                                     response_format=RESPONSE_FORMAT if strict else None)
         except TruncatedError as exc:
             raise Fatal(str(exc)) from exc
 
@@ -104,9 +110,14 @@ def cloud_ask(rt: Runtime, boards: Boards, provider: providers.ProviderId) -> ag
     return ask
 
 
-def _placed(checked: actions.Checked, shapes: list[dict[str, Any]]) -> actions.Checked:
-    """Diagrams redrawn in place, new work moved clear of the board, LAW's bookkeeping removed."""
-    return actions.place(checked, shapes)
+def _placed(checked: actions.Checked, shapes: list[agent.Shape], page: str,
+            pages: list[agent.BoardPage]) -> actions.Checked:
+    """Diagrams redrawn in place, new work moved clear of what is on its page, LAW's bookkeeping removed."""
+    on = {bp.name: [s.model_dump() for s in bp.shapes] for bp in pages}
+    here = [s.model_dump() for s in shapes]
+    if page:
+        on[page] = here
+    return actions.place(checked, here, on)
 
 
 def make_handlers(rt: Runtime) -> dict[str, Any]:
@@ -121,13 +132,16 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
             raise Fatal(str(exc)) from exc
         shapes = [agent.Shape.model_validate(s) for s in p.get("shapes", [])]
         history = [agent.Said.model_validate(h) for h in p.get("history", [])]
+        page = str(p.get("page", ""))
+        pages = [agent.BoardPage.model_validate(bp) for bp in p.get("pages", [])]
         image = await asyncio.to_thread(_read_image, p.get("image"))
         if not is_cloud(provider):
             model = ctx.job.resource.removeprefix("llm:") or rt.model_id(DRAW_ROLE)
             await ctx.progress("🖍️ thinking on this Mac")
             try:
-                checked = await agent.turn(local_ask(rt, model), shapes, history, str(p.get("words", "")), image)
-                checked = _placed(await render.with_pictures(checked), [s.model_dump() for s in shapes])
+                checked = await agent.turn(local_ask(rt, model), shapes, history, str(p.get("words", "")), image,
+                                           page, pages)
+                checked = _placed(await render.with_pictures(checked), shapes, page, pages)
             except ValueError as exc:
                 raise Fatal(f"the local AI gave no usable answer: {exc}") from exc
             return Done({**checked.model_dump(), "provider": provider})
@@ -140,8 +154,8 @@ def make_handlers(rt: Runtime) -> dict[str, Any]:
                 await asyncio.to_thread(boards.count_cloud_call, board_id)
                 return await ask(call)
 
-            checked = await agent.turn(counted, shapes, history, str(p.get("words", "")), image)
-            checked = _placed(await render.with_pictures(checked), [s.model_dump() for s in shapes])
+            checked = await agent.turn(counted, shapes, history, str(p.get("words", "")), image, page, pages)
+            checked = _placed(await render.with_pictures(checked), shapes, page, pages)
         except providers.ProviderError as exc:
             return Done({"error": str(exc), "error_kind": exc.kind, "offer_local": True, "provider": provider,
                          "cloud_calls": boards.get(board_id).cloud_calls})

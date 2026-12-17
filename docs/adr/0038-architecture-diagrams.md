@@ -10,7 +10,7 @@ its name and technology, flows as labelled right-angled arrows. LAW drew archite
 flowcharts) or Graphviz in documents and with loose boxes on the board, which read as sketches.
 
 RESEARCH.md picks Mermaid/Graphviz for diagrams. This ADR changes that for architecture diagrams only; Mermaid stays
-for state and ER diagrams (flows and sequence diagrams moved to law diagram too: see below), and Graphviz for anything an agent already writes in DOT.
+for state diagrams (flows, sequence diagrams and, on the Draw tab, ER diagrams moved to law diagram too: see below), and Graphviz for anything an agent already writes in DOT.
 
 ## Decision
 
@@ -105,10 +105,23 @@ and forth. Mermaid draws sequence diagrams but not payloads, and not in the hous
   7 pt or more only up to about 770 px wide: wider views are split or drawn top to bottom).
 - **Documents and the architect role:** `law diagram render <spec>`; roles.yaml tells the architect and writer.
 
+## ER diagrams (added 2026-12-17)
+
+The Draw tab cannot show Mermaid, so an ERD asked for on the board came out as Mermaid text in a text box, or as a
+flow of table names with no columns. ER diagrams are a fourth type, `type: erd`:
+
+- **Spec:** nodes are tables with `columns` (name, type, and key: PK, FK, UK or "PK FK"; up to 16), edges are
+  relationships with `card` (1:1, 1:N, N:1, N:M) and a short verb label. No groups, kinds or icons.
+- **Layout:** ELK places the table cards (sized from their rows) and routes the relationships at right angles.
+- **Drawing (`law.diagram.erd`):** a card per table with a tinted header and one row a column (key badges, name,
+  type in monospace); crow's-foot notation at each end (two bars for one, a fork and a bar for many); the verb on a
+  chip; a legend for the notation and the badges.
+
 ## Consequences
 
 - One look for every architecture figure and process flow LAW makes, editable as text, diffable in git.
-- Mermaid no longer draws flowcharts; it keeps sequence, state, ER and screen-navigation diagrams.
+- Mermaid no longer draws flowcharts or sequence diagrams; it keeps state and screen-navigation diagrams, and the
+  agents' documents keep Mermaid erDiagram until their instructions move to `type: erd` (the Draw tab uses it now).
 - New host dependencies (three npm packages, ~25 MB) pinned in the installer.
 - Text widths are estimated from Helvetica metrics for layout; the browser measurement catches a miss.
 - A wide view does not fit a book page at a readable size: the agent is told to split it.

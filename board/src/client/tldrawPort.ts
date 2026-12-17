@@ -30,37 +30,60 @@ function kindOf(shape: TLShape): string {
   return shape.type
 }
 
+/** A shape as the AI is shown it, in page coordinates (any page). */
+function describe(editor: Editor, shape: TLShape): CanvasShape {
+  const bounds = editor.getShapePageBounds(shape)
+  const out: CanvasShape = {
+    id: shape.id,
+    kind: kindOf(shape),
+    x: bounds?.x ?? shape.x,
+    y: bounds?.y ?? shape.y,
+    text: textOf(editor, shape),
+    version: JSON.stringify(shape),
+  }
+  if (bounds) {
+    out.w = bounds.w
+    out.h = bounds.h
+  }
+  const color = (shape.props as { color?: string }).color
+  if (color) out.color = color
+  if (shape.type === 'arrow') {
+    for (const b of editor.getBindingsFromShape<TLArrowBinding>(shape, 'arrow')) {
+      if (b.props.terminal === 'start') out.from = b.toId
+      else out.to = b.toId
+    }
+  }
+  if ((shape.meta as { by?: string }).by === 'ai') out.by = 'ai'
+  return out
+}
+
+export interface PageShapes {
+  name: string
+  shapes: Omit<CanvasShape, 'version'>[]
+}
+
+/** The page the owner is on, and every other page with its shapes, so the AI can work across pages. */
+export function pagesOf(editor: Editor): { page: string; pages: PageShapes[] } {
+  const current = editor.getCurrentPage()
+  const pages = editor.getPages().filter((p) => p.id !== current.id).map((p) => ({
+    name: p.name,
+    shapes: [...editor.getPageShapeIds(p.id)].flatMap((id) => {
+      const shape = editor.getShape(id)
+      if (!shape) return []
+      const { version: _version, ...rest } = describe(editor, shape)
+      return [rest]
+    }),
+  }))
+  return { page: current.name, pages }
+}
+
 export function tldrawPort(editor: Editor): CanvasPort {
   const asId = (id: string): TLShapeId => id as TLShapeId
   const record = (id: string): TLShape | undefined => editor.getShape(asId(id))
 
   return {
     list(): CanvasShape[] {
-      return editor.getCurrentPageShapes().map((shape) => {
-        const bounds = editor.getShapePageBounds(shape)
-        const out: CanvasShape = {
-          id: shape.id,
-          kind: kindOf(shape),
-          x: bounds?.x ?? shape.x,
-          y: bounds?.y ?? shape.y,
-          text: textOf(editor, shape),
-          version: JSON.stringify(shape),
-        }
-        if (bounds) {
-          out.w = bounds.w
-          out.h = bounds.h
-        }
-        const color = (shape.props as { color?: string }).color
-        if (color) out.color = color
-        if (shape.type === 'arrow') {
-          for (const b of editor.getBindingsFromShape<TLArrowBinding>(shape, 'arrow')) {
-            if (b.props.terminal === 'start') out.from = b.toId
-            else out.to = b.toId
-          }
-        }
-        if ((shape.meta as { by?: string }).by === 'ai') out.by = 'ai'
-        return out
-      })
+      return editor.getCurrentPageShapes().map((shape) => describe(editor, shape))
     },
 
     version(id) {
