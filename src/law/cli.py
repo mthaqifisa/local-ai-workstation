@@ -611,7 +611,11 @@ def eval_cmd(only: Annotated[str | None, typer.Option("--only", help="case ids o
     """Run the golden evaluation set through the real product and print a scored report."""
     from law.evals import markdown, run_suite
     paths = _paths()
-    results = run_suite(paths.trained / "evals" / "golden.yaml", _server(),
+    golden = paths.trained / "evals" / "golden.yaml"
+    if not golden.is_file():  # evaluation sets are kept on the maintainer's Mac, not in the public repo
+        err.print(f"[red]no golden set at {golden}: put your evaluation cases there to run `law eval`[/red]")
+        raise typer.Exit(1)
+    results = run_suite(golden, _server(),
                         paths.outputs / "test-artifacts" / "evals", set(only.split(",")) if only else None)
     con.print(markdown(results))
     raise typer.Exit(0 if all(r.passed for r in results) else 1)
