@@ -1,6 +1,6 @@
 # Model benchmarks
 
-Generated 2026-11-23 22:12 by `scripts/bench_models.py report` from raw results in `~/LAW/outputs/bench/`. Do not edit by hand. Medians of the timed runs; memory is the peak oMLX reported for loaded models. Tool-call rows have no decode figure (the call arrives as one chunk), so their TTFT is the whole turn; the Calls column says whether every run made the baseline's call. Protocol: ADR-0025.
+Generated 2026-12-18 22:24 by `scripts/bench_models.py report` from raw results in `~/LAW/outputs/bench/`. Do not edit by hand. Medians of the timed runs; memory is the peak oMLX reported for loaded models. Tool-call rows have no decode figure (the call arrives as one chunk), so their TTFT is the whole turn; the Calls column says whether every run made the baseline's call. Protocol: ADR-0025.
 
 | Config | Model | oMLX | Workload | Context | Decode tok/s | Prefill tok/s | TTFT s | Peak GB | Runs | Calls |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -58,3 +58,9 @@ Generated 2026-11-23 22:12 by `scripts/bench_models.py report` from raw results 
 | 35b-a3b-4bit | qwen3.6-35b-a3b-4bit | 0.8.0 | prose | 32K | 67.5 | 2080.7 | 14.94 | 21.42 | 3/3 | - |
 | 35b-a3b-4bit | qwen3.6-35b-a3b-4bit | 0.8.0 | toolcall | 4K | - | 2574.0 | 1.15 | 21.42 | 3/3 | CHANGED |
 | 35b-a3b-4bit | qwen3.6-35b-a3b-4bit | 0.8.0 | toolcall | 32K | - | 2051.1 | 14.91 | 21.42 | 3/3 | CHANGED |
+| qwen4-35b-a3b-oq6e-mtp | qwen4-35b-a3b-oq6e-mtp | 0.8.5 | code | 4K | 84.3 | 2360.5 | 1.52 | 32.34 | 3/3 | - |
+| qwen4-35b-a3b-oq6e-mtp | qwen4-35b-a3b-oq6e-mtp | 0.8.5 | code | 32K | 76.7 | 2054.4 | 15.13 | 32.34 | 3/3 | - |
+| qwen4-35b-a3b-oq6e-mtp | qwen4-35b-a3b-oq6e-mtp | 0.8.5 | prose | 4K | 75.7 | 2052.8 | 1.71 | 32.34 | 3/3 | - |
+| qwen4-35b-a3b-oq6e-mtp | qwen4-35b-a3b-oq6e-mtp | 0.8.5 | prose | 32K | 60.7 | 1732.1 | 17.88 | 32.34 | 3/3 | - |
+| qwen4-35b-a3b-oq6e-mtp | qwen4-35b-a3b-oq6e-mtp | 0.8.5 | toolcall | 4K | - | 1455.7 | 1.95 | 32.34 | 3/3 | ok |
+| qwen4-35b-a3b-oq6e-mtp | qwen4-35b-a3b-oq6e-mtp | 0.8.5 | toolcall | 32K | - | 1702.6 | 17.84 | 32.34 | 3/3 | ok |
