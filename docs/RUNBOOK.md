@@ -207,9 +207,11 @@ The installer's venv has every dependency, so use it for checks (no separate rep
 
 ```sh
 P=~/LAW/runtime/law-venv/bin
-$P/ruff check src tests && $P/mypy src && $P/python -m pytest -q tests/unit
-python3 scripts/test_report.py   # every layer, incl. live integration; writes docs/TEST-REPORT.md
+$P/ruff check src && $P/mypy src
 ```
+
+The test suites, evaluation sets and maintenance scripts are kept on the maintainer's Mac, outside this public repo;
+their latest results are in [TEST-REPORT.md](TEST-REPORT.md) and [BENCHMARKS.md](BENCHMARKS.md).
 
 After changing `src/`, `law install --only services` restarts the API, worker and Telegram bot.
 

@@ -23,3 +23,20 @@ node_modules/
 .DS_Store
 # Machine-local (lives in ~/LAW)
 /local/
+# Kept on the maintainer's Mac only, never in the public repo (owner 2026-12-18):
+# build notes, agent instructions and briefs, tests, evaluation sets and maintenance scripts.
+/CLAUDE.md
+/PROGRESS.md
+/progress.json
+/PROMPT.md
+/PLAN.md
+/idea.txt
+/HELP.md
+/*-BRIEF.md
+/.claude/
+/tests/
+/scripts/
+/evals/
+/trained/
+/board/test/
+/settings/legacy_inventory.toml

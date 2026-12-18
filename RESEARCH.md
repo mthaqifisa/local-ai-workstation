@@ -1,9 +1,5 @@
 # LAW v6 — Stack Research & Recommendation
 
-> **Update 3 (2026-10-19), overrides anything below:** code only in `~/SourceCode` (released code in `v6/`); portable non-sensitive state (settings, knowledge, trained data) in `v6/settings`, `v6/knowledge`, `v6/trained`; everything machine-local (rendered config, secrets, models, history, media) in `~/LAW`. No secrets in v6. A fresh Mac with Homebrew + Python reproduces the setup via `git clone` + `./install.sh`, and the script is safe to re-run (PROMPT.md §1 rule 1, P3).
-
-> **Update 2 (2026-10-19), overrides anything below:** Telegram is the primary channel; `law` CLI (as in v5) triggers agents; all services on 0.0.0.0 with no login for LAN devices; runtime agents get full machine access; v5's SQLite queue is removed and replaced by Valkey + a model-aware scheduler that swaps the best models as needed (PROMPT.md P4b). The CLI is named `law` (earlier drafts said `lai`).
-
 *Format: consulting-style (Pyramid Principle). Research date: 19 Oct 2026. Hardware: MacBook Pro M5 Pro, 64 GB unified memory, 926 GB SSD.*
 *Status: desk research. Every pick marked **(verify)** must be re-checked by the executing agent in Phase P1 before install.*
 

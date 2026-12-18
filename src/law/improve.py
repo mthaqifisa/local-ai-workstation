@@ -3,15 +3,18 @@
 A proposal comes from Tony (the `propose_improvement` tool, when a missing skill, tool or rule made it fail or the
 owner corrected the same thing twice) or from the owner (`/improve <what>`). LAW then builds it without asking: a
 coder agent works in its own git worktree of the v6 repo on branch `improve/<id>`, follows CLAUDE.md (privacy, tests,
-no secrets) and runs the unit tests, lint and types. Nothing reaches the running system until the owner taps Apply
-on Telegram: Apply merges the branch, runs `law install` and pushes; Reject deletes the branch. Small fixes that
-need no code (a missing Python package) heal themselves without this loop (law.calc.install_missing).
+no secrets) and runs the unit tests, lint and types. Those files are kept on this Mac only, out of the public repo
+(LOCAL_ONLY, git-ignored): prepare copies them into the worktree and Apply copies test and script edits back.
+Nothing reaches the running system until the owner taps Apply on Telegram: Apply merges the branch, runs
+`law install` and pushes; Reject deletes the branch. Small fixes that need no code (a missing Python package) heal
+themselves without this loop (law.calc.install_missing).
 """
 
 from __future__ import annotations
 
 import json
 import secrets
+import shutil
 import subprocess
 import time
 from dataclasses import asdict, dataclass
@@ -21,6 +24,11 @@ from typing import Any
 from law.paths import LawPaths, display
 
 STATES = ("building", "ready", "failed", "applied", "rejected")
+
+# Kept on this Mac only (owner 2026-12-18): git-ignored in the public repo, so a worktree does not check them out.
+LOCAL_ONLY = ("CLAUDE.md", "tests", "scripts", "evals", "trained")
+# The ones the coder may change, copied back to the repo when its branch is applied.
+LOCAL_ONLY_RETURNED = ("tests", "scripts", "evals", "trained")
 
 BUILD_PROMPT = """You improve LAW itself (the local AI workstation that runs you). This folder is a git worktree of the
 LAW v6 repository on branch {branch}; the live system is not touched until the owner applies your branch.
@@ -106,6 +114,7 @@ class Improvements:
         wt = self.worktree(p)
         wt.parent.mkdir(parents=True, exist_ok=True)
         _git(self.paths.repo, "worktree", "add", "-b", p.branch, str(wt), "HEAD")
+        _copy(self.paths.repo, wt, LOCAL_ONLY)
         return wt
 
     def built(self, p: Proposal, status: str, result: str) -> None:
@@ -119,6 +128,7 @@ class Improvements:
         if p.status != "ready":
             raise ValueError(f"proposal {p.id} is {p.status}, not ready")
         _git(self.paths.repo, "merge", "--no-edit", p.branch)
+        _copy(self.worktree(p), self.paths.repo, LOCAL_ONLY_RETURNED)
         self._cleanup(p)
         p.status, p.decided = "applied", time.time() if now is None else now
         self.save(p)
@@ -163,6 +173,16 @@ def message(p: Proposal, paths: LawPaths) -> str:
     if p.status == "ready":
         text += f"\n\nBranch {p.branch} in {display(paths.repo)}. Apply merges it, reinstalls and pushes."
     return text
+
+
+def _copy(src: Path, dst: Path, names: tuple[str, ...]) -> None:
+    """Copy the local-only files and folders that exist in `src` over `dst` (files added or updated, none deleted)."""
+    for name in names:
+        s, d = src / name, dst / name
+        if s.is_dir():
+            shutil.copytree(s, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        elif s.is_file():
+            shutil.copy2(s, d)
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> str:

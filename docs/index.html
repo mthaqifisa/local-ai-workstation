@@ -220,7 +220,7 @@ nav#TOC > ul > li > a { font-weight: 600; padding: 6px 10px; }
 .gallery { grid-template-columns: 1fr; }
 }
 </style>
-  <meta name="law-docs-source" content="726b4a03516b0e3b5782065b9288add684b1bfc17f9cf433566408221051af6d">
+  <meta name="law-docs-source" content="084aaf2b912bc6b0dbcd350acd36a98ac0241a904ce1d4b7502c8852db119a0a">
   <meta name="description" content="Open-source AI workstation for Apple Silicon: agents that plan, build and test software, research, write and operate your Mac, plus images, video, speech and music, on open models running locally.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mthaqifisa.github.io/local-ai-workstation/">
@@ -372,8 +372,8 @@ to the record that shows how.</p>
   <div class="fact"><span class="num">7 of 7</span><span class="label">planted errors caught by the independent
     reviewer of documents, each with the source line that disproves it</span><span class="src">2026-11-25 ·
     <a href="adr/0030-document-editor-model.md">ADR-0030</a></span></div>
-  <div class="fact"><span class="num">1210</span><span class="label">automated tests, with lint and strict type
-    checks on every change</span><span class="src">2026-12-17 · pytest, ruff, mypy --strict</span></div>
+  <div class="fact"><span class="num">1240</span><span class="label">automated tests, with lint and strict type
+    checks on every change</span><span class="src">2026-12-18 · pytest, ruff, mypy --strict</span></div>
   <div class="fact"><span class="num">39</span><span class="label">architecture decision records: every choice,
     the options compared and the evidence</span><span class="src"><a href="adr">docs/adr</a></span></div>
   <div class="fact"><span class="num">0</span><span class="label">changes when the installer runs a second time: it
@@ -882,8 +882,8 @@ restarts the worker mid-step; it restarts between steps.</li>
 <li><strong>House standard</strong> in every role: answer first, sourced
 claims, no invented facts, units or currencies.</li>
 <li><strong>Measured</strong>: <code>law eval</code> runs a verified
-golden set through the real product; <code>scripts/test_report.py</code>
-writes <code>docs/TEST-REPORT.md</code>.</li>
+golden set through the real product; the latest results of every test
+layer are in <code>docs/TEST-REPORT.md</code>.</li>
 </ul>
 <h2 id="security-posture">Security posture</h2>
 <p>Chosen by the owner for a home network: user-facing services are open
@@ -1370,15 +1370,15 @@ runs through a part or across a panel, every text fits.
 and <code>x.png</code> and lists any problem;
 <code>law diagram judge x.arch.yaml</code> asks an independent vision
 model (the <code>diagram_reviewer</code> role) to score it;
-<code>law diagram eval</code> runs the reference cases in
-<code>evals/diagrams/</code> (five architectures, a swimlane flow, a
-flowchart and a sequence diagram). In proposals the agents write
-<code>```{.architecture caption=&quot;...&quot;}</code> blocks; in R&amp;D and
-books, <code>diagrams/&lt;name&gt;.arch.yaml</code>. Mermaid stays for
-state and ER diagrams. Wherever a document names a database, its tables
-or stored records, the writer adds an entity-relationship diagram
-(entities, key fields with types, relationships with cardinality), and
-the review counts a missing one as a gap.</p>
+<code>law diagram eval &lt;folder&gt;</code> runs a folder of reference
+cases (<code>.arch.yaml</code>) and writes a scored report. In proposals
+the agents write <code>```{.architecture caption=&quot;...&quot;}</code> blocks;
+in R&amp;D and books, <code>diagrams/&lt;name&gt;.arch.yaml</code>.
+Mermaid stays for state and ER diagrams. Wherever a document names a
+database, its tables or stored records, the writer adds an
+entity-relationship diagram (entities, key fields with types,
+relationships with cardinality), and the review counts a missing one as
+a gap.</p>
 <h2 id="port-forwarding">Port forwarding</h2>
 <p>Reach this Mac from anywhere, without keeping VS Code open. LAW runs
 its own tunnel on Microsoft Dev Tunnels (the service behind VS Code’s
@@ -1531,7 +1531,7 @@ token in the project).</li>
 <tr>
 <td><code>v6/</code> (git)</td>
 <td>Code, <code>settings/</code> (models, ports, roles),
-<code>knowledge/</code>, <code>trained/</code>, docs</td>
+<code>knowledge/</code>, docs</td>
 <td>Yes, via git</td>
 </tr>
 <tr>
@@ -2334,8 +2334,10 @@ the job payload</td>
 <p>The installer’s venv has every dependency, so use it for checks (no
 separate repo venv is needed):</p>
 <div class="sourceCode" id="cb23"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="va">P</span><span class="op">=</span>~/LAW/runtime/law-venv/bin</span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="va">$P</span><span class="ex">/ruff</span> check src tests <span class="kw">&amp;&amp;</span> <span class="va">$P</span><span class="ex">/mypy</span> src <span class="kw">&amp;&amp;</span> <span class="va">$P</span><span class="ex">/python</span> <span class="at">-m</span> pytest <span class="at">-q</span> tests/unit</span>
-<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/test_report.py   <span class="co"># every layer, incl. live integration; writes docs/</span><span class="al">TEST</span><span class="co">-REPORT.md</span></span></code></pre></div>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="va">$P</span><span class="ex">/ruff</span> check src <span class="kw">&amp;&amp;</span> <span class="va">$P</span><span class="ex">/mypy</span> src</span></code></pre></div>
+<p>The test suites, evaluation sets and maintenance scripts are kept on
+the maintainer’s Mac, outside this public repo; their latest results are
+in <a href="TEST-REPORT.md">TEST-REPORT.md</a> and <a href="BENCHMARKS.md">BENCHMARKS.md</a>.</p>
 <p>After changing <code>src/</code>,
 <code>law install --only services</code> restarts the API, worker and
 Telegram bot.</p>

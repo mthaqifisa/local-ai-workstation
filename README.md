@@ -218,7 +218,7 @@ Exact repos and pinned revisions: `settings/registry.yaml`. Decisions and trade-
   `~/LAW/logs/omlx.log`; documents are checked as a reader sees them (text extraction and page images).
 - **Safe updates**: `law install` never restarts the worker mid-step; it restarts between steps.
 - **House standard** in every role: answer first, sourced claims, no invented facts, units or currencies.
-- **Measured**: `law eval` runs a verified golden set through the real product; `scripts/test_report.py` writes `docs/TEST-REPORT.md`.
+- **Measured**: `law eval` runs a verified golden set through the real product; the latest results of every test layer are in `docs/TEST-REPORT.md`.
 
 ## Security posture
 
@@ -417,8 +417,7 @@ LAW lays it out with ELK (the layout engine Mermaid and D2 use), wraps a long fl
 icon sets (Tabler, Simple Icons for product logos) and checks it: nothing overlaps, no flow runs through a part or
 across a panel, every text fits. `law diagram guide` prints the format; `law diagram render x.arch.yaml` writes
 `x.svg` and `x.png` and lists any problem; `law diagram judge x.arch.yaml` asks an independent vision model
-(the `diagram_reviewer` role) to score it; `law diagram eval` runs the reference cases in `evals/diagrams/` (five architectures, a swimlane flow, a
-flowchart and a sequence diagram).
+(the `diagram_reviewer` role) to score it; `law diagram eval <folder>` runs a folder of reference cases (`.arch.yaml`) and writes a scored report.
 In proposals the agents write ```` ```{.architecture caption="..."} ```` blocks; in R&D and books,
 `diagrams/<name>.arch.yaml`. Mermaid stays for state and ER diagrams. Wherever a document names a database, its
 tables or stored records, the writer adds an entity-relationship diagram (entities, key fields with types,
@@ -547,7 +546,7 @@ Apps the agents build may call LAW at runtime (the development rules tell them h
 
 | Location | What | Survives a format? |
 |---|---|---|
-| `v6/` (git) | Code, `settings/` (models, ports, roles), `knowledge/`, `trained/`, docs | Yes, via git |
+| `v6/` (git) | Code, `settings/` (models, ports, roles), `knowledge/`, docs | Yes, via git |
 | `~/LAW/` | Models, caches, containers, generated media, logs, secrets (`state/.env`) | No, and that's fine |
 | LAW Console → **Overview** | CPU, memory, GPU and storage (each with its icon), the chip temperature as a thermometer (with the chip average, SSD and battery), each fan as a spinning turbine whose speed follows the fan's rpm, the models in memory and the queue | — |
 | LAW Console → **Agents** | Live health of every running job (working / thinking / stalled / stuck / on hold / failed), its step, last actions, to-do progress and the model's activity, with Retry / Skip / Restart / Cancel, **Hold / Resume** (a held request keeps its place and its work; a running step stops and runs again on resume) and, when more than one request is live, **Run now** (holds the running request, runs this one first, then resumes the held one by itself) | — |
